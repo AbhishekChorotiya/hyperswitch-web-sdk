@@ -19,7 +19,8 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [ ] Protocol, part 3: report rejected messages as `security.message_rejected` telemetry.
 - [x] Loader skeleton, part 1: `Hyper()` with key and option validation, preconnect; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe, memoized).
 - [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy over a stub engine.
-- [ ] Playground with mock backend (a plain merchant page exists; mock backend remaining).
+- [x] Playground with mock backend (`apps/playground/mock-server`: E1, E2, E5, real error envelopes) and an `initPaymentSession` page.
+- [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `HyperError`; controller telemetry (`fetch` keepalive / `sendBeacon`, `security.message_rejected`, `contract.*`).
 - **Exit:** a session proxy talks to the controller engine stub over authenticated ports; size tracking runs in CI; packages pass the SSR import smoke test.
 
 ## M1 · Session engine + cards (v1)

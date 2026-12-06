@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite",
+    "dev": "node scripts/dev.js",
+    "mock": "node mock-server/server.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint ."
   },

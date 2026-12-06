@@ -59,6 +59,9 @@ export function sdkDefines(mode) {
     __HS_VERSION__: JSON.stringify(VERSION),
     __HS_SDK_ORIGIN__: JSON.stringify(config.HS_SDK_ORIGIN),
     __HS_API_ORIGINS__: JSON.stringify(config.HS_API_ORIGINS),
+    __HS_TELEMETRY_ENDPOINT__: JSON.stringify(config.HS_TELEMETRY_ENDPOINT),
+    // Development builds accept an http://localhost `apiBaseUrl` (the playground mock backend).
+    __HS_ALLOW_LOCAL_API__: JSON.stringify(mode !== "production"),
   };
 }
 

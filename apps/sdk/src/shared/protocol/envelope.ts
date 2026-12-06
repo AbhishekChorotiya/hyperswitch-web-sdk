@@ -26,15 +26,31 @@ export const envelopeSchema = z.object({
   payload: z.unknown(),
 });
 
+const optionalString = z.exactOptional(z.string().check(z.maxLength(256)));
+
+/** A `HyperError` thrown by a handler: customer-safe data, passed through as is. */
+const hyperErrorSchema = z.object({
+  type: z.string(),
+  code: z.string(),
+  message: z.string().check(z.maxLength(512)),
+  field: optionalString,
+  declineCode: optionalString,
+  backendCode: optionalString,
+  requestId: optionalString,
+  retryable: z.boolean(),
+});
+
 /**
  * Error payload of a failed request. Plain data: it crosses the frame boundary.
- * `name` is the thrown error class (`IntegrationError` is rebuilt on the other side).
+ * `name` is the thrown error class: `IntegrationError` is rebuilt on the other side, and
+ * `HyperError` (a plain object) is passed through in `hyperError`.
  */
 export const errorPayloadSchema = z.object({
   error: z.object({
     code: z.string(),
     message: z.string(),
     name: z.optional(z.string()),
+    hyperError: z.exactOptional(hyperErrorSchema),
   }),
 });
 

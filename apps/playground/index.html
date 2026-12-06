@@ -8,13 +8,42 @@
   <body>
     <main>
       <h1>Hyperswitch playground</h1>
-      <p>Merchant page on its own origin. It loads <code>hyper.js</code> from the SDK origin.</p>
-      <form id="hyper-form">
-        <label>
-          Publishable key
-          <input name="publishableKey" placeholder="pk_snd_…" size="48" required />
-        </label>
-        <button type="submit">Hyper()</button>
+      <p>
+        Merchant page on its own origin. It loads <code>hyper.js</code> from the SDK origin and
+        talks to the mock backend (<code>pnpm --filter @repo/playground mock</code>).
+      </p>
+      <form id="session-form">
+        <p>
+          <label>
+            Publishable key
+            <input
+              name="publishableKey"
+              value="pk_snd_0123456789abcdef0123456789abcdef"
+              size="48"
+              required
+            />
+          </label>
+        </p>
+        <p>
+          <label>
+            Client secret
+            <select name="clientSecret">
+              <option value="pay_mock_cards_secret_Ab12Cd34Ef56Gh78Ij90">cards</option>
+              <option value="pay_mock_full_secret_Zz9Yy8Xx7Ww6Vv5Uu4Tt">full</option>
+              <option value="pay_mock_succeeded_secret_Qq1Ww2Ee3Rr4Tt5Yy6">succeeded</option>
+              <option value="pay_mock_expired_secret_Pp0Oo9Ii8Uu7Yy6Tt5">expired</option>
+              <option value="pay_mock_unknown_secret_Aa1Ss2Dd3Ff4">unknown payment</option>
+            </select>
+          </label>
+        </p>
+        <p>
+          <label>
+            API base URL
+            <input name="apiBaseUrl" size="48" />
+          </label>
+        </p>
+        <button type="submit">initPaymentSession()</button>
+        <button type="button" id="destroy">destroy()</button>
       </form>
       <pre id="output" aria-live="polite"></pre>
     </main>

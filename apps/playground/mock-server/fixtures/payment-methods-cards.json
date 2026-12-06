@@ -1,0 +1,60 @@
+{
+  "payment_methods_enabled": [
+    {
+      "payment_method": "card",
+      "payment_method_type": "credit",
+      "card_networks": ["Visa", "Mastercard", "AmericanExpress", "Discover"],
+      "payment_experience": null,
+      "collect_shipping_details_from_wallets": null,
+      "collect_billing_details_from_wallets": null,
+      "customer_acceptance_support": "supported"
+    },
+    {
+      "payment_method": "card",
+      "payment_method_type": "debit",
+      "card_networks": ["Visa", "Mastercard", "Maestro"],
+      "payment_experience": null,
+      "collect_shipping_details_from_wallets": null,
+      "collect_billing_details_from_wallets": null,
+      "customer_acceptance_support": "supported"
+    }
+  ],
+  "customer_payment_methods": [],
+  "sdk_next_action": {
+    "next_action": "confirm",
+    "should_block_confirm": false
+  },
+  "intent_data": {
+    "payment_id": "pay_mock_cards",
+    "status": "requires_payment_method",
+    "amount": 6540,
+    "currency": "USD",
+    "client_secret": "pay_mock_cards_secret_MockSecret0000000001",
+    "description": null,
+    "customer_id": null,
+    "return_url": "http://localhost:5252/return",
+    "setup_future_usage": null,
+    "billing": {
+      "address": null,
+      "phone": null,
+      "email": null
+    },
+    "shipping": null,
+    "email": null,
+    "metadata": null,
+    "order_details": null,
+    "created": "2026-12-07 10:00:00.0",
+    "expires_on": "2026-12-07 10:15:00.0",
+    "profile_id": "pro_mockPlayground0001",
+    "merchant_order_reference_id": null,
+    "attempt_count": 1,
+    "installment_options": null,
+    "capture_method": "automatic",
+    "merchant_name": "Mock Merchant",
+    "mandate_payment": null,
+    "payment_type": "normal",
+    "request_external_three_ds_authentication": false,
+    "is_tax_calculation_enabled": false,
+    "is_guest_customer": true
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "raw_configs": {
+    "contexts": [],
+    "overrides": {},
+    "default_configs": {},
+    "dimensions": {}
+  },
+  "resolved_configs": null,
+  "context_used": {
+    "profile_id": "pro_mockPlayground0001",
+    "processor_merchant_id": "merchant_mock_0001",
+    "provider_merchant_id": "merchant_mock_0001",
+    "organization_id": "org_mockOrganization01",
+    "connector": ["stripe"]
+  },
+  "payment_methods": [
+    {
+      "payment_method": "card",
+      "payment_method_types": [
+        {
+          "payment_method_type": "credit",
+          "payment_method_criteria": "card_network",
+          "criteria_rules": [
+            { "criteria_value": "Visa", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Mastercard", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "AmericanExpress", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Discover", "eligible_connectors": ["stripe"] }
+          ]
+        },
+        {
+          "payment_method_type": "debit",
+          "payment_method_criteria": "card_network",
+          "criteria_rules": [
+            { "criteria_value": "Visa", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Mastercard", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Maestro", "eligible_connectors": ["stripe"] }
+          ]
+        }
+      ]
+    }
+  ],
+  "account_config": {
+    "profile": {
+      "collect_shipping_details_from_wallet_connector": false,
+      "collect_billing_details_from_wallet_connector": false,
+      "always_collect_billing_details_from_wallet_connector": false,
+      "always_collect_shipping_details_from_wallet_connector": false,
+      "vaulting_action": "skip"
+    }
+  }
+}

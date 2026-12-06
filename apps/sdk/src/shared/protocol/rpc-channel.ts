@@ -1,5 +1,5 @@
 import type { NoSensitive } from "@hyperswitch/core/lib";
-import { IntegrationError } from "@hyperswitch/core/public";
+import { IntegrationError, isHyperError } from "@hyperswitch/core/public";
 import type { IntegrationErrorCode } from "@hyperswitch/core/public";
 import type * as z from "zod/mini";
 
@@ -322,14 +322,22 @@ function toErrorPayload(error: unknown): ErrorPayload {
   if (error instanceof IntegrationError) {
     return { error: { code: error.code, message: error.message, name: error.name } };
   }
+  if (isHyperError(error)) {
+    // A HyperError is customer-safe by construction (doc 14 §1).
+    return {
+      error: { code: error.code, message: error.message, name: "HyperError", hyperError: error },
+    };
+  }
   // SECURITY: unexpected errors may contain anything; only a fixed message crosses the boundary.
   return { error: { code: "internal_error", message: "Internal error" } };
 }
 
-function toError({ error }: ErrorPayload): Error {
+/** Rebuilds a remote failure: `IntegrationError`, a plain `HyperError`, or `RpcError`. */
+function toError({ error }: ErrorPayload): unknown {
   if (error.name === "IntegrationError") {
     return new IntegrationError(error.code as IntegrationErrorCode, error.message);
   }
+  if (error.name === "HyperError" && isHyperError(error.hyperError)) return error.hyperError;
   return new RpcError(error.code, error.message);
 }
 

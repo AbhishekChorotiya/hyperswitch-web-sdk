@@ -187,7 +187,20 @@ interface PaymentSummary {
 }
 ```
 
-`initPaymentSession` resolves when the required data is ready, or rejects with `IntegrationError` for a bad credential. An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`.
+`initPaymentSession` resolves when the required data is ready. It rejects:
+- with `IntegrationError` for a bad credential (`invalid_credential`, `credential_key_mismatch`, `invalid_publishable_key`);
+- with a **`HyperError`** (`network_error` / `api_error`, `retryable: true`) when the network or server failed after the built-in retries. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`).
+
+An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`. A payment that is already terminal (for example `succeeded`) resolves with `state: 'completed'`.
+
+```ts
+try {
+  session = await hyper.initPaymentSession({ clientSecret });
+} catch (error) {
+  if (isHyperError(error)) showRetry(error.message);   // network / server, retryable
+  else throw error;                                     // IntegrationError: fix the integration
+}
+```
 
 ### 5.3 Payment-method session (tokenization)
 

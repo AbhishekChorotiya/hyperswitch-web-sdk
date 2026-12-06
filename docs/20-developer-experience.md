@@ -6,12 +6,12 @@ Requirements: Node.js 26 (pnpm installs it from `devEngines.runtime`) and pnpm (
 
 ```bash
 pnpm i
-pnpm dev        # SDK runtimes on https://localhost:9050 (SDK origin)
-                # playground on https://localhost:5252 (merchant origin; different origin on purpose)
-pnpm dev:mock   # playground + scripted mock backend
+pnpm dev        # SDK runtimes on http://localhost:9050 (SDK origin)
+                # playground on http://localhost:5252 (merchant origin; different origin on purpose)
+                # scripted mock backend on http://localhost:9060 (apps/playground/mock-server)
 pnpm storybook  # design-system and element components in isolation (mock session)
 pnpm check      # types + lint + unit tests + publint/attw, one command (also used by AI assistants)
-pnpm gen:wire   # regenerate backend types from the OpenAPI specs (the wire bot runs this nightly)
+pnpm --filter @hyperswitch/wire generate   # (core repo) regenerate backend types; the wire-sync bot runs it nightly
 pnpm contract   # rebuild contract-manifest.json and show which SDK files a spec diff affects
 pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, …) against the local SDK
 ```

@@ -2,7 +2,7 @@
 
 ## 1. Principles
 
-1. **Expected failures are values; programmer errors are exceptions.**
+1. **Expected failures are values; programmer errors are exceptions.** One exception: `initPaymentSession` has no session to return a value on, so a network or server failure **rejects with the `HyperError` object** ([07 §5.2](./07-merchant-api.md#52-payment-session)).
    - Core returns `Result<T, HyperError>`. Public methods resolve with `{ error }` for declines, validation problems and expiry.
    - `throw` (or a rejected promise) is only for integration mistakes and internal invariants.
    - This matches the common TS/JS practice for libraries (for example the Fetch API resolves on HTTP errors and rejects only on network or usage errors).
@@ -90,7 +90,7 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 | Situation | Channel |
 |---|---|
 | Bad arguments | sync throw / rejection (`IntegrationError`) |
-| Session could not load | `initPaymentSession` rejects (bad credential) or resolves with `state: 'expired'` |
+| Session could not load | `initPaymentSession` rejects with `IntegrationError` (bad credential) or with a `HyperError` (network / server after retries; check with `isHyperError`), or resolves with `state: 'expired'` |
 | Element failed to load | `loaderror` event + error UI with retry |
 | Confirm / tokenize | `{ error }` result |
 | Field validation | inline UI, `change.error`, `{ error: validation_error, field }` |

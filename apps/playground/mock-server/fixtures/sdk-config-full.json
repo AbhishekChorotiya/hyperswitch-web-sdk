@@ -1,0 +1,116 @@
+{
+  "raw_configs": {
+    "contexts": [],
+    "overrides": {},
+    "default_configs": {},
+    "dimensions": {}
+  },
+  "resolved_configs": null,
+  "context_used": {
+    "profile_id": "pro_mockPlayground0001",
+    "processor_merchant_id": "merchant_mock_0001",
+    "provider_merchant_id": "merchant_mock_0001",
+    "organization_id": "org_mockOrganization01",
+    "connector": ["stripe", "paypal", "adyen"]
+  },
+  "payment_methods": [
+    {
+      "payment_method": "bank_redirect",
+      "payment_method_types": [
+        {
+          "payment_method_type": "ideal",
+          "payment_method_criteria": "bank_name",
+          "criteria_rules": [
+            { "criteria_value": "abn_amro", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "asn_bank", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "bunq", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "ing", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "knab", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "n26", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "nationale_nederlanden", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "rabobank", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "regiobank", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "revolut", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "sns_bank", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "triodos_bank", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "van_lanschot", "eligible_connectors": ["adyen"] },
+            { "criteria_value": "yoursafe", "eligible_connectors": ["adyen"] }
+          ]
+        }
+      ]
+    },
+    {
+      "payment_method": "card",
+      "payment_method_types": [
+        {
+          "payment_method_type": "credit",
+          "payment_method_criteria": "card_network",
+          "criteria_rules": [
+            { "criteria_value": "Visa", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Mastercard", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "AmericanExpress", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "CartesBancaires", "eligible_connectors": ["stripe"] }
+          ]
+        },
+        {
+          "payment_method_type": "debit",
+          "payment_method_criteria": "card_network",
+          "criteria_rules": [
+            { "criteria_value": "Visa", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Mastercard", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "Maestro", "eligible_connectors": ["stripe"] },
+            { "criteria_value": "CartesBancaires", "eligible_connectors": ["stripe"] }
+          ]
+        }
+      ]
+    },
+    {
+      "payment_method": "pay_later",
+      "payment_method_types": [
+        {
+          "payment_method_type": "klarna",
+          "payment_method_criteria": "payment_experience",
+          "criteria_rules": [
+            { "criteria_value": "redirect_to_url", "eligible_connectors": ["stripe"] }
+          ]
+        }
+      ]
+    },
+    {
+      "payment_method": "wallet",
+      "payment_method_types": [
+        {
+          "payment_method_type": "apple_pay",
+          "payment_method_criteria": "payment_experience",
+          "criteria_rules": [
+            { "criteria_value": "invoke_sdk_client", "eligible_connectors": ["stripe"] }
+          ]
+        },
+        {
+          "payment_method_type": "google_pay",
+          "payment_method_criteria": "payment_experience",
+          "criteria_rules": [
+            { "criteria_value": "invoke_sdk_client", "eligible_connectors": ["stripe"] }
+          ]
+        },
+        {
+          "payment_method_type": "paypal",
+          "payment_method_criteria": "payment_experience",
+          "criteria_rules": [
+            { "criteria_value": "invoke_sdk_client", "eligible_connectors": ["paypal"] },
+            { "criteria_value": "redirect_to_url", "eligible_connectors": ["paypal"] }
+          ]
+        }
+      ]
+    }
+  ],
+  "account_config": {
+    "profile": {
+      "collect_shipping_details_from_wallet_connector": false,
+      "collect_billing_details_from_wallet_connector": false,
+      "always_collect_billing_details_from_wallet_connector": false,
+      "always_collect_shipping_details_from_wallet_connector": false,
+      "vaulting_action": "skip"
+    }
+  }
+}

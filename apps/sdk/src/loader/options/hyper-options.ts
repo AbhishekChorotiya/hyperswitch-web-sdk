@@ -2,12 +2,15 @@ import type { HyperOptions } from "@hyperswitch/core/public";
 import { IntegrationError } from "@hyperswitch/core/public";
 import * as z from "zod/mini";
 
-const httpsUrl = z.url({ protocol: /^https$/ });
+import { isAllowedApiOrigin } from "../../shared/api-origin.js";
+
+// https only, except http://localhost in development builds (the playground mock backend).
+const apiUrl = z.url().check(z.refine((value) => isAllowedApiOrigin(new URL(value).origin)));
 
 const hyperOptionsSchema = z.strictObject({
   profileId: z.optional(z.string().check(z.minLength(1))),
-  locale: z.optional(z.string().check(z.minLength(2))),
-  apiBaseUrl: z.optional(httpsUrl),
+  locale: z.optional(z.string().check(z.minLength(2), z.maxLength(35))),
+  apiBaseUrl: z.optional(apiUrl),
   logLevel: z.optional(z.enum(["silent", "error", "warn", "info", "debug"])),
   allowedAppSchemes: z.optional(
     z.array(

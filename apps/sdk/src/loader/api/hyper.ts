@@ -12,14 +12,20 @@ export const createHyper: HyperFactory = (publishableKey, options) => {
     throw new IntegrationError("insecure_context", "Hyper(): the page must be served over https.");
   }
   const environment = parsePublishableKey(publishableKey);
-  const { apiBaseUrl } = parseHyperOptions(options);
+  const { apiBaseUrl, locale } = parseHyperOptions(options);
+  const apiOrigin = apiBaseUrl ? new URL(apiBaseUrl).origin : __HS_API_ORIGINS__[environment];
 
   preconnect(__HS_SDK_ORIGIN__);
-  preconnect(apiBaseUrl ? new URL(apiBaseUrl).origin : __HS_API_ORIGINS__[environment]);
+  preconnect(apiOrigin);
 
+  const page = {
+    publishableKey,
+    apiBaseUrl: apiOrigin,
+    locale: locale === undefined || locale === "auto" ? navigator.language : locale,
+  };
   const hyper: Hyper = {
     version: __HS_VERSION__,
-    initPaymentSession: (sessionOptions) => initPaymentSession(publishableKey, sessionOptions),
+    initPaymentSession: (sessionOptions) => initPaymentSession(page, sessionOptions),
   };
   return Object.freeze(hyper);
 };

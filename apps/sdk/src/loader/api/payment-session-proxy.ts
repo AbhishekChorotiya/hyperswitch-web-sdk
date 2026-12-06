@@ -1,4 +1,10 @@
-import type { PaymentSession, PaymentSessionOptions, SessionState } from "@hyperswitch/core/public";
+import type {
+  AvailablePaymentMethod,
+  PaymentSession,
+  PaymentSessionOptions,
+  PaymentSummary,
+  SessionState,
+} from "@hyperswitch/core/public";
 import { IntegrationError } from "@hyperswitch/core/public";
 import type { SessionSnapshot } from "@hyperswitch/core/session";
 
@@ -10,7 +16,7 @@ import { createControllerFrame } from "../frames/create-controller-frame.js";
  * Snapshots pushed by the controller are mirrored here, so property reads stay synchronous.
  */
 export async function initPaymentSession(
-  publishableKey: string,
+  page: { publishableKey: string; apiBaseUrl: string; locale: string },
   options: PaymentSessionOptions,
 ): Promise<PaymentSession> {
   const { clientSecret, sdkAuthorization, nextActionUi = "sdk", signal } = options;
@@ -28,7 +34,7 @@ export async function initPaymentSession(
     snapshot = await link.request(
       "session.init",
       {
-        publishableKey,
+        ...page,
         nextActionUi,
         ...(clientSecret !== undefined && { clientSecret }),
         ...(sdkAuthorization !== undefined && { sdkAuthorization }),
@@ -52,6 +58,12 @@ export async function initPaymentSession(
     },
     get state(): SessionState {
       return isDestroyed ? "destroyed" : snapshot.state;
+    },
+    get payment(): PaymentSummary {
+      return snapshot.payment;
+    },
+    get paymentMethods(): readonly AvailablePaymentMethod[] {
+      return snapshot.paymentMethods;
     },
     destroy() {
       if (isDestroyed) return;

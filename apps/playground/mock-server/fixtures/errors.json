@@ -1,0 +1,132 @@
+{
+  "unauthorized": {
+    "status": 401,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "API key not provided or invalid API key used",
+        "code": "IR_01"
+      }
+    }
+  },
+  "invalid_request_url": {
+    "status": 404,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Unrecognized request URL",
+        "code": "IR_02"
+      }
+    }
+  },
+  "invalid_http_method": {
+    "status": 405,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "The HTTP method is not applicable for this API",
+        "code": "IR_03"
+      }
+    }
+  },
+  "missing_api_key": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Missing required param: api_key",
+        "code": "IR_04"
+      }
+    }
+  },
+  "missing_client_secret": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Missing required param: client_secret",
+        "code": "IR_04"
+      }
+    }
+  },
+  "missing_payment_id": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Missing required param: payment_id",
+        "code": "IR_04"
+      }
+    }
+  },
+  "invalid_merchant_id": {
+    "status": 422,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "merchant_id contains invalid data. Expected format is merchant_id from merchant account",
+        "code": "IR_05"
+      }
+    }
+  },
+  "client_secret_not_a_valid_parameter": {
+    "status": 422,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "client_secret is not a valid parameter",
+        "code": "IR_06"
+      }
+    }
+  },
+  "invalid_payment_id": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Invalid value provided: payment_id",
+        "code": "IR_07"
+      }
+    }
+  },
+  "client_secret_expired": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "The provided client_secret has expired",
+        "code": "IR_08"
+      }
+    }
+  },
+  "client_secret_invalid": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "The client_secret provided does not match the client_secret associated with the Payment",
+        "code": "IR_09"
+      }
+    }
+  },
+  "internal_server_error": {
+    "status": 500,
+    "body": {
+      "error": {
+        "type": "api",
+        "message": "Something went wrong",
+        "code": "HE_00"
+      }
+    }
+  },
+  "payment_not_found": {
+    "status": 404,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Payment does not exist in our records",
+        "code": "HE_02"
+      }
+    }
+  }
+}

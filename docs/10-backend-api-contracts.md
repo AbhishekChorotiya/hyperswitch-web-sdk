@@ -37,7 +37,7 @@ The strategy comes from the credential type. When the merchant passes `sdkAuthor
 | Header | Value | Sent on | Backend use |
 |---|---|---|---|
 | `Content-Type: application/json` | | POST | |
-| `X-Request-Id` | uuid v7 | all | request correlation (`router_env` request id middleware) |
+| `X-Request-Id` | uuid v7 | all | request correlation (`router_env` request id middleware). With the default `id_reuse_strategy = "ignore_incoming"` the backend **replaces** it with its own id and returns that in `x-request-id`; the SDK reports the response's id and falls back to the one it sent |
 | `traceparent` | W3C | all | tracing (CORS allows any header) |
 | `Accept-Language` | resolved SDK locale (BCP 47) | all | stored as `locale` → used for `unified_message` translation (`get_unified_translation`) and as `browser_info.accept_language` fallback |
 | `X-Client-Version` | SDK semver | all | stored on the attempt (`client_version`) |
@@ -125,7 +125,16 @@ How the SDK uses the fields:
 
 `intent_data.client_secret` is ignored; the SDK already holds it and never re-exposes it.
 
+- **Timestamps:** `intent_data.created` and `expires_on` serialize as `2026-12-07 10:00:00.0` (UTC, space, no zone), not ISO 8601: that struct has no custom date serializer. Other timestamps (E5, saved methods) are ISO 8601. The reader normalizes both (`core/api/readers/timestamp.ts`).
+- **Already-terminal payments:** E1 has no status check; it returns 200 with, for example, `status: "succeeded"`. The session then starts `completed`.
+- **Expired client secret:** `IR_08` (HTTP 400), wire message "The provided client_secret has expired" (the `#[error]` text is not sent). Also returned when the payment has no client secret any more.
+
 ### E2 · SDK config
+
+Auth differs from E1 (verified in `superposition_sdk_config.rs` and `authentication.rs`):
+- With `Authorization`, the payment id comes from the token's `payment_id`; a token without one gets `IR_04`.
+- The client secret is **not** checked against the payment: an expired secret still gets a 200 config.
+- There is also a profile-level path `/v1/sdk/configs/{platform}/{profile_id}/sdk_config.json`.
 
 Response `SuperPositionConfigResponse { raw_configs, resolved_configs (null), context_used, payment_methods[criteria_rules], account_config.profile }`. Full use: [24](./24-form-builder.md).
 
