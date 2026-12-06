@@ -225,7 +225,12 @@ Generated files are committed when they are reviewed as part of a change (wire t
 
 - **TypeScript 6.0** is the compiler for now: typescript-eslint (peer range `<6.1.0`) and API Extractor (bundles 6.0.3) both need the compiler API that TypeScript 7.0 does not ship yet.
 - `tsc -b` with **project references** checks the whole repo incrementally and emits declarations. `isolatedDeclarations: true` in packages keeps declarations fast to produce and readable.
-- **API Extractor** rolls up `.d.ts` for public packages (`hyper-js`, `react`, …) and writes the committed API report ([07 §11](./07-merchant-api.md#11-governance)).
+- **API Extractor** writes the committed API report of each public package (`hyper-js`, `react`, …) to `etc/<name>.api.md` ([07 §11](./07-merchant-api.md#11-governance)):
+  - `hyper-js` reads the built `dist/index.d.ts` with `bundledPackages: ["@hyperswitch/core"]`, so the report shows the real shapes of the core types, not re-export lines.
+  - After changing a public type, run `pnpm --filter @hyperswitch/hyper-js api:update` and commit the report. `api:check` (part of `check:package`) fails when the report differs, so CI fails on drift.
+  - `ae-forgotten-export` is an error: every type merchants see must be exported (fix it in `@hyperswitch/core/public`). Release tags (`@public`, `@beta`) are not used yet.
+  - Every public symbol has TSDoc; `(undocumented)` in the report is a review finding.
+  - No `.d.ts` roll-up yet: `exports` points at the per-file `dist/index.d.ts` and `index.d.cts`.
 - Shared presets live in `tooling/tsconfig` (`base`, `library`, `dom-app`, `core` with `lib: ["ES2022"]` and no DOM, [17 §3](./17-shared-core-and-react-native.md#3-rules-for-core-compatibility)).
 - **Moving to TypeScript 7** (native, ~10× faster type checking): our configs avoid options that TS 7 removed, so the move is a catalog change once typescript-eslint and API Extractor support 7.x. Until then, contributors may use the native preview in their editor.
 
@@ -238,6 +243,7 @@ Generated files are committed when they are reviewed as part of a change (wire t
 | Unit / component tests | Vitest + Testing Library + axe | Workspace mode: one run across packages |
 | E2E | Playwright | Against the playground and examples |
 | Package checks | publint, Are The Types Wrong, API Extractor | `check:package` task |
+| SSR import smoke test | `scripts/ssr-smoke.js` (`pnpm ssr:smoke`) | Imports each published package's built ESM and CJS entry in plain Node with throwing `window` / `document` / `navigator` / `location` getters; `loadHyper()` must resolve to `null` ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)) |
 | Size | size-limit | [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails) |
 | Dead code / unused dependencies | knip | Workspace-aware |
 | Git hooks | Lefthook | pre-commit: Prettier + ESLint on staged files; commit-msg: commitlint |
@@ -247,7 +253,7 @@ Generated files are committed when they are reviewed as part of a change (wire t
 
 | Workflow | Repo | Trigger | Runs |
 |---|---|---|---|
-| `ci` | both | every PR | `pnpm install --frozen-lockfile` → `turbo run gen typecheck lint test check:package size --affected` → Playwright for affected apps (web) |
+| `ci` | both | every PR | `pnpm install --frozen-lockfile` → `turbo run gen typecheck lint test check:package size --affected` → SSR import smoke test on Node 26 and on Node 22.12, the oldest `engines.node` (web) → Playwright for affected apps (web) |
 | `preview` | core | every PR | Publish preview packages (pkg.pr.new) and comment the install URLs |
 | `canary` | core | every merge to `main` | Publish `canary` packages for web and RN |
 | `wire-sync` | core | nightly + backend release tags | Regenerate wire types, open a PR ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |

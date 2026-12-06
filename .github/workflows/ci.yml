@@ -49,6 +49,19 @@ jobs:
           pnpm exec eslint .
           pnpm check
           pnpm knip
+      - name: Size report
+        working-directory: hyperswitch-web-sdk
+        run: node scripts/size-report.js
+      - name: SSR import smoke test
+        working-directory: hyperswitch-web-sdk
+        run: pnpm ssr:smoke
+      # Published packages declare `engines.node >=22.12`, so import them on the oldest supported Node too.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.12.0
+      - name: SSR import smoke test (Node 22.12)
+        working-directory: hyperswitch-web-sdk
+        run: node scripts/ssr-smoke.js
 
   secrets:
     runs-on: ubuntu-latest

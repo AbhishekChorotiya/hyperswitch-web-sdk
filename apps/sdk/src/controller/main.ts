@@ -13,7 +13,7 @@ import { createElementSiblingLink, createHostLink } from "../shared/protocol/lin
 import type { ElementSiblingLink } from "../shared/protocol/links.js";
 import type { RejectedMessage } from "../shared/protocol/rpc-channel.js";
 import { acceptSiblingLinks } from "../shared/protocol/sibling-handshake.js";
-import { browserClock, browserName, browserRandom } from "./ports/browser-ports.js";
+import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
 import { createBeaconTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
@@ -58,7 +58,7 @@ function startController(boot: FrameBootParams): void {
       siblings.get(frameId)?.close();
       const link = createElementSiblingLink(port, reportRejection);
       siblings.set(frameId, link);
-      if (engine) sendView(link, engine.getSnapshot());
+      if (engine) sendView(link, engine.snapshot.getState());
     },
   });
 
@@ -79,13 +79,8 @@ function startController(boot: FrameBootParams): void {
         },
         apiBaseUrl: request.apiBaseUrl,
         locale: request.locale,
-        client: {
-          version: __HS_VERSION__,
-          source: "hyperswitch-web",
-          platform: "web",
-          ...withBrowserName(navigator.userAgent),
-        },
-        ports: { http: createFetchHttp(), clock: browserClock },
+        client: { version: __HS_VERSION__, source: "hyperswitch-web", platform: "web" },
+        ports: { http: createFetchHttp(), clock: browserClock, device: browserDevice },
         nextId,
         logger,
       });
@@ -93,11 +88,11 @@ function startController(boot: FrameBootParams): void {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (!result.ok) throw result.error;
       engine = result.value;
-      engine.subscribe((snapshot) => {
+      engine.snapshot.subscribe((snapshot) => {
         host.emit("session.snapshot", snapshot);
         for (const link of siblings.values()) sendView(link, snapshot);
       });
-      return engine.getSnapshot();
+      return engine.snapshot.getState();
     });
 
     host.handle("frame.expect", ({ frameId }) => {
@@ -137,9 +132,4 @@ function createControllerLogger(sessionId: string): Logger {
       "telemetry.sdk.language": "webjs",
     },
   });
-}
-
-function withBrowserName(userAgent: string): { browserName?: string } {
-  const name = browserName(userAgent);
-  return name === undefined ? {} : { browserName: name };
 }

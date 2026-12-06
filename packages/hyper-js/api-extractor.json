@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
+  // Public types are authored in core and re-exported here (doc 07 §11): inline them so the
+  // report shows their real shapes.
+  "bundledPackages": ["@hyperswitch/core"],
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "<unscopedPackageName>.api.md",
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/node_modules/.cache/api-extractor/"
+  },
+  // No roll-up: `exports` points at dist/index.d.ts and dist/index.d.cts (doc 29 §8).
+  "dtsRollup": { "enabled": false },
+  "docModel": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "default": { "logLevel": "warning" },
+      // We do not use @public/@beta release tags yet.
+      "ae-missing-release-tag": { "logLevel": "none" },
+      // Every type a merchant can see must be exported.
+      "ae-forgotten-export": { "logLevel": "error", "addToApiReportFile": false }
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import type { ClockPort, RandomPort } from "@hyperswitch/core/ports";
+import type { ClockPort, DevicePort, RandomPort } from "@hyperswitch/core/ports";
 
 /** `ClockPort` over the browser's timers. */
 export const browserClock: ClockPort = {
@@ -18,11 +18,26 @@ export const browserRandom: RandomPort = {
   },
 };
 
-/** Coarse browser name for `x-browser-name`; the backend uses it to pick the Apple Pay flow. */
-export function browserName(userAgent: string): string | undefined {
-  if (userAgent.includes("Edg/")) return "Edge";
-  if (userAgent.includes("Firefox/")) return "Firefox";
-  if (userAgent.includes("Chrome/")) return "Chrome";
-  if (userAgent.includes("Safari/")) return "Safari";
-  return undefined;
-}
+/**
+ * `DevicePort` for `browser_info` (doc 10 §4.2). The controller frame sees the same screen, user
+ * agent and time zone as the host page.
+ */
+export const browserDevice: DevicePort = {
+  info: () => ({
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    colorDepth: screen.colorDepth,
+    screenHeight: screen.height,
+    screenWidth: screen.width,
+    timeZoneOffsetMinutes: -new Date().getTimezoneOffset(),
+  }),
+  // Coarse name for `x-browser-name`; the backend uses it to pick the Apple Pay flow.
+  browserName: () => {
+    const { userAgent } = navigator;
+    if (userAgent.includes("Edg/")) return "Edge";
+    if (userAgent.includes("Firefox/")) return "Firefox";
+    if (userAgent.includes("Chrome/")) return "Chrome";
+    if (userAgent.includes("Safari/")) return "Safari";
+    return undefined;
+  },
+};

@@ -29,7 +29,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
 
 This is the **anti-corruption layer** pattern (Domain-Driven Design). The rest of the SDK depends on the `PaymentsGateway` interface and domain types, which change only when the product changes.
 
-**Enforced by lint** (`eslint-plugin-boundaries`): only `core/api/**` may import `@hyperswitch/wire`.
+**Enforced by lint** (`no-restricted-imports`): only `core/api/**` may import `@hyperswitch/wire`.
 
 ## 3. Reading responses: tolerant reader
 
@@ -97,12 +97,15 @@ type CapabilityName =
   | …;
 
 interface CapabilityDefinition {
-  name: CapabilityName;
-  sinceVersion?: string;                       // backend git tag where it shipped
-  detect?: (probe: ResponseProbe) => boolean;  // feature detection from a response we already make
-  fallback: 'variant' | 'disable';             // use an older variant, or switch the feature off
+  sinceVersion?: string;                                  // backend git tag where it shipped
+  detect: (probe: ResponseProbe) => boolean | undefined;  // undefined: this response says nothing
+  fallback: 'variant' | 'disable';                        // use an older variant, or switch the feature off
+  assumed: boolean;                                       // value until a response decides
 }
 ```
+
+- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The gateway's outermost interceptor (`capabilityProbe`) shows every final response to the registry; a capability that turns out to be missing logs `contract.capability_fallback`.
+- M0 ships `clientPaymentMethodList` and `resolvedSdkConfig`; the others arrive with the features that need them.
 
 - **Feature detection first, version second.** Each capability is detected from responses we already make (a field is present, an endpoint does not return 404). The `x-hyperswitch-version` response header (set by the backend when built with `vergen`; CORS exposes it) is used only to pre-select and for telemetry, because self-built backends may not send it.
 - **Variants, not branches.** When a contract changed in a breaking way, the gateway holds both implementations behind the capability, for example `readers/payment-method-list.client.ts` and `readers/payment-method-list.account.ts`. Flow code never checks versions.
@@ -157,12 +160,12 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 
 ### 6.4 Remote flags for safe rollout
 
-- Typed flags in `core/flags/registry.ts`: `{ name, default, schema }`.
+- Typed flags in `core/flags/registry.ts`: `{ key, schema, defaultValue, owner, removeBy }`, plus one line in the `FlagValues` interface for the value type. `readFlags()` reads them from the SDK config; an invalid value falls back to the default and is reported. M0 ships the registry empty.
 - Values come from the Superposition `checkout_sdk.*` keys per profile ([19 §3](./19-versioning-release-deployment.md#3-configuration)). They are **read only from the backend**, never from merchant options.
 - Use them to:
   - roll out a new flow variant gradually (e.g. `confirm.eligibilityPreflight`)
   - switch off a broken resolver or wallet without a release (kill switch)
-- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. knip and a lint rule report expired flags.
+- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags()` lists flags past `removeBy`; a CI check fails on them once the first flag ships (M1).
 
 ### 6.5 Internal contracts are free to change
 
@@ -175,7 +178,7 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 |---|---|---|
 | **Wire sync bot** | nightly + on each backend release tag | Downloads the backend's v1/v2 OpenAPI specs, regenerates `@hyperswitch/wire`, and opens a PR "wire: sync to backend vX.Y.Z". The PR shows the type diff and an `oasdiff` changelog. **Typecheck failures in that PR list every SDK file that must change** |
 | **Relevant-change filter** | same PR | `oasdiff` output is filtered to the **contract manifest**: the endpoints and fields the SDK actually uses. That separates "affects us" from noise |
-| **Contract manifest** | generated at build | JSON Schema of every reader schema (Zod v4 `z.toJSONSchema`) + every contributor's output type + endpoint list. Committed as `contract-manifest.json` |
+| **Contract manifest** | generated at build | JSON Schema of every reader schema (Zod v4 `z.toJSONSchema`) + every contributor's output type + endpoint list. Source: `CONTRACT` in `core/api/contract.ts`. Committed as `packages/wire/contract-manifest.json` (`pnpm contract`); CI fails when it is stale (`pnpm contract:check`). Contributors are added with the request composer's first real contributors (M1) |
 | **Live contract smoke test** | nightly | Runs the readers against the backend sandbox, including endpoints missing from the OpenAPI spec (SDK config, `calculate_tax`). Catches undocumented changes |
 | **Compatibility matrix** | every release | Example flows against: latest backend release, backend `main` (non-blocking), oldest supported release (§5) |
 | **Production signal** | always | `contract.unknown_value`, `contract.schema_mismatch` and `api_unexpected_response` rates per backend version |

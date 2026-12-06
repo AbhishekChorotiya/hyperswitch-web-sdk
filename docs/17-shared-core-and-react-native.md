@@ -38,6 +38,9 @@ interface PlatformProviders {
 const engine = createSessionEngine({ config, ports, providers });
 ```
 
+- Port interfaces are exported from `@hyperswitch/core/ports`, provider interfaces from `@hyperswitch/core/providers`.
+- In M0 the engine takes `http`, `clock` and `device`. The telemetry logger is created by the caller. Providers are passed in from M1, when confirm uses them.
+
 On RN the public `PaymentSession` binds directly to the engine. On web the loader proxies it over the iframe protocol. The API is the same ([25 §3](./25-headless-architecture.md#3-where-the-engine-runs-web)).
 
 ## 3. Rules for core compatibility

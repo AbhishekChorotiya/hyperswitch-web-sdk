@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@eslint/js": "catalog:",
+    "@repo/eslint-plugin": "workspace:*",
     "eslint-config-prettier": "catalog:",
+    "eslint-plugin-boundaries": "catalog:",
     "eslint-plugin-unicorn": "catalog:",
     "globals": "catalog:",
     "typescript-eslint": "catalog:"

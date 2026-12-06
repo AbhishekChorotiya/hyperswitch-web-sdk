@@ -1,0 +1,39 @@
+# @repo/eslint-plugin
+
+Our ESLint rules (`eslint-plugin-hyperswitch` in doc 20 §2). `@repo/eslint-config` registers the plugin as `hyperswitch` and turns on `configs.recommended` for every package.
+
+| Rule                               | In `recommended` | What it reports                                                                                                                                                                                      |
+| ---------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-wildcard-target-origin`        | yes              | `x.postMessage(msg, "*")`, `postMessage(msg, { targetOrigin: "*" })` (also through a `const`)                                                                                                        |
+| `no-html-sinks`                    | yes              | `innerHTML` / `outerHTML` assignment, `insertAdjacentHTML`, `document.write` / `writeln`, `dangerouslySetInnerHTML`, `eval`, `Function` / `new Function`, `setTimeout` / `setInterval` with a string |
+| `message-listener-requires-helper` | yes              | `addEventListener("message", …)` and `onmessage = …` on `window`, `self`, `globalThis` or the global scope, outside `allowedFiles`. `MessagePort` listeners are fine                                 |
+| `workaround-requires-docs`         | yes              | In a `workarounds/` folder: an exported `with<Name>` function without a JSDoc block containing `@remarks` (doc 04 §10)                                                                               |
+| `navigation-only-in-loader`        | no               | `location.assign` / `replace`, `location = …`, `location.href = …`, `window.open` outside `allowedFiles`. Turn it on for code that runs in SDK frames                                                |
+
+`message-listener-requires-helper` and `navigation-only-in-loader` take `{ allowedFiles: string[] }`. Each entry is a glob; a relative glob matches the end of the file path (`src/shared/protocol/**` means `**/src/shared/protocol/**`). Example from `apps/sdk/eslint.config.js` in the web SDK:
+
+```js
+{
+  files: ["src/**/*.ts"],
+  rules: {
+    "hyperswitch/message-listener-requires-helper": [
+      "error",
+      { allowedFiles: ["src/shared/protocol/**"] },
+    ],
+    "hyperswitch/navigation-only-in-loader": [
+      "error",
+      { allowedFiles: ["src/loader/navigation/**", "src/overlay/**/popup*"] },
+    ],
+  },
+}
+```
+
+The rules are syntactic: they match names, not types. A `MessagePort` stored in a variable called `window` would be flagged; disable the line with a reason if that ever happens.
+
+## Covered elsewhere or later
+
+TODO: the other rules listed in doc 20 §2 are not in this plugin:
+
+- `no-platform-globals-in-core`: covered by `platformNeutral` in `@repo/eslint-config` (`no-restricted-globals` and friends) and by `lib: ["es2022"]` in the core tsconfig.
+- `no-sensitive-in-telemetry`: covered by types (`Sensitive`, `NoSensitive`, `safe()` in `@hyperswitch/core`).
+- `no-server-owned-fields`: add it when the request builders exist.

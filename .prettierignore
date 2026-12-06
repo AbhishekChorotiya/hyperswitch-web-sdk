@@ -4,5 +4,7 @@ coverage/
 .turbo/
 .changeset/*.md
 CHANGELOG.md
+# API Extractor reports are generated and compared byte for byte (doc 29 §8).
+**/etc/*.api.md
 # Design docs keep their hand-written table layout.
 docs/

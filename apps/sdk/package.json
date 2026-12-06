@@ -11,7 +11,8 @@
     "dev": "node scripts/dev.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
-    "size": "size-limit"
+    "size": "size-limit",
+    "size:json": "size-limit --json"
   },
   "dependencies": {
     "@hyperswitch/core": "catalog:",
@@ -31,6 +32,20 @@
       "name": "hyper.js (loader, merchant page)",
       "path": "dist/v*/hyper.js",
       "limit": "15 kB"
+    },
+    {
+      "name": "controller (guardrail ~90 kB)",
+      "path": [
+        "dist/v*/assets/controller-*.js",
+        "dist/v*/assets/sibling-handshake-*.js"
+      ]
+    },
+    {
+      "name": "element runtime (guardrail ~120 kB)",
+      "path": [
+        "dist/v*/assets/element-*.js",
+        "dist/v*/assets/sibling-handshake-*.js"
+      ]
     }
   ]
 }

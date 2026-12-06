@@ -22,7 +22,7 @@ These are measured with telemetry spans ([08 §9](./08-observability.md#9-perfor
 
 ## 3. Size tracking (guardrails)
 
-`size-limit` reports every artifact on every PR and comments the diff.
+`size-limit` measures every artifact on every PR (`apps/sdk/package.json`). `pnpm check` fails when `hyper.js` is over its limit. `scripts/size-report.js` writes the size table to the CI job summary. A PR comment with the diff against `main` comes later.
 
 | Artifact | Guardrail (gzip) | Notes |
 |---|---|---|

@@ -453,7 +453,7 @@ Full behaviour, including where the sheet runs: [12](./12-wallets-and-express-ch
 
 ## 11. Governance
 
-- Public types are authored **once**, in `@hyperswitch/core/public` (so the web loader and React Native implement the same interfaces), and re-exported by `@hyperswitch/hyper-js`, the package merchants install. The API Extractor report is generated from `hyper-js` and committed. Any change needs the `public-api` label and two maintainer approvals.
+- Public types are authored **once**, in `@hyperswitch/core/public` (so the web loader and React Native implement the same interfaces), and re-exported by `@hyperswitch/hyper-js`, the package merchants install. The API Extractor report is generated from `hyper-js` and committed (`packages/hyper-js/etc/hyper-js.api.md`; CI fails when it is out of date, [29 §8](./29-repository-build-and-toolchain.md#8-typescript)). Any change needs the `public-api` label and two maintainer approvals.
 - Every symbol has TSDoc with `@since` and `@example`.
 - `@deprecated` APIs emit a one-time console warning and a telemetry event. They are removed only in the next major version, at least 6 months later.
 - Before adding an option, check:

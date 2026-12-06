@@ -33,13 +33,16 @@
     "build": "vite build && tsc -b && emit-cjs-types",
     "typecheck": "tsc -p tsconfig.json --noEmit --composite false",
     "lint": "eslint .",
-    "check:package": "publint --strict && attw --pack --profile node16"
+    "check:package": "publint --strict && attw --pack --profile node16 && pnpm api:check",
+    "api:check": "api-extractor run",
+    "api:update": "api-extractor run --local"
   },
   "dependencies": {
     "@hyperswitch/core": "catalog:"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
+    "@microsoft/api-extractor": "catalog:",
     "@repo/eslint-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
     "@repo/vite-config": "workspace:*",

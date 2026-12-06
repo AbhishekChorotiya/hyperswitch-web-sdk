@@ -61,6 +61,10 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, â€
 - `workaround-requires-docs`: `with*` functions in `workarounds/` need JSDoc with `@remarks` (removal condition).
 - `navigation-only-in-loader`: `location.assign`, `location.href =` and `window.open` are allowed only in `loader/navigation` and overlay popup views.
 
+The plugin is `tooling/eslint-plugin` (`@repo/eslint-plugin`). `createConfig` turns on its `recommended` set in every package; `apps/sdk` also turns on `navigation-only-in-loader` and sets `allowedFiles` for the listener rule. `no-platform-globals-in-core` is covered by the `platformNeutral` preset and `no-sensitive-in-telemetry` by the `Sensitive` types. `no-server-owned-fields` is added with the first request builders (M1).
+
+**Layer rules** (`boundaries()` helper in `tooling/eslint-config`): in `apps/sdk/src`, `loader`, `controller`, `element` and `overlay` import only `shared`. In core, `public`, `errors`, `lib`, `ports` and `domain` are the lower layers; `api`, `flags`, `providers` and `telemetry` build on them, and `session` may import everything. `dependency-cruiser` is not used yet.
+
 ## 3. PR checklist
 
 - [ ] One concern; the description explains *why*.
