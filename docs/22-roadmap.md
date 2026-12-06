@@ -3,15 +3,20 @@
 There are no dates yet. We estimate after M0. Each milestone ends with playground scenarios and an updated coverage matrix ([23](./23-feature-coverage.md)).
 
 ## M0 · Foundations
-- [ ] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo (+ self-hosted remote cache), Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, `preview`, `canary`, `release`), npm trusted publishing, `pnpm link:core`.
-- [ ] Tooling: tsconfig presets, ESLint + boundaries + naming-convention + custom rules skeleton, size-limit, API Extractor, knip, publint, Renovate, Storybook, `AGENTS.md`.
-- [ ] Core lib: result, async (abort/timeout/retry/poll), ids; XState + Zustand + Zod + generated wire types wired in.
+- [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`), `pnpm link:core`.
+- [ ] Repos, remaining: self-hosted Turborepo remote cache, `preview` (pkg.pr.new) and `canary` workflows, npm scope + trusted publishing (enable `NPM_PUBLISH_ENABLED`).
+- [x] Tooling: tsconfig presets, ESLint + naming-convention + platform-neutral core rules, size-limit, knip, publint + Are The Types Wrong, Renovate, `AGENTS.md`.
+- [ ] Tooling, remaining: `eslint-plugin-boundaries`, `eslint-plugin-hyperswitch` custom rules, API Extractor, Storybook.
+- [x] Core lib: result, async (abort/timeout/retry/poll), ids.
+- [ ] Core lib, remaining: XState + Zustand + Zod + generated wire types wired in.
 - [ ] Contract layer skeleton: interceptor chain, request composer, tolerant readers, capability registry, remote flag registry, `contract-manifest.json`, wire-sync bot ([28](./28-contract-evolution-and-changeability.md)).
-- [ ] Errors; telemetry (catalog, redaction, batcher, console transport).
-- [ ] Ports and provider interfaces.
+- [x] Errors (`HyperError`, `IntegrationError`, codes).
+- [ ] Telemetry (catalog, redaction, batcher, console transport).
+- [ ] Ports and provider interfaces (clock, random, storage, visibility done; http, telemetry transport, device, providers remaining).
 - [ ] Protocol: envelope, RPC channel, host/sibling handshakes, `listenToForeignWindow`, schema registry, `Sensitive` typing.
-- [ ] Loader skeleton: `Hyper()`, options, frame creation, controller link; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe).
-- [ ] Playground with mock backend.
+- [x] Loader skeleton, part 1: `Hyper()` with key and option validation, preconnect; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe, memoized).
+- [ ] Loader skeleton, part 2: frame creation, controller link.
+- [ ] Playground with mock backend (a plain merchant page exists; mock backend remaining).
 - **Exit:** a session proxy talks to the controller engine stub over authenticated ports; size tracking runs in CI; packages pass the SSR import smoke test.
 
 ## M1 · Session engine + cards (v1)

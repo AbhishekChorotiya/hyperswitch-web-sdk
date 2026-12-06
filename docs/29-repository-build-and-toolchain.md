@@ -20,7 +20,7 @@ This doc decides how the code is organized into repositories and packages, and w
 |---|---|---|
 | Repository layout | **Two repos.** `hyperswitch-sdk-core`: the platform-neutral packages shared by web and React Native. `hyperswitch-web-sdk`: the web SDK, merchant bindings and examples. React Native stays in its own repo. All three consume core as versioned npm packages | Core is owned and versioned as a product of its own, used equally by web and RN (R2); each repo stays small and focused |
 | Package manager | **pnpm** (v12), pinned | Strict dependency isolation, workspaces + catalogs, the strongest supply-chain defaults |
-| Runtime | **Node.js 26 LTS** for development and CI; published packages support Node ≥ 22 | Current Active LTS; matches the existing SDK's `engines` |
+| Runtime | **Node.js 26 LTS** for development and CI; published packages support Node ≥ 22.12 | Current Active LTS; 22.12 is the first 22.x with stable `require()` of ES modules |
 | Task orchestration | **Turborepo** | Simple config, task graph, local + remote caching, `--affected` |
 | Bundler (SDK runtimes and libraries) | **Vite 8** (Rolldown) everywhere | One build tool, one plugin system, one mental model |
 | Type checking and declarations | **TypeScript 6.0** (`tsc -b`, project references, `isolatedDeclarations`) + **API Extractor** for public `.d.ts` roll-ups | The compiler API that typescript-eslint and API Extractor need; TS 7-ready configs |
@@ -76,6 +76,8 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 | **Test a core PR in web CI** | Every core PR publishes **preview packages** (pkg.pr.new: installable URLs per commit, nothing written to the npm registry). A bot comments the URLs; a web PR can pin them in its catalog to run its full CI against the unreleased core |
 | **Release** | Merging core publishes a **canary** (`x.y.z-canary.<sha>`, `canary` dist-tag) and, through Changesets, the next stable version. Renovate in the web and RN repos opens the upgrade PR automatically |
 | **Breaking core change** | Marked `major` in the changeset; the PR description links the matching web and RN PRs. Core keeps the previous major's deprecated API for one minor release where practical |
+
+**Until core is first published** (M0–M1), the web repo always runs linked: `pnpm-workspace.yaml` holds the `link:core` overrides, and web CI checks out and builds `hyperswitch-sdk-core` `main` next to it. The overrides are removed (`pnpm unlink:core`) with the first core release.
 
 **Revisit trigger:** if most changes need coordinated PRs in both repos every week, merge them into one monorepo (core packages move into `hyperswitch-web-sdk/packages/`). The package names stay the same, so consumers are not affected.
 
@@ -145,8 +147,8 @@ allowBuilds:                       # the only packages allowed to run install sc
 ## 5. Runtime: Node.js
 
 - Development and CI: **Node.js 26** (Active LTS in December 2026), pinned with `devEngines.runtime` and `.node-version`. pnpm can install it for contributors.
-- Published packages declare `engines.node: ">=22"` (SSR servers and build tools of merchants). CI imports every package on Node 22, 24 and 26 ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)).
-- These ranges match the existing SDK's `engines` field and pnpm 11+'s own requirement (Node ≥ 22).
+- Published packages declare `engines.node: ">=22.12"` (SSR servers and build tools of merchants). CI imports every package on Node 22, 24 and 26 ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)).
+- Why 22.12 and not 22.0: some dependencies (for example `uuid` 14) ship only ES modules. Our CJS builds `require()` them, which is stable from Node 22.12.
 
 ## 6. Task orchestration: Turborepo
 

@@ -1,0 +1,8 @@
+pnpm-lock.yaml
+dist/
+coverage/
+.turbo/
+.changeset/*.md
+CHANGELOG.md
+# Design docs keep their hand-written table layout.
+docs/

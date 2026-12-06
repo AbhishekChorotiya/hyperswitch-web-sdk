@@ -1,0 +1,36 @@
+{
+  "name": "@hyperswitch/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CDN artifact: hyper.js loader, controller, element and overlay runtimes",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build --config vite.loader.config.js --mode development",
+    "build:release": "vite build --config vite.loader.config.js --mode production",
+    "dev": "node scripts/dev.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "size": "size-limit"
+  },
+  "dependencies": {
+    "@hyperswitch/core": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@size-limit/file": "catalog:",
+    "eslint": "catalog:",
+    "size-limit": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "size-limit": [
+    {
+      "name": "hyper.js (loader, merchant page)",
+      "path": "dist/v*/hyper.js",
+      "limit": "15 kB"
+    }
+  ]
+}

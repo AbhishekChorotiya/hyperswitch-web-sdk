@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hyperswitch playground</title>
+  </head>
+  <body>
+    <main>
+      <h1>Hyperswitch playground</h1>
+      <p>Merchant page on its own origin. It loads <code>hyper.js</code> from the SDK origin.</p>
+      <form id="hyper-form">
+        <label>
+          Publishable key
+          <input name="publishableKey" placeholder="pk_snd_…" size="48" required />
+        </label>
+        <button type="submit">Hyper()</button>
+      </form>
+      <pre id="output" aria-live="polite"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

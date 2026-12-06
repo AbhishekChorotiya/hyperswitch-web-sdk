@@ -1,0 +1,16 @@
+{
+  "name": "@repo/vite-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./index.js"
+  },
+  "bin": {
+    "emit-cjs-types": "./emit-cjs-types.js"
+  },
+  "peerDependencies": {
+    "vite": "catalog:"
+  }
+}

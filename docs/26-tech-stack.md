@@ -33,7 +33,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | Flow state (session, confirm, next action) | **XState v5** | ~9M | Core |
 | App / UI state | **Zustand v5** (`zustand/vanilla` in core) | ~100M | Core, frames |
 | Forms | **TanStack Form** (`@tanstack/form-core` + `@tanstack/react-form`) | ~7.7M | Core, frames, RN |
-| Schema validation | **Zod v4** | ~470M | Core, loader, frames |
+| Schema validation | **Zod v4** (`zod/mini` in the loader, which has a hard size limit) | ~470M | Core, loader, frames |
 | Backend types + HTTP client | **openapi-typescript** + **openapi-fetch** (generated from the Hyperswitch OpenAPI specs) | ~20M / – | Core |
 | i18n | **FormatJS**: `@formatjs/intl` (core), `react-intl` (frames), `@formatjs/cli` (build) | ~6M | Core, frames, RN |
 | Dates | **`@internationalized/date`** (used by React Aria) | – | Core, frames |

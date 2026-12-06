@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hyperswitch-web-sdk
+          fetch-depth: 0
+      # Core is not on npm yet, so CI builds it from source next to this repo (`pnpm link:core`).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AbhishekChorotiya/hyperswitch-sdk-core
+          path: hyperswitch-sdk-core
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: hyperswitch-web-sdk/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: hyperswitch-web-sdk/.node-version
+          cache: pnpm
+          cache-dependency-path: |
+            hyperswitch-web-sdk/pnpm-lock.yaml
+            hyperswitch-sdk-core/pnpm-lock.yaml
+      - name: Build core
+        working-directory: hyperswitch-sdk-core
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: Install
+        working-directory: hyperswitch-web-sdk
+        run: pnpm install --frozen-lockfile
+      - name: Check
+        working-directory: hyperswitch-web-sdk
+        run: |
+          pnpm format:check
+          pnpm exec eslint .
+          pnpm check
+          pnpm knip
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

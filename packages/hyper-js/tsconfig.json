@@ -1,0 +1,7 @@
+{
+  "extends": "@repo/tsconfig/library.json",
+  "compilerOptions": {
+    // DOM types only; the code itself checks for `window` before touching it (SSR-safe).
+    "lib": ["es2022", "dom"]
+  }
+}
