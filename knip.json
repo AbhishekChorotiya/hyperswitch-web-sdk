@@ -2,8 +2,18 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     "apps/sdk": {
-      "entry": ["src/loader/main.ts", "src/controller/main.ts", "scripts/*.js", "*.config.js"],
-      "vite": false
+      "entry": [
+        "src/loader/main.ts",
+        "src/controller/main.ts",
+        "src/element/main.ts",
+        "scripts/*.js",
+        "*.config.js"
+      ],
+      "vite": false,
+      "ignore": [
+        "src/shared/protocol/foreign-window.ts",
+        "src/shared/protocol/messages/backend-redirect.ts"
+      ]
     }
   }
 }

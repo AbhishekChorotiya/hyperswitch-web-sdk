@@ -94,7 +94,9 @@ Element (S)                                                         Controller (
   ◄═ port: {type:'link.ready', linkNonce} ═══════════════════════════
 ```
 
-If the controller is still booting, the element retries the hello with backoff (50 ms → 1 s, up to 10 s).
+If the controller is still booting, the element retries the hello with backoff (50 ms → 1 s, up to 10 s). Every retry uses a new `MessageChannel` but the same `linkNonce`; the first port the controller answers on wins and the others are closed. The controller ignores a repeated nonce for a linked frame. A **new** nonce for a known `frameId` means the element reloaded, so the controller links it again and closes the old port.
+
+A hello for a frame that has not been announced yet is refused (its port is closed). The element keeps retrying, so an element created before its `frame.expect` arrives still links once it does.
 
 ### 4.3 Foreign windows
 
@@ -111,7 +113,8 @@ listenToForeignWindow({
 **Backend redirect pages** (`router/src/core/utils.rs`) post these with `'*'`:
 - `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`
 - `{ openurl_if_required: url }`
-- `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }`
+- `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }` (`frequency` and `delay_in_secs` arrive as **numeric strings**: the page renders them quoted)
+- `next_action.redirect_mode` is `"required"` or `"if_required"`.
 
 The SDK accepts them only from the nested frame it created and only from the API origin. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
 
@@ -143,6 +146,7 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 - Errors thrown by a request handler cross the link as `ErrorPayload`. Only `IntegrationError` keeps its code and message (it is rebuilt on the other side); any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
 - An aborted `request()` rejects with the signal's `reason`, like `fetch`.
 - Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
+- Sibling links are created with `AllowsSensitive = true`: both ends are on the SDK origin, so their payloads may contain `Sensitive` values. All link factories live in `shared/protocol/links.ts`, so both ends of a link always use the same message maps.
 
 ## 6. Message catalog (protocol v1)
 
@@ -162,7 +166,8 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 | `wallets.payment_request` | L→C | `{ walletType }` → wallet sheet request (amounts, networks, merchant ids; public) for the headless bridge |
 | `wallet.sealed_token` | L→C | `{ walletType, sealed: string, contacts? }` → continues confirm (**wallet exception**, ADR-017) |
 | `wallet.merchant_validation` | L↔C | Apple Pay `onvalidatemerchant` → merchant session (the session itself is fine to give to the host) |
-| `frame.expect` / `frame.gone` | L→C | `{ frameId, type }` |
+| `frame.expect` | L→C | `{ frameId }` → `{}` (request: the loader creates the frame after the reply). The runtime is part of the id prefix (`el_`, `ov_`) |
+| `frame.gone` | L→C | `{ frameId }` (event) |
 | `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
 | `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
 | `overlay.request` / `overlay.release` | C→L | `{ view }` |
@@ -175,7 +180,7 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 |---|---|---|
 | `element.configure` / `element.update` | L→E | validated element options, appearance, locale |
 | `element.focus` / `.blur` / `.clear` | L→E | – |
-| `element.ready` / `.resized { height }` / `.focused` / `.blurred` / `.escaped` / `.load_failed` | E→L | – |
+| `element.ready` (sent once the sibling link is up and the first `session.view` arrived) / `.resized { height }` / `.focused` / `.blurred` / `.escaped` / `.load_failed` | E→L | – |
 | `element.changed` | E→L | public change detail (no values) |
 | `wallet.click` (RPC) | E→L | `{ walletType }` → merchant `click` resolution (must reply in 1 s) |
 | `wallet.shipping_address_changed` / `.shipping_option_changed` (RPC) | E→L | redacted address (country, region, city, postal code) / option id → merchant update |

@@ -2,7 +2,7 @@ import type { PaymentSession, PaymentSessionOptions, SessionState } from "@hyper
 import { IntegrationError } from "@hyperswitch/core/public";
 import type { SessionSnapshot } from "@hyperswitch/core/session";
 
-import { createControllerLink } from "../../shared/protocol/host-link.js";
+import { createControllerLink } from "../../shared/protocol/links.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 
 /**

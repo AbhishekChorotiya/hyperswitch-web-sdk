@@ -10,7 +10,7 @@ import {
   PROTOCOL_VERSION,
 } from "./envelope.js";
 import type { Envelope, ErrorPayload } from "./envelope.js";
-import type { EventMap, RequestMap } from "./messages/host-controller.js";
+import type { EventMap, RequestMap } from "./messages/maps.js";
 
 /** Why an inbound message was dropped. Reported as `security.message_rejected` (doc 08). */
 export interface RejectedMessage {
@@ -27,11 +27,21 @@ export interface RpcChannelOptions<Incoming extends RequestMap, IncomingEvents e
   /** Events this side accepts. */
   readonly accepts: IncomingEvents;
   readonly timeoutMs?: number;
+  /** Higher size limits for specific inbound types, for example `session.view` (doc 05 §5). */
+  readonly maxBytesByType?: Readonly<Record<string, number>>;
   readonly onReject?: (rejection: RejectedMessage) => void;
 }
 
 type Input<S> = S extends z.ZodMiniType ? z.input<S> : never;
 type Output<S> = S extends z.ZodMiniType ? z.output<S> : never;
+
+/**
+ * Outgoing payload type. Host links (`AllowsSensitive = false`) reject `Sensitive` values at
+ * compile time; sibling links, where both ends are on the SDK origin, accept them (doc 05 §2).
+ */
+type Payload<P, AllowsSensitive extends boolean> = AllowsSensitive extends true
+  ? P
+  : NoSensitive<P>;
 
 /** Handler for an incoming request. Its result is sent back; a thrown error becomes an `ErrorPayload`. */
 type RequestHandler<Spec extends RequestMap[string]> = (
@@ -47,15 +57,16 @@ export interface RpcChannel<
   IncomingEvents extends EventMap,
   Outgoing extends RequestMap,
   OutgoingEvents extends EventMap,
+  AllowsSensitive extends boolean = false,
 > {
   request<T extends keyof Outgoing & string>(
     type: T,
-    payload: NoSensitive<Input<Outgoing[T]["request"]>>,
+    payload: Payload<Input<Outgoing[T]["request"]>, AllowsSensitive>,
     options?: { signal?: AbortSignal },
   ): Promise<Output<Outgoing[T]["response"]>>;
   emit<T extends keyof OutgoingEvents & string>(
     type: T,
-    payload: NoSensitive<Input<OutgoingEvents[T]>>,
+    payload: Payload<Input<OutgoingEvents[T]>, AllowsSensitive>,
   ): void;
   handle<T extends keyof Incoming & string>(type: T, handler: RequestHandler<Incoming[T]>): void;
   on<T extends keyof IncomingEvents & string>(
@@ -87,22 +98,32 @@ class RpcError extends Error {
  * Every inbound message is checked against the schema registered for its type; anything else is
  * dropped and reported through `onReject` (doc 05 §5).
  *
- * This function sends to the peer that owns the port only. Host-link payloads are typed as
- * `NoSensitive`, so card data cannot be passed by mistake (doc 05 §2).
+ * This function sends to the peer that owns the port only. Unless `AllowsSensitive` is set
+ * (sibling links), payloads are typed as `NoSensitive`, so card data cannot be passed to the
+ * host page by mistake (doc 05 §2).
  */
 export function createRpcChannel<
   Incoming extends RequestMap,
   IncomingEvents extends EventMap,
   Outgoing extends RequestMap,
   OutgoingEvents extends EventMap,
+  AllowsSensitive extends boolean = false,
 >(
   port: MessagePort,
   options: RpcChannelOptions<Incoming, IncomingEvents> & {
     /** The peer's request map: used to validate responses to our requests. */
     readonly peerHandles: Outgoing;
   },
-): RpcChannel<Incoming, IncomingEvents, Outgoing, OutgoingEvents> {
-  const { name, handles, accepts, peerHandles, timeoutMs = DEFAULT_TIMEOUT_MS, onReject } = options;
+): RpcChannel<Incoming, IncomingEvents, Outgoing, OutgoingEvents, AllowsSensitive> {
+  const {
+    name,
+    handles,
+    accepts,
+    peerHandles,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    maxBytesByType = {},
+    onReject,
+  } = options;
   const handlers = new Map<string, (payload: unknown) => unknown>();
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   const pending = new Map<
@@ -184,8 +205,9 @@ export function createRpcChannel<
   };
 
   const onMessage = (event: MessageEvent): void => {
-    if (isTooLarge(event.data)) {
-      reject("", "too_large");
+    const type = typeOf(event.data);
+    if (isTooLarge(event.data, lookup(maxBytesByType, type) ?? MAX_MESSAGE_BYTES)) {
+      reject(type, "too_large");
       return;
     }
     const envelope = envelopeSchema.safeParse(event.data);
@@ -311,10 +333,17 @@ function toError({ error }: ErrorPayload): Error {
   return new RpcError(error.code, error.message);
 }
 
-function isTooLarge(data: unknown): boolean {
+/** The `type` of an unvalidated message, for size limits and diagnostics only. */
+function typeOf(data: unknown): string {
+  if (typeof data !== "object" || data === null || !Object.hasOwn(data, "type")) return "";
+  const { type } = data as { type: unknown };
+  return typeof type === "string" ? type.slice(0, 64) : "";
+}
+
+function isTooLarge(data: unknown, maxBytes: number): boolean {
   // Structured clone has no size API; the JSON length is a close, cheap upper-bound proxy.
   try {
-    return JSON.stringify(data).length > MAX_MESSAGE_BYTES;
+    return JSON.stringify(data).length > maxBytes;
   } catch {
     return true;
   }

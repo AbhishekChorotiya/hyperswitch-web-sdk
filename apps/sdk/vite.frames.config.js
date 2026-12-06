@@ -15,7 +15,10 @@ export default defineConfig(({ mode }) => ({
     emptyOutDir: true,
     sourcemap: true,
     rolldownOptions: {
-      input: { controller: resolve(import.meta.dirname, "src/html/controller.html") },
+      input: {
+        controller: resolve(import.meta.dirname, "src/html/controller.html"),
+        element: resolve(import.meta.dirname, "src/html/element.html"),
+      },
     },
   },
 }));

@@ -14,7 +14,8 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [ ] Telemetry (catalog, redaction, batcher, console transport).
 - [ ] Ports and provider interfaces (clock, random, storage, visibility done; http, telemetry transport, device, providers remaining).
 - [x] Protocol, part 1: envelope, typed RPC channel with per-type schemas, boot params, host-link handshake, `Sensitive` / `NoSensitive` typing, credential parsing.
-- [ ] Protocol, part 2: sibling-link handshake, `listenToForeignWindow`, `security.message_rejected` telemetry.
+- [x] Protocol, part 2: sibling-link handshake (controller ↔ element, with `frame.expect` / `frame.gone`), element runtime stub, `listenToForeignWindow`, backend redirect-page schemas, per-type size limits.
+- [ ] Protocol, part 3: report rejected messages as `security.message_rejected` telemetry.
 - [x] Loader skeleton, part 1: `Hyper()` with key and option validation, preconnect; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe, memoized).
 - [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy over a stub engine.
 - [ ] Playground with mock backend (a plain merchant page exists; mock backend remaining).
