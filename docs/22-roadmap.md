@@ -12,8 +12,8 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Contract layer, part 1: `@hyperswitch/wire` (generated, pinned to a backend tag), `HttpPort`, API client + interceptor chain (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), request composer, v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
 - [ ] Contract layer, part 2: capability registry, remote flag registry, `contract-manifest.json`.
 - [x] Errors (`HyperError`, `IntegrationError`, codes).
-- [ ] Telemetry (catalog, redaction, batcher, console transport).
-- [ ] Ports and provider interfaces (clock, random, storage, visibility done; http, telemetry transport, device, providers remaining).
+- [x] Telemetry (catalog, redaction, batcher, logger, console transport, `TelemetryTransportPort`). Web transport and wiring into the runtimes remain.
+- [ ] Ports and provider interfaces (clock, random, storage, visibility, http, telemetry transport done; device, providers remaining).
 - [x] Protocol, part 1: envelope, typed RPC channel with per-type schemas, boot params, host-link handshake, `Sensitive` / `NoSensitive` typing, credential parsing.
 - [x] Protocol, part 2: sibling-link handshake (controller ↔ element, with `frame.expect` / `frame.gone`), element runtime stub, `listenToForeignWindow`, backend redirect-page schemas, per-type size limits.
 - [ ] Protocol, part 3: report rejected messages as `security.message_rejected` telemetry.

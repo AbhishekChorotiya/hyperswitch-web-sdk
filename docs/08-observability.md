@@ -94,7 +94,7 @@ interface TelemetryCatalog {
   'integration.deprecated_used':      { api: string };
   'workaround.applied':               { name: string };
   'contract.unknown_value':           { location: string; value: string };     // enum values only, never data
-  'contract.schema_mismatch':         { 'url.template': string; path: string };
+  'contract.schema_mismatch':         { endpoint: string; path: string };      // endpoint id (`paymentMethodList`), issue path
   'contract.request_conflict':        { contributors: string[]; key: string };
   'contract.capability_fallback':     { name: string; 'hyperswitch.backend.version'?: string };
   'telemetry.dropped':                { counts: Record<string, number> };
@@ -111,6 +111,11 @@ interface TelemetryCatalog {
    - Key denylist (recursive, case-insensitive): card, cvc, cvv, pan, exp, secret, authorization, api-key, token, email, phone, name, address, line1-3, zip, postal, iban, account, routing, vpa, document, cpf, cnpj, otp, creq, cres, payment_data, tokenization_data, credential, ip.
    - Value detectors: 13–19 digit runs → `[PAN]`, email → `[EMAIL]`, `_secret_` / `cs_` → `[SECRET]`, JWT → `[JWT]`, long base64 → `[B64]`. URLs keep only origin and path.
    - Strings are truncated to 256 characters.
+   - Implementation details (`core/telemetry/redact.ts`):
+     - **Keys.** Denylist words of 5+ letters match anywhere in a key (`client_secret`, `billingAddress`). Shorter words (`ip`, `pan`, `exp`, `name`) match only the start of a word, so `description` and `company` are kept and `cardholderName` and `ip_address` are not.
+     - **Where keys are checked.** Top-level attribute keys come from the typed catalog and skip the key check (`name` is a catalog key); their values are still scrubbed. Nested keys are always checked.
+     - **Limits.** Detectors scan at most 1024 characters. Arrays and objects keep 50 items, depth stops at 5 (`[DEPTH]`), cycles become `[CYCLE]`. Integers of 13+ digits become `[PAN]`.
+     - **Base64.** A long run is `[B64]` only when it mixes upper case, lower case and digits, so ids, paths and hex hashes are kept.
 3. **Collector allowlist.** The collector accepts only catalog events and attributes and runs the same scrubber again.
 
 ## 7. Transport
@@ -123,7 +128,9 @@ logger ─► scrub ─► ring buffer (200) ─► batcher ─► OTLP/HTTP JSO
 - **Aggregation.** Elements and the overlay forward records to their controller over sibling links, and the controller sends one batch. The loader logs only integration and lifecycle events, and forwards them to the controller once it is linked.
 - **Sending:** `fetch(…, { keepalive: true })`, falling back to `navigator.sendBeacon`.
 - **Page lifecycle:** one `visibilitychange` / `pagehide` listener per runtime. There is no `beforeunload` listener (it breaks the back-forward cache).
-- **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow is reported as one `telemetry.dropped` record with counts.
+- **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow, and records pushed out of the ring buffer, are reported as one `telemetry.dropped` WARN record with counts in the next batch.
+- **Failures:** a failed send is ignored and not retried (best-effort). `logger.destroy()` sends what is buffered first.
+- **Platform duties:** core has no page lifecycle. The platform calls `logger.flush({ isUnloading: true })` on `visibilitychange` / `pagehide` (web) or when the app goes to the background (RN), and its `TelemetryTransportPort` then uses `keepalive` / `sendBeacon`. Choosing `level: 'DEBUG'` (debug log level + test key) is also the caller's decision.
 - **Sampling:** DEBUG off in production unless the merchant enabled `logLevel: 'debug'` **and** uses a test key. INFO: funnel events 100%, `http.client.request` 25%. WARN/ERROR 100%.
 - **Endpoint:** `HS_TELEMETRY_ENDPOINT` is set at build time. If empty, nothing is sent (the default for self-hosters).
 - ❓ Backend ask B5: a stable ingest endpoint. The backend analytics today query `sdk_events` by `event_name` (SCREAMING_SNAKE, e.g. `PAYMENT_ATTEMPT`, `APP_RENDERED`). A collector-side mapping table can feed the existing dashboards until they move to the new schema. That mapping lives in the collector, never in the SDK.
