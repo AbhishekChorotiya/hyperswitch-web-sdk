@@ -4,6 +4,7 @@ import { IntegrationError } from "@hyperswitch/core/public";
 import { preconnect } from "../frames/preconnect.js";
 import { parseHyperOptions } from "../options/hyper-options.js";
 import { parsePublishableKey } from "../options/publishable-key.js";
+import { initPaymentSession } from "./payment-session-proxy.js";
 
 /** `window.Hyper(publishableKey, options)`: validates input and starts connecting (doc 07 §4). */
 export const createHyper: HyperFactory = (publishableKey, options) => {
@@ -16,6 +17,9 @@ export const createHyper: HyperFactory = (publishableKey, options) => {
   preconnect(__HS_SDK_ORIGIN__);
   preconnect(apiBaseUrl ? new URL(apiBaseUrl).origin : __HS_API_ORIGINS__[environment]);
 
-  const hyper: Hyper = { version: __HS_VERSION__ };
+  const hyper: Hyper = {
+    version: __HS_VERSION__,
+    initPaymentSession: (sessionOptions) => initPaymentSession(publishableKey, sessionOptions),
+  };
   return Object.freeze(hyper);
 };

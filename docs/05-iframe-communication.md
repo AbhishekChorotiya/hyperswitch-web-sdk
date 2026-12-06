@@ -140,6 +140,8 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 ```
 
 - Every inbound message is checked against the Zod schema registered for its `type`. Failures are dropped and logged as `security.message_rejected { channel, type, reason }`.
+- Errors thrown by a request handler cross the link as `ErrorPayload`. Only `IntegrationError` keeps its code and message (it is rebuilt on the other side); any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
+- An aborted `request()` rejects with the signal's `reason`, like `fetch`.
 - Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
 
 ## 6. Message catalog (protocol v1)
@@ -148,7 +150,7 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 
 | Type | Dir | Payload / response |
 |---|---|---|
-| `session.init` | L→C | `{ credential, profileId?, nextActionUi, locale, apiBaseUrl? }` → `SessionSnapshot` (**credential exception**) |
+| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, profileId?, nextActionUi, locale, apiBaseUrl? }` → `SessionSnapshot` (**credential exception**). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
@@ -165,7 +167,7 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 | `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
 | `overlay.request` / `overlay.release` | C→L | `{ view }` |
 | `session.event` | C→L | `statuschange`, `paymentmethodschange`, `expire`, `error` |
-| `session.destroy` | L→C | – |
+| `session.destroy` | L→C | – (event, not a request: the loader removes the controller frame right after sending it, so `destroy()` never waits on the frame) |
 
 ### Loader ↔ Element (host link)
 

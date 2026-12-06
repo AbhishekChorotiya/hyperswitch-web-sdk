@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import pkg from "./package.json" with { type: "json" };
+
 // Public, build-time configuration (doc 19 §3). One build per SDK origin, from the same commit.
 // A missing or invalid value fails the build.
 const httpsOrigin = z
@@ -27,7 +29,7 @@ const buildConfigSchema = z.object({
   HS_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsOrigin]).default(""),
 });
 
-/** Local development defaults: the SDK origin is the Vite dev server. */
+/** Local development defaults: the SDK origin is the local preview server. */
 const DEVELOPMENT_DEFAULTS = {
   HS_SDK_ORIGIN: "http://localhost:9050",
   HS_API_ORIGINS: JSON.stringify({
@@ -38,17 +40,26 @@ const DEVELOPMENT_DEFAULTS = {
   }),
 };
 
+/** Every runtime is served from its own version folder, so runtimes never mix versions. */
+export const VERSION = pkg.version;
+export const OUT_DIR = `dist/v${VERSION}`;
+
 /**
- * Reads `HS_*` variables from the environment.
- * @param {{ isProduction: boolean }} options defaults are used only outside production builds
+ * Reads `HS_*` variables and returns the Vite `define` map shared by all runtimes.
+ * @param {string} mode Vite mode; development defaults apply outside `production`
  */
-export function readBuildConfig({ isProduction }) {
-  const input = isProduction ? process.env : { ...DEVELOPMENT_DEFAULTS, ...process.env };
+export function sdkDefines(mode) {
+  const input = mode === "production" ? process.env : { ...DEVELOPMENT_DEFAULTS, ...process.env };
   const result = buildConfigSchema.safeParse(input);
   if (!result.success) {
     throw new Error(`Invalid SDK build config:\n${z.prettifyError(result.error)}`);
   }
-  return result.data;
+  const config = result.data;
+  return {
+    __HS_VERSION__: JSON.stringify(VERSION),
+    __HS_SDK_ORIGIN__: JSON.stringify(config.HS_SDK_ORIGIN),
+    __HS_API_ORIGINS__: JSON.stringify(config.HS_API_ORIGINS),
+  };
 }
 
 function isLocalhost(origin) {
