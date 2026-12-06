@@ -29,7 +29,7 @@ packages/
 │     ├─ validation/                      thin wrappers over card-validator, libphonenumber-js, ibantools, postcode-validator + own checksums (aba-routing.ts, cpf.ts, cnpj.ts, …)
 │     ├─ formatting/                      card-number-mask.ts, expiry-mask.ts (caret-aware, pure)
 │     ├─ api/                             the ONLY code that knows the backend wire format (doc 28)
-│     │  ├─ create-api-client.ts          openapi-fetch + interceptor chain
+│     │  ├─ create-api-client.ts          own client over HttpPort + interceptor chain
 │     │  ├─ interceptors/                 request-id.ts, authorization.ts, locale.ts, client-headers.ts, trace-context.ts, timeout.ts, retry.ts, version-probe.ts, telemetry.ts
 │     │  ├─ auth-strategy.ts              publishableKeyV1 | sdkAuthorization | clientAuthV2
 │     │  ├─ capabilities/                 registry.ts + detection (which backend features exist)

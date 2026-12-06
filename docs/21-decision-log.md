@@ -42,7 +42,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-015 · Mainstream, maintained libraries over custom code and size-first choices — accepted
 - **Context:** The SDK will be maintained for years by open-source contributors and AI assistants. Niche or custom-built pieces cost more over time than the KB they save.
-- **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript + openapi-fetch; FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
+- **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript (HTTP client: see ADR-024); FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
 - **Consequences:** Larger frame bundles (tracked, not capped; doc 15). Shared React hooks with the RN team. Each new runtime dependency must pass the doc 26 §1 checklist. Supersedes the earlier "Preact + in-house store + Valibot" proposal.
 
 ### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`, `@hyperswitch/wire`) — accepted
@@ -74,3 +74,8 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Context:** Core and web change together (contract changes, refactors). RN has native toolchains. We publish several npm packages and one CDN artifact. Supply-chain safety is required.
 - **Decision:** `hyperswitch-sdk-core` holds the platform-neutral packages; `hyperswitch-web-sdk` holds the web SDK, bindings, examples and the design docs. Both use pnpm (catalogs, release-age delay, build allowlist), Turborepo (cached, affected-only tasks), Vite 8, TypeScript 6 with project references and API Extractor, Vitest, Changesets, npm trusted publishing, Lefthook, Renovate and GitHub Actions. Web and RN consume core as versioned packages (doc 29).
 - **Consequences:** Core changes reach web through local linking, per-PR preview packages and canaries (doc 29 §3.2). If coordinated cross-repo PRs become a weekly burden, merge core into the web repo; package names stay the same. Move to TypeScript 7 when typescript-eslint and API Extractor support it.
+
+### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
+- **Context:** Core must run unchanged on web and React Native, with no DOM types (doc 17 §3). openapi-fetch builds `Request` / `Response` / `Headers` objects and calls the global `fetch`.
+- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`) and an interceptor chain. Endpoint paths are typed from the generated wire `paths`; response bodies are read by Zod readers bound to the wire types (`forWire`). `@hyperswitch/wire` is types only.
+- **Consequences:** One less runtime dependency in core. The client is about 150 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same interceptor interface.

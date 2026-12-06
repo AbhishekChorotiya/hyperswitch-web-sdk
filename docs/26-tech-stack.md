@@ -34,7 +34,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | App / UI state | **Zustand v5** (`zustand/vanilla` in core) | ~100M | Core, frames |
 | Forms | **TanStack Form** (`@tanstack/form-core` + `@tanstack/react-form`) | ~7.7M | Core, frames, RN |
 | Schema validation | **Zod v4** (`zod/mini` in the loader, which has a hard size limit) | ~470M | Core, loader, frames |
-| Backend types + HTTP client | **openapi-typescript** + **openapi-fetch** (generated from the Hyperswitch OpenAPI specs) | ~20M / – | Core |
+| Backend types + HTTP client | **openapi-typescript** (generated from the Hyperswitch OpenAPI specs) + a small own client over `HttpPort` (ADR-024) | ~20M | Core |
 | i18n | **FormatJS**: `@formatjs/intl` (core), `react-intl` (frames), `@formatjs/cli` (build) | ~6M | Core, frames, RN |
 | Dates | **`@internationalized/date`** (used by React Aria) | – | Core, frames |
 | Card brands and Luhn | **credit-card-type** + **card-validator** (Braintree), extended with our network table | ~2.3M / ~1.8M | Core |
@@ -165,7 +165,8 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 ## 9. Backend types and HTTP: OpenAPI-generated
 
 - The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates `@hyperswitch/wire` types from them in CI, so a backend change shows up as a type diff.
-- **openapi-fetch** (from the same project) gives a typed `fetch` wrapper on top of our `HttpPort`. Paths, params and bodies are checked at compile time.
+- **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 150 lines, ADR-024). It sends plain-data requests through `HttpPort` and runs the interceptor chain (doc 28 §6.3). Endpoint paths are checked against the generated `paths` type (`core/api/http/endpoints.ts`), so a moved endpoint fails to compile.
+  - **Considered: openapi-fetch.** Rejected during M0: it needs the Fetch API globals (`Request`, `Response`, `Headers`), which core cannot assume (doc 17 §3: no DOM types, and React Native's `fetch` differs). Our readers parse responses with Zod anyway, so its typed responses would add little.
 - Endpoints that are missing from the specs (the Superposition SDK config, `calculate_tax`) get hand-written Zod schemas in `@hyperswitch/wire/manual/`.
 - Generated types describe the backend; our confirm **builders** still decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)).
 

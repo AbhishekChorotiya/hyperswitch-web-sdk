@@ -17,7 +17,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
         │
  ┌──────▼──────────────────────────────── core/api (the ONLY code that knows the wire) ──────────────┐
  │ @hyperswitch/wire   generated types (openapi-typescript) + manual Zod schemas                       │
- │ http client         openapi-fetch + interceptors (§6.3)                                             │
+ │ http client         own client over HttpPort + interceptors (§6.3)                                  │
  │ capabilities        what this backend supports (§5)                                                 │
  │ gateways            PaymentsGateway interface → V1Gateway / V2Gateway                               │
  │ readers             wire → domain, tolerant (§3)                                                    │
@@ -42,6 +42,7 @@ We follow the **Tolerant Reader** pattern (Fowler) and Postel's robustness princ
 | Unknown enum values | Enums are read with a catch-all: `z.enum([...]).or(z.string().transform(toUnknown))`. Each enum site has a defined fallback (table below) |
 | One reader per endpoint | `readers/<endpoint>.ts`: wire → domain. A renamed field is one line here |
 | Schema failure is reported | `contract.schema_mismatch { endpoint, path }` telemetry, without values. The flow then fails with `api_unexpected_response` (never a crash) |
+| Reader schemas are bound to wire types | `forWire<ClientPaymentMethodsListWire>()(z.object({…}))` compiles only when every wire value fits the reader schema. A renamed or removed field, a field that became nullable, or a changed type fails to compile at that reader. Reader enums are read as `string` + `readEnum(…)`, so a new backend enum value never fails parsing |
 
 **Fallbacks for unknown values from a newer backend:**
 
@@ -150,7 +151,9 @@ const http = createApiClient({
 });
 ```
 
-Built on openapi-fetch middleware. Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line.
+An interceptor is `(call, next) => Promise<response>` over plain data, sent through `HttpPort` (doc 26 §9). Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line. Order matters: `retry` wraps `timeout` and `requestId`, so every attempt has its own timeout and its own `X-Request-Id`.
+
+**Enforced by lint:** in `@hyperswitch/core`, only `src/api/**` may import `@hyperswitch/wire` (`no-restricted-imports`).
 
 ### 6.4 Remote flags for safe rollout
 

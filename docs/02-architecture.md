@@ -192,7 +192,7 @@ hyperswitch-client-core  (React Native, existing repo)
 | State | XState v5 (flows) + Zustand vanilla (data) | Framework-agnostic, explicit flows ([06](./06-state-management-and-data-flow.md)) |
 | Forms | TanStack Form (core + React adapter) | Dynamic, server-driven forms on web and RN |
 | Runtime validation | Zod v4 | Standard Schema; best-known TS validator |
-| Backend types | openapi-typescript + openapi-fetch | Generated from the backend's OpenAPI specs |
+| Backend types | openapi-typescript (+ a small own HTTP client over `HttpPort`, ADR-024) | Generated from the backend's OpenAPI specs |
 | Styling | Tailwind CSS v4 + tailwind-variants on DTCG token variables; cascade layers for merchant `parts` | Static CSS, CSP-friendly |
 | i18n | FormatJS (ICU, precompiled) + `Intl` | Standards |
 | Build | Vite 8 for every artifact (loader as IIFE, frames as multi-page app, packages in library mode); TypeScript 6 `tsc -b` + API Extractor for types | [29](./29-repository-build-and-toolchain.md) |

@@ -209,6 +209,13 @@ Vite (with its Rolldown bundler and Oxc transforms) builds every JavaScript arti
 
 Generated files are committed when they are reviewed as part of a change (wire types, contract manifest), and git-ignored when they are pure build outputs (CSS, compiled catalogs).
 
+**Wire types in practice:**
+- `packages/wire/backend.json` pins the backend tag and the SHA-256 of the spec. `pnpm --filter @hyperswitch/wire generate [tag]` downloads the spec for that tag from GitHub and regenerates `src/generated/v1.ts`. `HS_BACKEND_DIR=../hyperswitch` uses a local checkout instead, without changing the pin.
+- The generated file is excluded from Prettier and ESLint and marked `linguist-generated` (collapsed in PR diffs).
+- `src/index.ts` names only the schemas the SDK uses (`PaymentsResponseWire`, …) plus path helpers (`WirePath`, `WireResponse`). openapi-typescript 7 declares a `typescript ^5` peer; it works with TS 6, allowed by `peerDependencyRules`.
+- The package has no runtime code: it is types only, so it costs nothing in bundles.
+- `wire-sync` (§10) runs this nightly against the latest backend release and opens a PR with the typecheck result.
+
 ### 7.3 Reproducible builds
 
 - Frozen lockfile (`pnpm install --frozen-lockfile`), pinned Node and pnpm, `SOURCE_DATE_EPOCH` from the commit time.

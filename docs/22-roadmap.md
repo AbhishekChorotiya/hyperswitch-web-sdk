@@ -9,7 +9,8 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [ ] Tooling, remaining: `eslint-plugin-boundaries`, `eslint-plugin-hyperswitch` custom rules, API Extractor, Storybook.
 - [x] Core lib: result, async (abort/timeout/retry/poll), ids.
 - [ ] Core lib, remaining: XState + Zustand + Zod + generated wire types wired in.
-- [ ] Contract layer skeleton: interceptor chain, request composer, tolerant readers, capability registry, remote flag registry, `contract-manifest.json`, wire-sync bot ([28](./28-contract-evolution-and-changeability.md)).
+- [x] Contract layer, part 1: `@hyperswitch/wire` (generated, pinned to a backend tag), `HttpPort`, API client + interceptor chain (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), request composer, v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
+- [ ] Contract layer, part 2: capability registry, remote flag registry, `contract-manifest.json`.
 - [x] Errors (`HyperError`, `IntegrationError`, codes).
 - [ ] Telemetry (catalog, redaction, batcher, console transport).
 - [ ] Ports and provider interfaces (clock, random, storage, visibility done; http, telemetry transport, device, providers remaining).
