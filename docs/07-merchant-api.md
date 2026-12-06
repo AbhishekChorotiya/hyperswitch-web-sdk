@@ -1,0 +1,451 @@
+# 07 · Merchant API and Props
+
+The public API is a **contract**. This doc is the source for the `@hyperswitch/hyper-js` types.
+It is designed from first principles: **put each input where the data is owned.** It does not copy the ReScript SDK or any other SDK.
+
+---
+
+## 1. Who owns which input
+
+Every value a payment needs has one rightful owner. The API accepts a value **only at the layer that owns it**. This rule removes most duplicated options, conflicting overrides and security holes.
+
+| Owner | What it decides | Where it is set | Why there |
+|---|---|---|---|
+| **Merchant server** | Amount, currency, customer, capture method, `setup_future_usage`, mandate terms, `authentication_type`, metadata, order details, profile, default `return_url`, iframe-redirect preference, allowed PM types | Payment creation API (secret key). **Never in the SDK.** | The browser is untrusted. The backend also rejects many of these with client auth (e.g. `feature_metadata.multi_currency_processing`, `settlement_conclusion_applied`, `customer_id` mismatch → `GenericUnauthorized`). |
+| **Integration (page)** | Publishable key, profile, API endpoint (self-host), default locale, telemetry level | `Hyper(publishableKey, options)` | Same for every payment on the page |
+| **Payment session** | Which payment: the credential (`clientSecret` / `sdkAuthorization`), how next actions are presented | `hyper.initPaymentSession(options)` | The credential is bound to one payment. Everything else in the session (data, actions) derives from it. |
+| **Presentation group** | Look and language shared by all UI of a session: appearance, fonts, locale override | `session.elements(options)` | Several elements must look consistent |
+| **Element** | Layout and field-level behaviour of one UI piece | `elements.create(type, options)` / `element.update()` | Different per element |
+| **Customer** | Card data, billing/contact details, consent to save, wallet authorization | Typed into elements or wallet sheets | PCI and privacy: the merchant page never touches card data |
+| **Confirm call** | The decision to pay *now*, data the merchant collected in its own UI (non-card), a per-attempt `returnUrl` override, redirect behaviour | `session.confirm(params)` | Per attempt |
+
+> **Consequence 1:** there is no `amount`, `currency`, `customerId`, `setupFutureUsage` or `metadata` anywhere in the SDK API. The SDK reads them from the server (`intent_data` in the payment-method list response) for display only.
+>
+> **Consequence 2:** `returnUrl` is **optional** in the SDK. The default comes from the payment (`intent_data.return_url`). A confirm-time value overrides it (§7.3).
+
+## 2. API shape at a glance
+
+```ts
+const hyper = Hyper('pk_snd_…', { profileId: 'pro_…' });
+
+// The session is the core. It works with no UI (headless) and is the single
+// source of data and actions for any UI built on it.
+const session = await hyper.initPaymentSession({ clientSecret });
+
+// Optional UI: elements are views bound to the session.
+const elements = session.elements({ appearance });
+elements.create('payment').mount('#payment');
+
+payButton.onclick = async () => {
+  const result = await session.confirm();                 // collects from mounted elements
+  if (result.error) show(result.error.message);
+};
+```
+
+Headless (same session, no elements):
+
+```ts
+const session = await hyper.initPaymentSession({ clientSecret });
+const [card] = session.savedPaymentMethods;
+const cvc = session.elements().create('cardCvc', { brand: card.card?.brand });  // only CHD needs a secure field
+cvc.mount('#cvc');
+await session.confirm({ paymentMethod: { savedPaymentMethodId: card.id, cvc } });
+```
+
+Full headless design: [25-headless-architecture.md](./25-headless-architecture.md).
+
+Loading from npm (SSR / SSG safe) and framework bindings such as `@hyperswitch/react`: [27](./27-frameworks-ssr-ssg.md). The bindings are thin wrappers over this API and add no options of their own.
+
+## 3. Conventions
+
+| Topic | Rule |
+|---|---|
+| Async | Every async method returns a `Promise`. Long operations accept `{ signal?: AbortSignal }`. |
+| Expected failures | Returned as data: `{ error }`. Declines, validation errors and expiry are **not** exceptions. |
+| Programmer errors | `throw IntegrationError` (sync) or reject (async). For example, an unknown element type or a missing mount target. |
+| Events | `addEventListener(type, listener, { once?, signal? })` / `removeEventListener` (the DOM `EventTarget` model), plus `on(type, l)` that returns an unsubscribe function. |
+| Event names | lowercase, as in DOM / Payment Request API: `change`, `shippingaddresschange` |
+| Enum string values | lowercase, hyphenated, as in WebIDL enums: `'if-required'`, `'accordion'`. Deliberate exceptions: element types are camelCase (`cardNumber`) because they are also used as object keys. Payment-method types, wallet types and payment statuses use the backend's `snake_case` values (`apple_pay`, `bank_debit`, `requires_capture`), so they match the backend docs and the dashboard. This also applies when they are object keys (`wallets: { apple_pay: 'show' }`). |
+| Amounts | integer minor units + ISO 4217 currency |
+| Data shapes | `camelCase`. The SDK maps to the backend's `snake_case` internally. |
+| Immutability | All returned objects are frozen snapshots. Updates arrive as events. |
+| Sensitive data | Never returned or emitted: no PAN, CVC, wallet tokens or credentials. |
+
+## 4. `Hyper(publishableKey, options?)`
+
+```ts
+declare function Hyper(publishableKey: string, options?: HyperOptions): Hyper;
+
+interface HyperOptions {
+  /** Business profile. Required for v2 sessions. Sent as `X-Profile-Id` (v2). */
+  profileId?: string;
+  /** Default UI language (BCP 47) or 'auto' (navigator.languages). */
+  locale?: string | 'auto';
+  /** Self-hosted backend origin (https). Defaults from the key environment. */
+  apiBaseUrl?: string;
+  /** Merchant console verbosity. Never affects data sent to Hyperswitch. */
+  logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';
+  /** Custom URL schemes allowed as returnUrl (in-app webviews), e.g. ['myapp']. https is always allowed (doc 09 §7). */
+  allowedAppSchemes?: string[];
+}
+
+interface Hyper {
+  readonly version: string;
+  initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
+  initPaymentMethodSession(options: PaymentMethodSessionOptions): Promise<PaymentMethodSession>;
+  /** After a redirect back to returnUrl: read the outcome without re-creating UI. */
+  retrievePayment(options: { clientSecret: string } | { sdkAuthorization: string }): Promise<RetrievePaymentResult>;
+}
+```
+
+- The key prefix selects the default API origin: `pk_dev_`, `pk_integ_`, `pk_snd_`, `pk_prd_` (backend `prefix_for_env`).
+- `Hyper()` is synchronous and cheap. It validates and preconnects. Instances are independent; there is no singleton.
+
+## 5. Sessions
+
+### 5.1 Common base (shared by all session kinds)
+
+```ts
+interface Session extends EventTarget {
+  readonly id: string;                                   // payment id / payment-method-session id
+  readonly state: 'ready' | 'busy' | 'completed' | 'expired' | 'destroyed';
+  readonly paymentMethods: readonly AvailablePaymentMethod[];
+  readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+
+  /** UI layer bound to this session (created once, returned on later calls). */
+  elements(options?: ElementsOptions): Elements;
+
+  /** Form definition for a method: the fields the server requires for this payment (doc 24). Server prefill excluded. */
+  getFormSchema(paymentMethodType: PaymentMethodType, options?: { billingCountry?: string; fields?: FieldPolicy }): Promise<FormSchema>;
+  /** Validate merchant-collected values with the same rules the SDK UI uses. */
+  validateForm(paymentMethodType: PaymentMethodType, values: Record<FieldId, string>): Promise<Record<FieldId, HyperError>>;
+
+  /** Re-fetch after the merchant changed the payment on its server. */
+  refresh(options?: { signal?: AbortSignal }): Promise<{ error?: HyperError }>;
+
+  /** Wallet capability and headless launching (doc 12, 25). */
+  readonly wallets: Wallets;
+
+  destroy(): void;
+}
+
+/**
+ * PaymentMethodType = the backend `payment_method_type` values (`apple_pay`, `ideal`, `klarna`, `sepa`, …)
+ * with one simplification: the backend's card types `credit` and `debit` are merged into a single `card`
+ * entry (the engine sends `credit`/`debit` on the wire, doc 10 §E4).
+ * PaymentMethodCategory = the backend `payment_method` values (`card`, `wallet`, `bank_redirect`, …).
+ */
+interface AvailablePaymentMethod {
+  type: PaymentMethodType;                   // 'card' | 'apple_pay' | 'ideal' | 'klarna' | …
+  category: PaymentMethodCategory;           // 'card' | 'wallet' | 'bank_redirect' | …
+  cardNetworks?: readonly CardBrand[];
+  banks?: readonly { code: string; name: string }[];
+  canSave: 'yes' | 'some-connectors' | 'no'; // from customer_acceptance_support
+  experience: readonly ('redirect' | 'sdk' | 'qr' | 'one-click' | 'wait-screen' | 'payment-app')[];
+}
+
+interface SavedPaymentMethod {
+  id: string;                                // opaque (= payment_token). Valid only within this session.
+  type: PaymentMethodType;
+  card?: { brand: CardBrand; last4: string; expiryMonth: number; expiryYear: number; isExpired: boolean; holderName?: string; nickname?: string };
+  wallet?: { type: 'apple_pay' | 'google_pay' | 'paypal'; last4?: string; email?: string };
+  bankDebit?: { last4: string; bankName?: string };
+  isDefault: boolean;
+  lastUsedAt?: string;                       // ISO 8601
+  requiresCvc: boolean;
+}
+```
+
+### 5.2 Payment session
+
+```ts
+interface PaymentSessionOptions {
+  /** Exactly one credential. */
+  clientSecret?: string;
+  sdkAuthorization?: string;
+  /** How next actions with customer-facing screens are presented (doc 11, 25 §4). */
+  nextActionUi?: 'sdk' | 'merchant';   // default 'sdk'
+  signal?: AbortSignal;
+}
+
+interface PaymentSession extends Session {
+  readonly payment: PaymentSummary;   // read-only, from server
+  confirm(params?: ConfirmParams): Promise<ConfirmResult>;
+  /** Continue a payment that is in requires_customer_action (e.g. merchant confirmed server-side). */
+  handleNextAction(options?: { signal?: AbortSignal }): Promise<ConfirmResult>;
+}
+
+interface PaymentSummary {
+  id: string;
+  status: PaymentStatus;
+  amount: number;              // minor units, includes tax/shipping when the server returns them
+  currency: string;
+  merchantName?: string;
+  kind: 'payment' | 'setup' | 'payment-and-save' | 'recurring';  // from payment_type / mandate
+  returnUrl?: string;          // server default
+  expiresAt?: string;
+}
+```
+
+`initPaymentSession` resolves when the required data is ready, or rejects with `IntegrationError` for a bad credential. An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`.
+
+### 5.3 Payment-method session (tokenization)
+
+```ts
+interface PaymentMethodSessionOptions {
+  paymentMethodSessionId: string;
+  clientSecret: string;        // v2 cs_… (or sdkAuthorization)
+  signal?: AbortSignal;
+}
+interface PaymentMethodSession extends Session {
+  tokenize(params?: TokenizeParams): Promise<TokenizeResult>;
+}
+```
+
+The same elements, the same form schema and the same next-action engine are used. Only the terminal call differs. See [13 §7](./13-card-fields-and-tokenization.md#7-tokenization-v2-payment-method-session).
+
+### 5.4 Session events
+
+| Event | When | `detail` |
+|---|---|---|
+| `statuschange` | The payment status changed (confirm, next action, refresh) | `{ status, previous }` |
+| `paymentmethodschange` | The list changed after `refresh()` | `{ paymentMethods, savedPaymentMethods }` |
+| `nextaction` | Only when `nextActionUi: 'merchant'`: a display-type action is waiting for the merchant to render | `NextActionView` (doc 25 §4) |
+| `expire` | The credential expired | – |
+| `error` | A non-fatal background failure (wallet script, refresh) | `{ error }` |
+
+## 6. Elements (UI layer)
+
+```ts
+interface ElementsOptions {
+  appearance?: Appearance;        // doc 16
+  fonts?: FontSource[];
+  locale?: string | 'auto';       // overrides Hyper() default
+  /** Plain-text string overrides per locale (doc 16 §4). */
+  localeOverrides?: Record<string, Partial<Record<MessageKey, string>>>;
+}
+
+interface Elements {
+  create<T extends ElementType>(type: T, options?: ElementOptionsByType[T]): ElementByType[T];
+  get<T extends ElementType>(type: T): ElementByType[T] | null;   // like querySelector
+  update(options: ElementsOptions): void;
+  /** Validate all mounted inputs and show errors; no network. */
+  validate(): Promise<{ complete: boolean; error?: HyperError }>;
+}
+
+type ElementType =
+  | 'payment'                                                    // full method picker + forms
+  | 'expressCheckout'                                            // wallet buttons
+  | 'card'                                                       // one-row card
+  | 'cardNumber' | 'cardExpiry' | 'cardCvc' | 'cardholderName'   // individual secure fields
+  | 'address';                                                   // billing/shipping form (schema-driven, doc 24)
+```
+
+Rules:
+- One `payment` **or** one new-card field set (`card`, or the split `cardNumber` / `cardExpiry` / `cardCvc` / `cardholderName`) per session. A second one throws `IntegrationError('element_conflict')`. `expressCheckout` and `address` can be combined with either.
+- `cardCvc` created with `{ brand }` is a **saved-card CVC** field (there is no separate "cvc" type). It does not count as part of the new-card set, so a headless page can offer a saved card and a new card at the same time.
+
+### 6.1 Element instance
+
+```ts
+interface Element<TChange, TOptions> extends EventTarget {
+  mount(target: string | HTMLElement): void;
+  unmount(): void;
+  destroy(): void;
+  update(options: Partial<TOptions>): void;
+  focus(): void; blur(): void; clear(): void;
+  on<K extends keyof ElementEventMap<TChange>>(type: K, listener: (e: ElementEventMap<TChange>[K]) => void): () => void;
+}
+```
+
+### 6.2 Element events
+
+| Event | Types | Payload (`event.detail`) |
+|---|---|---|
+| `ready` | all | `{}` |
+| `change` | all | see below |
+| `focus` / `blur` | inputs | `{ field?: FieldId \| SecurePart }` |
+| `escape` | all | `{}` |
+| `loaderror` | all | `{ error }` |
+| `click` | expressCheckout | `{ wallet, resolve(details?) }`. The merchant must call `event.detail.resolve()` within 1 s (doc 12 §5) |
+| `shippingaddresschange`, `shippingoptionchange` | expressCheckout | `{ wallet, address \| shippingOptionId, updateWith(promise) }`. Names and `updateWith` follow the W3C Payment Request API |
+| `confirm` | expressCheckout | only with `confirmation: 'manual'`: `{ wallet, billing?, shipping? }`. The merchant calls `session.confirm()` within 60 s |
+| `cancel` | expressCheckout | `{ wallet }` |
+
+```ts
+interface PaymentElementChange {
+  complete: boolean; empty: boolean;
+  selected: { type: PaymentMethodType; savedPaymentMethodId?: string } | null;
+  saveRequested: boolean;          // customer ticked "save"
+  error?: { code: string; message: string };
+}
+interface CardFieldChange {
+  complete: boolean; empty: boolean;
+  brand?: CardBrand;               // cardNumber / card only
+  error?: { code: string; message: string };
+}
+```
+
+No values, BIN or last4 are emitted ([ADR-011](./21-decision-log.md)).
+
+### 6.3 Options by element type (only what an element owns)
+
+```ts
+interface PaymentElementOptions {
+  layout?: 'tabs' | 'accordion' | 'list';
+  order?: PaymentMethodType[];                  // display order; unknown types ignored
+  include?: PaymentMethodType[];                // subset of what the server allows (cannot add)
+  exclude?: PaymentMethodType[];
+  savedPaymentMethods?: 'show' | 'hide';
+  saveConsent?: 'auto' | 'hidden';              // checkbox shown only if server can save (doc 10 §4.3)
+  wallets?: 'show' | 'hide' | Partial<Record<WalletType, 'show' | 'hide'>>;
+  fields?: FieldPolicy;                         // doc 24 §6
+  defaultValues?: { billing?: Partial<BillingDetails> };
+  readOnly?: boolean;
+  terms?: 'auto' | 'hidden';                    // mandate texts are shown when the server requires a mandate
+}
+
+interface CardFieldOptions {
+  placeholder?: string;
+  disabled?: boolean;
+  showBrandIcon?: boolean;                      // cardNumber
+  brand?: CardBrand;                            // cardCvc for saved card: fixes the expected length
+  preferredNetwork?: CardBrand[];               // co-badged default
+  autoAdvance?: boolean;                        // default true
+}
+
+interface ExpressCheckoutOptions {
+  wallets?: Partial<Record<WalletType, 'show' | 'hide'>>;
+  order?: WalletType[];
+  buttons?: { height?: number; type?: 'buy' | 'pay' | 'checkout' | 'plain' | 'donate'; theme?: 'auto' | 'dark' | 'light' | 'outline' };
+  collect?: { email?: boolean; phone?: boolean; shippingAddress?: boolean; billingAddress?: boolean };
+  shippingOptions?: ShippingOption[];
+  confirmation?: 'auto' | 'manual';             // manual → 'confirm' event (doc 12 §5)
+}
+
+interface AddressElementOptions {
+  mode: 'billing' | 'shipping';
+  allowedCountries?: string[];
+  defaultValues?: Partial<Address>;
+  fields?: FieldPolicy;
+}
+```
+
+Styling is not an element option. It lives in `appearance` (doc 16), shared by every element of the group. Per-part differences (for example a wider CVC input) use `appearance.parts`.
+
+## 7. Confirm
+
+### 7.1 Parameters
+
+```ts
+interface ConfirmParams {
+  /** What to pay with. Omit to use the mounted payment element or card fields. */
+  paymentMethod?: PaymentMethodInput;
+  /** Contact/billing the merchant collected in its own UI (when fields.billing: 'never'). */
+  billing?: BillingDetails;
+  shipping?: ShippingDetails;
+  /** Override the server default for this attempt. */
+  returnUrl?: string;
+  /** 'always': navigate to returnUrl after any outcome. 'if-required': only navigate when the method needs it. */
+  redirect?: 'always' | 'if-required';     // default 'if-required'
+  signal?: AbortSignal;
+}
+
+type PaymentMethodInput =
+  | { savedPaymentMethodId: string; cvc?: Element<CardFieldChange, CardFieldOptions> }          // cardCvc element
+  | { type: Exclude<PaymentMethodType, 'card'>; fields?: Record<FieldId, string>; save?: boolean } // headless non-card (validated against getFormSchema)
+  | { type: 'card'; card: Elements; fields?: Record<FieldId, string>; save?: boolean }             // headless card: secure fields + merchant-rendered billing
+  | { elements: Elements };                                                                                    // explicit (default)
+```
+
+There is **no** variant that takes raw card numbers or CVC strings. Card data can only come from secure fields.
+
+### 7.2 Result
+
+```ts
+type ConfirmResult =
+  | { status: 'succeeded' | 'processing' | 'requires_capture' | 'requires_customer_action'; payment: PaymentSummary; error?: undefined }
+  | { status: 'failed' | 'requires_payment_method' | 'expired'; payment?: PaymentSummary; error: HyperError };
+```
+
+- If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `hyper.retrievePayment`.
+- `requires_customer_action` as a final result only happens for display-type actions that the customer completes later (voucher, bank transfer details), after the view is dismissed or handed to the merchant (`nextActionUi: 'merchant'`). See [11 §7](./11-payment-flow-and-next-actions.md#7-result-mapping).
+
+### 7.3 Return URL precedence
+
+1. `confirm({ returnUrl })`
+2. `payment.returnUrl` (set by the merchant server at creation; exposed through `intent_data.return_url`)
+3. If neither exists and the chosen method may redirect, `confirm` rejects with `IntegrationError('return_url_required')` **before** any API call. The SDK knows in advance whether a method can redirect, from its `experience` in the list.
+
+### 7.4 Billing precedence (merged, last wins)
+
+`payment.billing` (server) → `element.defaultValues.billing` → values typed in the element → `confirm({ billing })`.
+
+Fields that the server already has are hidden from the form (doc 24 §6).
+
+## 8. Errors
+
+Two kinds, never mixed:
+
+```ts
+/** Expected failures (declines, validation, expiry). Returned as data: `{ error }`. A plain object, safe to serialize. */
+interface HyperError {
+  type: 'validation_error' | 'card_error' | 'payment_error' | 'authentication_error' | 'session_error'
+      | 'api_error' | 'network_error' | 'wallet_error';
+  code: HyperErrorCode;         // stable snake_case, documented
+  message: string;              // localized, safe to display
+  field?: FieldId | SecurePart; // validation_error
+  declineCode?: string;         // unified_code
+  backendCode?: string;         // IR_xx / CE_xx / HE_xx
+  requestId?: string;           // X-Request-Id
+  retryable: boolean;
+}
+/** Integration mistakes. Thrown (sync) or rejected (async). Never returned as `{ error }`. */
+class IntegrationError extends Error { readonly code: IntegrationErrorCode; readonly docsUrl: string }
+```
+
+Details: [14](./14-error-handling.md).
+
+## 9. Wallets (headless and element)
+
+```ts
+interface Wallets {
+  /** Resolves once availability is known (session token + device capability). */
+  availability(options?: { signal?: AbortSignal }): Promise<Record<WalletType, WalletAvailability>>;
+  /**
+   * Opens the wallet sheet from a merchant-owned button.
+   * MUST be called synchronously inside the click handler (user activation),
+   * and only after `availability()` has resolved (it prefetches the sheet data).
+   */
+  start(type: WalletType, options?: WalletStartOptions): Promise<ConfirmResult>;
+}
+type WalletType = 'apple_pay' | 'google_pay' | 'paypal' | 'samsung_pay' | 'paze' | 'klarna' | 'amazon_pay';
+type WalletAvailability =
+  | { available: true }
+  | { available: false; reason: 'not_enabled' | 'no_session_token' | 'device_unsupported' | 'script_failed' | 'requires_button' };
+```
+
+Full behaviour, including where the sheet runs: [12](./12-wallets-and-express-checkout.md), [25](./25-headless-architecture.md).
+
+## 10. What is intentionally **not** in the API
+
+| Not offered | Why |
+|---|---|
+| `amount`, `currency`, `customerId`, `setupFutureUsage`, `metadata`, `captureMethod` | Server-owned (§1) |
+| Raw card number or CVC parameters | PCI SAQ-A |
+| `confirmCardPayment`, `confirmOneClickPayment`, `widgets`, per-wallet element types | One confirm path. Wallets are a capability of `expressCheckout` / `payment` / `session.wallets`. |
+| BIN / last4 in `change` | Data minimization (ADR-011) |
+| `paymentRequest()` | Covered by `session.wallets` |
+| Global singletons, `window.Stripe` alias | Isolation |
+
+## 11. Governance
+
+- Public types are authored **once**, in `@hyperswitch/core/public` (so the web loader and React Native implement the same interfaces), and re-exported by `@hyperswitch/hyper-js`, the package merchants install. The API Extractor report is generated from `hyper-js` and committed. Any change needs the `public-api` label and two maintainer approvals.
+- Every symbol has TSDoc with `@since` and `@example`.
+- `@deprecated` APIs emit a one-time console warning and a telemetry event. They are removed only in the next major version, at least 6 months later.
+- Before adding an option, check:
+  - Is this layer its owner (§1)?
+  - Can the server already provide it?
+  - Is it safe to log?
+  - Will an enum need a third value later? (Prefer string unions over booleans.)
+- This SDK has its own API. It is not shaped by the ReScript SDK's API. Moving from that SDK is covered by the guide in [23 §3](./23-feature-coverage.md#3-merchant-move-guide-summary). No compatibility layer is built into the SDK.

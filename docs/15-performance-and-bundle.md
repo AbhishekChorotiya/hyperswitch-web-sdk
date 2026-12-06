@@ -1,0 +1,73 @@
+# 15 · Performance and Bundle
+
+## 1. Approach
+
+**We measure user-facing speed, not bytes.** We pick libraries for maintainability, correctness and developer experience ([26](./26-tech-stack.md)). Bundle size is tracked to catch accidents, such as a library pulled into the wrong runtime or a chunk doubling in a PR. It does not block reasonable features.
+
+The two rules that matter most for speed are not about size:
+1. **The merchant page stays light.** `hyper.js` is the only SDK code on the merchant page, and it has no framework ([26 §2](./26-tech-stack.md#2-summary)).
+2. **Work runs in parallel and loads lazily.** API calls start before UI code finishes downloading. Each payment method, wallet and next-action view is its own chunk.
+
+## 2. Targets (p75, real users)
+
+| Metric | Target |
+|---|---|
+| Session ready after `initPaymentSession` (warm CDN, 4G) | ≤ 800 ms |
+| Element interactive after `mount()` | ≤ 1.2 s cold, ≤ 400 ms when the session is ready and the cache is warm |
+| Input latency in card fields (INP inside frames) | ≤ 100 ms |
+| Layout shift caused by the SDK on the merchant page | 0 (sized placeholders) |
+| SDK overhead on confirm (excluding network) | ≤ 50 ms |
+
+These are measured with telemetry spans ([08 §9](./08-observability.md#9-performance-marks)) and Lighthouse CI on the example apps.
+
+## 3. Size tracking (guardrails)
+
+`size-limit` reports every artifact on every PR and comments the diff.
+
+| Artifact | Guardrail (gzip) | Notes |
+|---|---|---|
+| `hyper.js` (merchant page) | 15 KB | **Hard limit.** It runs on every merchant page. Raising it needs maintainer approval |
+| Controller (engine, XState, Zod, gateway, resolvers, telemetry) | ~90 KB | Hidden, loads in parallel with the API calls |
+| Element runtime (React, React Aria subset, Tailwind CSS, theme, i18n) | ~120 KB | Shared by all element types; cached across merchants (same CDN URL) |
+| Payment element shell + form renderer | ~50 KB | |
+| Each payment-method / wallet / next-action chunk | ~20 KB | Excluding vendor SDKs |
+| Each locale | ~10 KB | |
+
+- A PR that grows any artifact by **more than 10%** gets a `size-review` label and needs a one-line reason in the description. It is not blocked.
+- Only `hyper.js` has a hard limit.
+
+## 4. Loading timeline
+
+```
+<script hyper.js async> or loadHyper()   preconnect SDK + API origins
+Hyper(pk)                                prefetch controller.html + its chunks
+initPaymentSession(credential)           create controller → E1 ‖ E2 ‖ E3 (parallel)
+session.elements().create(...)           create element iframe hidden (code loads in parallel with the API)
+mount()                                  show iframe; prerendered skeleton paints at once (no layout shift)
+session view arrives                     render → 'ready'
+```
+
+**Techniques:**
+- **Parallel work:** API calls (controller) and element code downloads happen at the same time.
+- **Prerendered frame shells:** each element HTML contains a static skeleton built at build time ([27 §5](./27-frameworks-ssr-ssg.md#5-inside-the-sdk-frames)).
+- **Resource hints** from SSR frameworks start connections while HTML streams ([27 §4](./27-frameworks-ssr-ssg.md#4-react-hyperswitchreact)).
+- **Iframes are never moved in the DOM.** Moving an iframe reloads it, so the loader moves the wrapper instead.
+- **`modulepreload`** for each runtime's chunk graph.
+- **Immutable, hashed, versioned assets** (`Cache-Control: public, max-age=31536000, immutable`). Because every merchant uses the same CDN URLs for a version, returning customers usually have the runtime cached.
+- **Locales and tokens** are fetched in parallel with the runtime.
+- **Auto height:** `ResizeObserver` → `element.resized` → height applied in `requestAnimationFrame`.
+- **Form schemas** are compiled lazily per method and memoized.
+
+## 5. Runtime performance
+
+- React Compiler handles memoization. Components subscribe to narrow selectors, so a keystroke re-renders only its own field.
+- Card input handlers are synchronous. `change` events to the merchant are coalesced per animation frame.
+- Wallet vendor scripts load only once the wallet is confirmed usable, and below-the-fold ones wait for `requestIdleCallback`.
+- Polling pauses when the page is hidden.
+
+## 6. Build
+
+- Targets: loader ES2020, frames and packages ES2022 (browser support in [02 §12](./02-architecture.md#12-non-functional-targets)).
+- `sideEffects: false`. Barrel files only at feature boundaries.
+- Source maps go to a private bucket for error symbolication. ❓ Decide whether to also publish them (the code is open source anyway).
+- Every PR gets a bundle-visualizer artifact and a size-diff comment.

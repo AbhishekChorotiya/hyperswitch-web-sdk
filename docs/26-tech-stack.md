@@ -1,0 +1,241 @@
+# 26 · Tech Stack and Library Choices
+
+## 1. How we choose
+
+This SDK will be maintained for years, by many contributors and with AI coding assistants. So we prefer **well-known, actively maintained libraries** over small custom code or niche packages. Bundle size matters, but it is a guardrail, not the main goal ([15](./15-performance-and-bundle.md)).
+
+### 1.1 Criteria (all must hold)
+
+| # | Criterion | How we check |
+|---|---|---|
+| 1 | **Actively maintained** | A release in the last 12 months, open issues answered, more than one maintainer or a company or foundation behind it |
+| 2 | **Widely adopted** | ≥ 1M weekly npm downloads, or the standard choice in its niche. Wide adoption means fewer surprises, and AI assistants know it well |
+| 3 | **Stable** | Version ≥ 1.0 with a documented semver and upgrade policy. No 0.x runtime dependencies |
+| 4 | **TypeScript-first** | Ships its own types and infers types well. No `@types/*` packages that drift |
+| 5 | **SSR / isomorphic safe** | No DOM or `window` access at import time. ESM with correct `exports`. Works in Node, edge runtimes and React Native where we need it there |
+| 6 | **Security and licence** | MIT / Apache-2.0 / BSD / ISC. Few transitive dependencies. npm provenance preferred. No install scripts |
+| 7 | **Replaceable** | Used behind our own module boundary, so a swap touches one folder |
+
+### 1.2 Policy
+
+- A new runtime dependency needs a PR that fills in the checklist above. It does not need an ADR unless it touches security-sensitive code (protocol, loader, request builders).
+- Renovate keeps dependencies current: weekly grouped PRs, auto-merge for patch versions after CI, and a 3-day wait after each release (supply-chain safety).
+- Every runtime library ships **from our CDN inside our bundles**. We never load libraries at runtime from third-party CDNs (wallet vendor scripts are the only exception, [12 §7](./12-wallets-and-express-checkout.md#7-script-loading)).
+
+## 2. Summary
+
+| Concern | Choice | Weekly downloads (Dec 2026) | Runs in |
+|---|---|---|---|
+| UI framework (SDK frames) | **React 19** + React Compiler | ~285M | Element and overlay frames |
+| Accessible UI components | **React Aria Components** (Adobe) | ~9M | Frames |
+| Styling | **Tailwind CSS v4** + **tailwind-variants** | ~195M / ~7.6M | Frames |
+| Design-token build | **Style Dictionary v5** (DTCG) | ~3.5M | Build |
+| Flow state (session, confirm, next action) | **XState v5** | ~9M | Core |
+| App / UI state | **Zustand v5** (`zustand/vanilla` in core) | ~100M | Core, frames |
+| Forms | **TanStack Form** (`@tanstack/form-core` + `@tanstack/react-form`) | ~7.7M | Core, frames, RN |
+| Schema validation | **Zod v4** | ~470M | Core, loader, frames |
+| Backend types + HTTP client | **openapi-typescript** + **openapi-fetch** (generated from the Hyperswitch OpenAPI specs) | ~20M / – | Core |
+| i18n | **FormatJS**: `@formatjs/intl` (core), `react-intl` (frames), `@formatjs/cli` (build) | ~6M | Core, frames, RN |
+| Dates | **`@internationalized/date`** (used by React Aria) | – | Core, frames |
+| Card brands and Luhn | **credit-card-type** + **card-validator** (Braintree), extended with our network table | ~2.3M / ~1.8M | Core |
+| Phone numbers | **libphonenumber-js** (`/min` metadata) | ~48M | Core |
+| IBAN | **ibantools** | ~1.3M | Core |
+| Postal codes | **postcode-validator** | ~0.5M | Core |
+| QR codes | **uqr** (UnJS; SVG output, no dependencies) | ~12M | Overlay |
+| Barcodes (vouchers) | **JsBarcode** (lazy) | ~2.8M | Overlay |
+| IDs (uuid v7) | **uuid** | ~400M | Core |
+| Merchant style sanitizer | **@csstools/css-tokenizer** | ~135M | Frames |
+| Telemetry attribute names | **@opentelemetry/semantic-conventions** | ~160M | Core |
+| Error reporting (optional) | **@sentry/react** (SDK frames only) | ~44M | Frames |
+| Merchant page loader (`hyper.js`) | **No framework** (vanilla TypeScript) | – | Merchant page |
+
+**Why the loader stays framework-free:** the loader runs on the merchant's page, next to the merchant's own framework. Shipping React there could clash with the merchant's React version and would add weight to every page. The loader only creates iframes and passes messages, so it does not need a framework. This choice is about isolation, not bundle size.
+
+## 3. UI: React 19
+
+**Why React:**
+- It is the most widely used UI library. Contributors know it, and AI assistants write the best code for it.
+- **The React Native team uses React too.** Hooks that bind the core to UI (`useSessionSnapshot`, `useFormField`, `useNextActionView`) can be shared through a small package (`@hyperswitch/core-react`, [17](./17-shared-core-and-react-native.md)). Only the visual components differ per platform.
+- It has the largest ecosystem for accessibility, forms, testing and Storybook.
+- **React Compiler** (stable since 1.0) memoizes automatically, so contributors don't hand-write `useMemo` / `useCallback`.
+- React 19's `preconnect` / `preinit` APIs and `useSyncExternalStore` (with a server snapshot) make the merchant-side React bindings SSR-friendly ([27](./27-frameworks-ssr-ssg.md)).
+
+**Considered:**
+
+| Option | Verdict |
+|---|---|
+| Preact | Smaller (~5 KB), but `preact/compat` edge cases with libraries like React Aria and TanStack Form, less AI training data, and no direct code sharing with RN. Size is not worth these costs. |
+| Solid, Svelte, Vue | Good frameworks, but smaller talent pool for this kind of SDK and no sharing with RN. |
+| Lit / web components | Shadow DOM adds nothing inside our own iframe. Weaker ecosystem for accessible form controls. |
+
+**Rules:**
+- Function components and hooks only. React Compiler is on; `eslint-plugin-react-hooks` (with compiler rules) enforces its requirements.
+- `dangerouslySetInnerHTML` is banned by lint ([09](./09-security-and-privacy.md)).
+- SDK frames are client-rendered from a **prerendered static shell** (skeleton HTML built at build time, [27 §5](./27-frameworks-ssr-ssg.md#5-inside-the-sdk-frames)).
+
+## 4. Accessible components: React Aria Components
+
+React Aria (Adobe) is unstyled and implements the WAI-ARIA patterns plus mobile, keyboard, screen-reader and **internationalization** behaviour (RTL, localized date and number input, 30+ built-in locales).
+
+We use it for: `TextField`, `NumberField`, `Select`, `ComboBox` (searchable country, state and bank lists), `RadioGroup` (saved methods), `Tabs`, `Disclosure` / `DisclosureGroup` (accordion layout), `Checkbox`, `DatePicker` (date of birth, [24 §4.4](./24-form-builder.md#44-enrich-field-semantics)), `Dialog` / `Modal` (overlay), `Button`, `Form` + `FieldError`.
+
+**Why:**
+- Payment forms must meet WCAG 2.2 AA ([16 §5](./16-theming-localization-accessibility.md#5-accessibility-wcag-22-aa)). React Aria is the most thorough implementation and is tested across screen readers.
+- It exposes state as `data-*` attributes (`data-focus-visible`, `data-invalid`, `data-selected`). These map directly to our public **parts and states** theming model and to Tailwind variants.
+- Built-in i18n matches our locale handling (one `I18nProvider` locale).
+
+**Considered:** Radix UI (very popular, but fewer form controls and weaker i18n), Base UI (good, newer), Headless UI (too few components), building our own (more code to maintain and to get wrong for accessibility).
+
+**Card inputs** (number, expiry, CVC) are our own components on a plain `<input>`, because they need caret-aware masking and strict data handling. They still use React Aria's `useTextField` hook for labels, descriptions and errors.
+
+## 5. Styling: Tailwind CSS v4 + tailwind-variants
+
+- **Tailwind v4** generates static CSS at build time, so there is no runtime styling engine and no `'unsafe-inline'` in our CSP.
+- Tailwind v4 is built on **CSS custom properties**. Its `@theme` block is generated from our DTCG tokens by Style Dictionary, so every utility (`bg-surface`, `text-primary`, `rounded-control`) resolves to a public token variable (`--hs-color-surface-default`). Merchant token overrides therefore restyle everything automatically.
+- **tailwind-variants** defines component variants and slots in one typed object (`size`, `state`, `layout`).
+- Assistants write Tailwind fluently, and it keeps style next to markup, which makes review easy.
+
+**How merchant `parts` overrides win:** we use CSS **cascade layers**, in this order:
+```css
+@layer hs.base, hs.components, hs.utilities, hs.theme, hs.merchant;
+```
+Sanitized merchant `parts` rules go into `hs.merchant`, which beats Tailwind utilities without `!important` ([16 §3.3](./16-theming-localization-accessibility.md#33-delivery-inside-frames)).
+
+**Considered:** CSS Modules (fine, but more files and less AI fluency), runtime CSS-in-JS such as Emotion or styled-components (runtime cost and CSP conflicts), vanilla-extract / Panda (good, smaller communities).
+
+## 6. State: XState for flows, Zustand for data
+
+There are two kinds of state, and each gets the tool built for it:
+
+| Kind | Example | Tool |
+|---|---|---|
+| **Flows**: steps, async effects, timeouts, cancellation | session lifecycle, confirm, next action, wallet sheet, polling | **XState v5** state machines |
+| **Data that components read** | snapshot projections in frames, selected payment method, layout state | **Zustand** stores |
+| **Local component state** | input focus, open/closed | React `useState` |
+
+**XState v5:**
+- Statecharts make the payment flow explicit and reviewable. The Stately visual editor and inspector help debugging and onboarding.
+- Machines are pure definitions. Side effects (HTTP calls, presenters) are injected with `machine.provide({ actors, actions })`, so tests swap them without mocks ([18](./18-testing-readiness.md)).
+- Actors accept a custom **`clock`**, which plugs into our `ClockPort` (fake time in tests, AppState-aware time on RN).
+- Framework-agnostic and works on React Native.
+
+**Zustand v5:**
+- `zustand/vanilla` `createStore` has **no React dependency**, so it can live in `@hyperswitch/core`. React and RN bind with `useStore(store, selector)`.
+- It is the most widely used small store, has a tiny API, and AI writes it well.
+
+**Considered:** Redux Toolkit (heavier and more boilerplate for per-frame state), Jotai (atom sprawl makes ownership unclear), MobX (implicit reactivity is harder to review), our own store (more code with no benefit).
+
+## 7. Forms: TanStack Form
+
+Our forms are **built at runtime from server configuration** ([24](./24-form-builder.md)), so the form library must handle dynamic fields well and should not be tied to the web.
+
+- **`@tanstack/form-core`** is framework-agnostic and lives in core. `createFormController(schema)` wraps a `FormApi`. Field validators come from our rule registry (§8.2). Dependent fields (country → state) use `onChangeListenTo`.
+- **`@tanstack/react-form`** drives the React renderer in frames. The RN team uses the same adapter.
+- Fully typed, supports async validation and **Standard Schema** validators (Zod), SSR-safe, and actively maintained.
+
+**Considered:** React Hook Form, which is excellent and the most popular. It is a close second. We chose TanStack Form because its core is not tied to React. That lets the same form logic run in the controller, in frames and in RN, and back the headless `validateForm()`.
+
+## 8. Validation: Zod v4
+
+### 8.1 Boundary validation
+
+Zod schemas validate every untrusted input:
+- **Backend responses:** we validate the fields we read, on top of the generated OpenAPI types (§9).
+- **iframe messages:** one schema per message type ([05](./05-iframe-communication.md)).
+- **Merchant options:** typos produce a clear `IntegrationError`.
+
+**Why Zod:** the most used TypeScript validation library, so assistants know it best. Its types are excellent, it implements **Standard Schema** (TanStack Form uses it directly), and `zod/mini` exists if a chunk ever needs to be smaller.
+
+**Considered:** Valibot (smaller, but less adoption and AI fluency), ArkType, TypeBox.
+
+### 8.2 Field validation rules
+
+Rules arrive from server config as **serializable references** (`{ rule: 'iban' }`, `{ rule: 'regex', pattern }`). The rule registry turns each reference into a Zod schema, built on maintained validators:
+
+| Rule | Implementation |
+|---|---|
+| `email` | `z.email()` |
+| `phone` | libphonenumber-js (`isValidPhoneNumber`, country-aware) |
+| `iban` | ibantools (`isValidIBAN`, `electronicFormatIBAN`) |
+| `postal_code` | postcode-validator (per country) |
+| `regex` | `z.string().regex()` behind the ReDoS guard ([24 §8](./24-form-builder.md#8-validation)) |
+| `cpf`, `cnpj`, `aba_routing`, `blik` | small checksum functions in `core/forms/rules/`, each with official test vectors (no maintained library covers them well) |
+| `min_age` | `@internationalized/date` arithmetic (with the clock from `ClockPort`) |
+
+## 9. Backend types and HTTP: OpenAPI-generated
+
+- The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates `@hyperswitch/wire` types from them in CI, so a backend change shows up as a type diff.
+- **openapi-fetch** (from the same project) gives a typed `fetch` wrapper on top of our `HttpPort`. Paths, params and bodies are checked at compile time.
+- Endpoints that are missing from the specs (the Superposition SDK config, `calculate_tax`) get hand-written Zod schemas in `@hyperswitch/wire/manual/`.
+- Generated types describe the backend; our confirm **builders** still decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)).
+
+## 10. Internationalization: FormatJS
+
+- Messages use **ICU MessageFormat**, which every translation platform supports.
+- **`@formatjs/cli`** extracts and **precompiles** catalogs to ASTs at build time, so no parsing happens in the browser.
+- **`react-intl`** in frames, **`@formatjs/intl`** in core (error messages, accessible labels built outside components). RN uses `react-intl` with the same catalogs.
+- Numbers, currencies, dates, country names and plurals come from the platform `Intl` APIs.
+- The same locale feeds React Aria's `I18nProvider`.
+
+**Considered:** i18next (popular, but ICU needs a plugin and its default format is not ICU), Lingui (good, smaller community), `@messageformat/*` (lower-level).
+
+## 11. Smaller choices
+
+| Need | Choice | Notes |
+|---|---|---|
+| Card brand detection | credit-card-type, extended with `addCard` / `updateCard` for RuPay, Cartes Bancaires, eftpos AU, Elo, Mir, … | Our `wireNetwork` mapping and co-badge logic stay in `core/domain/card/` ([13 §2](./13-card-fields-and-tokenization.md#2-card-brands-core)) |
+| Luhn, expiry, CVC | card-validator | Same maintainers as credit-card-type |
+| Card number masking | Our own caret-aware mask, using brand `gaps` | Masking libraries don't handle caret position and brand changes well together |
+| QR | uqr | SVG string output, works on server and client |
+| Barcodes | Backend image when present, otherwise JsBarcode (lazy, overlay only) | Boleto uses ITF |
+| uuid v7 | uuid | `v7({ random })` takes bytes from our `RandomPort`, so RN needs no polyfill |
+| HTML sanitizing | None | We never render HTML from data |
+| Script loading | Our own `loadScript` with allowlist + SRI | Security control |
+
+## 12. Tooling (development and build only)
+
+| Area | Choice |
+|---|---|
+| Repository, package manager, build, CI | Two pnpm + Turborepo repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`), Vite 8 for every artifact, TypeScript 6 + API Extractor, Changesets, GitHub Actions. Full reasoning: [29](./29-repository-build-and-toolchain.md) |
+| SDK runtimes (loader, frames) | Vite (loader built as an IIFE) |
+| Library packages | Vite library mode + `tsc -b` declarations (`isolatedDeclarations`) + API Extractor roll-up |
+| Package correctness | publint + Are The Types Wrong (ESM/CJS, `exports`, `'use client'` directives) |
+| Types | TypeScript strict |
+| Lint | ESLint (flat config) + typescript-eslint `strict-type-checked` + `eslint-plugin-react-hooks` (incl. compiler rules) + `@eslint-react/eslint-plugin` + `eslint-plugin-boundaries` + our `eslint-plugin-hyperswitch` |
+| Formatting | Prettier (+ `prettier-plugin-tailwindcss` for class order) |
+| Components | Storybook (React + Vite) with the a11y and interactions addons |
+| Mock backend | MSW (browser and Node) |
+| Tests (later) | Vitest, Testing Library (React), axe-core, Playwright |
+| Bundle size | size-limit (report + regression guard) + `rollup-plugin-visualizer` |
+| Dead code | knip |
+| Versioning | Changesets |
+| Dependency updates | Renovate (pnpm catalogs, 3-day release delay) |
+| Git hooks | Lefthook |
+| Supply chain | `pnpm audit`, Socket, gitleaks, npm provenance |
+| Local HTTPS | mkcert |
+
+## 13. Writing code with AI assistants
+
+Choosing mainstream libraries is half of it. The repositories also make the conventions explicit:
+
+- **`AGENTS.md`** at each repo root, and in key folders such as `core/forms`, `shared/protocol` and `loader`. It covers the architecture rules, naming, the security rules ([09 §10](./09-security-and-privacy.md#10-pr-security-checklist)), the "normal flow first, `with*` for exceptions" rule, and how to run checks.
+- **One way to do each thing:** machines in XState, stores in Zustand, forms through `createFormController`, schemas in Zod, styling with Tailwind + tailwind-variants. Lint rules stop alternative patterns.
+- **Types as documentation:** generated wire types, Zod-inferred types, typed telemetry catalog, typed message catalog. Mistakes show up as compile errors.
+- **Small files** in feature folders ([03](./03-repository-and-folder-structure.md)), with a reference skeleton for each common task (payment method, next action, field kind, wallet) in `CONTRIBUTING.md`.
+- **Fast feedback:** `pnpm check` runs types, lint, unit tests and package checks in one command.
+
+## 14. React Native (mobile team)
+
+- **Shared unchanged:** `@hyperswitch/core` (XState machines, Zustand stores, TanStack form core, Zod schemas, rules, FormatJS messages) and `@hyperswitch/assets`.
+- **Shared hooks:** `@hyperswitch/core-react` (React bindings for core). It works in React DOM and React Native.
+- **Per platform:** visual components (RN components vs React DOM + React Aria) and native providers (secure input, PassKit / Google Pay, 3DS SDK).
+- Tokens: Style Dictionary emits CSS variables / Tailwind theme for web and JS objects for RN from the same DTCG files.
+
+## 15. Revisit triggers
+
+| If… | Then |
+|---|---|
+| A dependency misses criterion 1 (no release for 12 months, unanswered security issues) | Open a replacement issue; the module boundary limits the change |
+| Element load time (p75) misses its target in [02 §12](./02-architecture.md#12-non-functional-targets) | Profile first. Options in order: lazy chunks, `zod/mini` in frames, trimming React Aria components |
+| The backend fills `resolved_configs` (ask B8) | Remove the client CAC evaluator |
+| OpenTelemetry browser logs reach a stable 1.0 | Consider replacing our thin OTLP logger with the official SDK |

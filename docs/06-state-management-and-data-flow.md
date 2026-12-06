@@ -1,0 +1,164 @@
+# 06 · State Management and Data Flow
+
+## 1. Principles
+
+1. **Single writer.** Every piece of state has one owner that can write it. Everyone else reads projections.
+2. **Data flows one way.** API → session engine → snapshots and views → surfaces. Surfaces send **commands** back up; they never write state directly.
+3. **Flows are explicit finite state machines.** Session, confirm, next action and field state have named states, with pure transitions and effects described as data.
+4. **Derive, don't store.** Computed values are selectors.
+5. **Sensitive data is local and short-lived.** Card input lives only in the secure field's component state. It is copied into a request during `collect` and dropped after the call.
+6. **Framework-agnostic.** Stores and machines are in `@hyperswitch/core`, and UI frameworks only bind to them.
+
+These are the patterns of unidirectional data flow (Flux/Elm architecture) and statecharts (Harel). We use **XState v5** for flows and **Zustand** (`zustand/vanilla`) for readable data, both framework-agnostic ([26 §6](./26-tech-stack.md#6-state-xstate-for-flows-zustand-for-data)).
+
+## 2. Ownership
+
+| Data | Owner (writer) | Lives in | Readers |
+|---|---|---|---|
+| Publishable key, profile, API base URL | Loader config | loader, then controller | engine |
+| Credential | **Session engine** | controller memory only | API client |
+| Payment summary, methods, saved methods (masked) | Session engine | controller | merchant (snapshot), elements (view) |
+| Server prefill (`intent_data` billing/email) | Session engine | controller | elements (as form defaults); **never** the merchant page |
+| SDK config, compiled form schemas | Session engine | controller | elements (view), merchant (schema without prefill) |
+| Wallet session tokens | Session engine | controller | the element hosting that wallet; wallet bridge (sheet request only) |
+| Flow state (confirm, tokenize, next action) | Session engine | controller | merchant (`statuschange`, result), elements (`flow.state`) |
+| Element options, appearance, locale | Loader (validated) | loader + element | that element |
+| Input values (card, form fields), save consent | **Element** | element component state | engine, only during collect |
+| Field validity | Element | element | loader (`change`), engine (`field.state`) |
+| Overlay visibility, scroll lock | Loader | loader | – |
+
+## 3. Primitives (core)
+
+```ts
+// Flows: XState machines with injected effects
+import { setup, createActor, fromPromise } from 'xstate';
+
+export const confirmMachine = setup({
+  types: {} as { context: ConfirmContext; events: ConfirmEvent; input: ConfirmInput },
+  actors: {
+    collectInputs: fromPromise<CollectedInputs, CollectRequest>(async () => { throw new Error('provided by engine'); }),
+    submitConfirm: fromPromise<PaymentWire, ConfirmRequestWire>(async () => { throw new Error('provided by engine'); }),
+  },
+}).createMachine({ /* states in §4.2 */ });
+
+// The engine provides real effects (ports, providers); tests provide fakes.
+const actor = createActor(
+  confirmMachine.provide({ actors: { collectInputs: fromPromise(({ input }) => collect(input)), submitConfirm: … } }),
+  { input, clock: ports.clock },
+);
+
+// Data: Zustand vanilla store owned by the engine; readers get a read-only view
+import { createStore } from 'zustand/vanilla';
+const snapshotStore = createStore<SessionSnapshot>()(() => initialSnapshot);
+export const readSnapshot = { getState: snapshotStore.getState, subscribe: snapshotStore.subscribe };
+```
+
+- Owners export only the read-only view plus intent functions. `setState` never leaves the owning module.
+- Machines publish to stores: a machine's state changes are projected into the snapshot store, so readers never reach into actors.
+- Bindings:
+  - React / React Native: `useStore(store, selector)` from `zustand` and `useSelector(actor, selector)` from `@xstate/react`, wrapped in `@hyperswitch/core-react` hooks.
+  - Merchant bindings for other frameworks: `subscribe` + `getSnapshot` ([27](./27-frameworks-ssr-ssg.md)).
+  - Vanilla JS: `subscribe`.
+- **Form values** are held by one TanStack `FormApi` per rendered form, created through `createFormController(schema)` ([26 §7](./26-tech-stack.md#7-forms-tanstack-form)). The element owns it; the engine reads it only through `form.collect`.
+
+## 4. Machines
+
+### 4.1 Session ([25 §6](./25-headless-architecture.md#6-session-lifecycle-engine-state-machine))
+
+`created → loading → ready ⇄ busy → completed`, plus `failed`, `expired`, `destroyed`.
+
+- **Required for `ready`:** the client list (E1).
+- **Streamed:** SDK config (E2) and wallet tokens (E3).
+
+### 4.2 Confirm
+
+```
+idle ─confirm─► validating ─✗─► failed(integration|validation)
+                 └─► collecting (secure inputs + form values, parallel, 5 s timeout)
+                        └─► submitting ─network error─► reconciling
+                               ├─ 4xx ─► failed(api)
+                               └─► evaluating
+                                     ├─ succeeded|pending ─► completed
+                                     ├─ action_required ─► acting(view) ─► reconciling
+                                     └─ failed ─► failed(payment) (session back to ready for retry)
+reconciling ─(retrieve; poll policy)─► completed | failed | acting (new next_action)
+```
+
+- **Single flight:** a second `confirm` while busy rejects with `flow_in_progress`.
+- **Cancellation:** every flow has an `AbortController`. `destroy`, expiry and dismissal abort it.
+- **Idempotency:** a confirm POST is never retried. A lost response leads to reconciliation instead.
+- Every transition emits `payment.flow.transition`.
+
+### 4.3 Field (element)
+
+```
+pristine ─input─► editing ─blur─► touched
+```
+
+- Errors show on blur or submit.
+- One exception: a definitely-invalid complete value shows an error immediately (e.g. a Luhn failure at full length).
+
+## 5. Data flows
+
+### 5.1 Boot
+
+```
+initPaymentSession ─► engine: loading ─► E1 ─► snapshot (payment, methods, saved)  ─► loader proxy cache ─► resolve()
+                                         E2 ─► compile forms (lazy per method)
+                                         E3 ─► wallet tokens ─► availability
+                                         ─► paymentmethodschange (if wallets/forms change availability)
+```
+
+### 5.2 Projections
+
+`projectSessionForElement(type, engineState)` returns only what that element type needs:
+
+| Element type | Receives |
+|---|---|
+| `cardCvc` | expected CVC length |
+| `cardNumber` | allowed networks |
+| `payment` | methods, saved methods, form schemas, wallet tokens |
+
+Projections reduce data exposure and message size.
+
+### 5.3 Input → events
+
+```
+keystroke ─► secure field local state ─► core validation ─► field store {complete, brand, error}
+   ├─► (rAF-coalesced) element.changed ─► loader ─► merchant 'change'
+   └─► field.state ─► engine (BIN prefix → eligibility / co-badge, P1)
+```
+
+### 5.4 Confirm with the payment element
+
+```
+session.confirm() ─► engine collecting:
+   form.collect ─► payment element ─► { type, values, saveConsent }
+   secure_input.collect ─► card fields ─► Sensitive<card>
+engine: buildConfirmRequest(intent, method, values ⊕ prefill, card, consent, browserInfo) ─► POST
+```
+
+### 5.5 Refresh
+
+```
+merchant server updates the payment ─► session.refresh() ─► engine re-fetches E1 (+E2/E3) ─► recompiles forms
+  ─► new snapshot + views ─► selections kept when still valid ─► paymentmethodschange
+```
+
+A new credential means a new session. Credentials are not swapped in place, which avoids mixing data from two payments.
+
+## 6. Persistence
+
+| Data | Storage |
+|---|---|
+| Credentials, card data, API responses, prefill | Never persisted |
+| Telemetry not yet sent | Memory; ≤ 50 redacted events spilled to `sessionStorage` before navigation |
+| Locales, tokens, icons | HTTP cache (immutable hashed URLs) |
+
+## 7. Not allowed
+
+- Two writers for one store.
+- Stored derived booleans.
+- Module-level mutable singletons in core.
+- Reading another frame's state other than through messages.
+- Loops built on timers without an `AbortSignal` and a maximum.

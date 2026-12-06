@@ -1,0 +1,165 @@
+# 08 · Observability
+
+## 1. Goals
+
+1. Answer **"what happened to this payment?"** within a minute, starting from a payment id, a session id or an `X-Request-Id`.
+2. Measure the funnel and performance: session ready → element ready → interaction → confirm → outcome.
+3. Find integration errors quickly.
+4. **Never collect PII or card data.**
+5. Stay cheap: the core logger is ≤ 2 KB gzip, there is no work on the input hot path, and transport is batched and sampled.
+
+## 2. Standards
+
+| Standard | Use |
+|---|---|
+| **OpenTelemetry data model** (LogRecord: `Timestamp`, `SeverityNumber`/`SeverityText`, `Body`, `Attributes`, `TraceId`/`SpanId`, `EventName`) | Shape of each telemetry event |
+| **OpenTelemetry semantic conventions** | Attribute names (`http.request.method`, `http.response.status_code`, `url.path`, `error.type`, `session.id`, `browser.*`, `server.address`) |
+| **W3C Trace Context** (`traceparent`) | Correlating client and server |
+| **User-Agent Client Hints** | Coarse browser and platform info, used instead of the raw UA |
+| **OTLP/HTTP JSON** | Wire format to the collector, so any OpenTelemetry Collector can receive it |
+
+The SDK emits OTLP-compatible JSON from a thin logger of its own. It uses `@opentelemetry/semantic-conventions` for attribute names. We don't use the OpenTelemetry browser SDK yet because its logs API is not stable, and our pipeline must redact before buffering (§6). We will reconsider when it reaches 1.0 ([26 §15](./26-tech-stack.md#15-revisit-triggers)).
+
+## 3. Signals
+
+| Signal | What | Destination |
+|---|---|---|
+| Events (log records with `EventName`) | Typed lifecycle, API, flow, user and security events | Collector (`HS_TELEMETRY_ENDPOINT`) |
+| Spans (lightweight) | `session.init`, `element.load`, `payment.confirm`, `http.client` (start/end/status) | Same batch, as OTLP spans |
+| Metrics | Derived at the collector from events and spans, not computed in the browser | Backend |
+| Merchant console | Human-readable, redacted, gated by `logLevel` | `console` |
+
+## 4. Record shape
+
+```ts
+interface TelemetryRecord {
+  timeUnixNano: string;
+  severityNumber: 5 | 9 | 13 | 17;        // DEBUG | INFO | WARN | ERROR (OTel)
+  severityText: 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+  eventName: TelemetryEventName;          // 'payment.confirm.completed'
+  traceId?: string; spanId?: string;      // flow trace; traceId shared with backend via traceparent
+  attributes: SafeAttributes;             // typed per event, see catalog
+}
+// Resource attributes (sent once per batch):
+// service.name="hyperswitch-web-sdk", service.version, telemetry.sdk.language="webjs",
+// session.id, hyperswitch.merchant.id, hyperswitch.profile.id, hyperswitch.api.version, hyperswitch.backend.version (x-hyperswitch-version),
+// browser.brands / browser.platform / browser.mobile (Client Hints, low-entropy), hyperswitch.surface
+```
+
+- **Never collected:** `user_agent.original`, IP addresses, URLs with query strings, form values, request or response bodies of payment calls.
+- **Allowed business identifiers:** `hyperswitch.payment.id`, `hyperswitch.merchant.id`, `hyperswitch.profile.id`. These are not personal data.
+
+## 5. Event catalog
+
+Names are `<domain>.<object>.<action>` ([04 §8](./04-naming-conventions.md#8-telemetry-names-opentelemetry-semantic-conventions)). The catalog is a typed map, so you cannot emit an unknown event or the wrong attributes.
+
+```ts
+interface TelemetryCatalog {
+  'sdk.initialized':                  { 'hyperswitch.options.keys': string[] };
+  'session.state.changed':            { 'hyperswitch.session.from': string; 'hyperswitch.session.to': string };
+  'session.expired':                  { reason: 'timer' | 'backend' };
+  'session.ready':                    { 'hyperswitch.payment_method.count': number; 'hyperswitch.saved_method.count': number; duration_ms: number };
+  'element.mounted':                  { 'hyperswitch.element.type': ElementType };
+  'element.ready':                    { 'hyperswitch.element.type': ElementType; duration_ms: number };
+  'element.load_failed':              { 'hyperswitch.element.type': ElementType; 'error.type': string };
+  'frame.handshake_failed':           { 'hyperswitch.runtime': string; reason: string };
+  'http.client.request':              { 'http.request.method': string; 'url.template': string; 'http.response.status_code'?: number;
+                                        duration_ms: number; 'error.type'?: string; 'hyperswitch.backend.code'?: string };
+  'user.payment_method.selected':     { 'hyperswitch.payment_method.type': string; source: 'list' | 'saved' | 'wallet' };
+  'user.form.first_interaction':      { 'hyperswitch.element.type': ElementType };
+  'payment.confirm.started':          { 'hyperswitch.payment_method.type': string; trigger: 'merchant' | 'wallet' | 'headless' };
+  'payment.flow.transition':          { from: string; to: string };
+  'payment.confirm.completed':        { 'hyperswitch.payment.status': string; duration_ms: number; 'hyperswitch.next_actions': string[] };
+  'payment.confirm.failed':           { 'error.type': string; duration_ms: number };
+  'next_action.received':             { 'hyperswitch.next_action.type': string };
+  'next_action.presented':            { 'hyperswitch.next_action.type': string; presenter: 'overlay' | 'merchant' | 'native' | 'navigation' };
+  'next_action.completed':            { 'hyperswitch.next_action.type': string; outcome: string; duration_ms: number };
+  'next_action.unsupported':          { 'hyperswitch.next_action.type': string };
+  'three_ds.method.completed':        { indicator: 'Y' | 'N' | 'U'; duration_ms: number };
+  'three_ds.authentication.completed':{ 'trans_status': string; challenged: boolean };
+  'three_ds.challenge.completed':     { duration_ms: number };
+  'poll.completed':                   { kind: string; attempts: number; outcome: string };
+  'wallet.availability':              { 'hyperswitch.wallet.type': string; available: boolean; reason?: string };
+  'wallet.sheet.opened' | 'wallet.sheet.cancelled' | 'wallet.sheet.authorized': { 'hyperswitch.wallet.type': string };
+  'wallet.script.load_failed':        { 'hyperswitch.wallet.type': string };
+  'forms.schema_compiled':            { 'hyperswitch.payment_method.type': string; field_count: number; duration_ms: number; sources: string[] };
+  'forms.config_unavailable':         { 'error.type': string };
+  'forms.rule_unknown' | 'forms.kind_unknown' | 'forms.target_rejected': { id: string };   // rule id / kind / target root
+  'forms.field_error_shown':          { 'hyperswitch.field.id': string; 'error.type': string };  // sampled; never the value
+  'navigation.redirect':              { reason: string };
+  'security.message_rejected':        { channel: string; type: string; reason: string };
+  'security.host_origin_mismatch':    { 'hyperswitch.runtime': string };
+  'security.url_rejected':            { context: string; reason: string };          // never the URL
+  'integration.option_invalid':       { option: string; reason: string };
+  'integration.deprecated_used':      { api: string };
+  'workaround.applied':               { name: string };
+  'contract.unknown_value':           { location: string; value: string };     // enum values only, never data
+  'contract.schema_mismatch':         { 'url.template': string; path: string };
+  'contract.request_conflict':        { contributors: string[]; key: string };
+  'contract.capability_fallback':     { name: string; 'hyperswitch.backend.version'?: string };
+  'telemetry.dropped':                { counts: Record<string, number> };
+  'exception':                        { 'exception.type': string; 'exception.message_hash': string; 'exception.stacktrace_top'?: string };
+}
+```
+
+`url.template` holds the route template (`/payments/{payment_id}/confirm`), never the concrete URL.
+
+## 6. PII protection, three layers
+
+1. **Types.** `Sensitive<T>` values cannot be passed to the logger. `SafeAttributes` allows only literals, numbers, booleans and `SafeString` (a branded type produced by `safe(str)`, which scrubs the string and is lint-flagged for review).
+2. **Runtime scrubber** (always on, before buffering):
+   - Key denylist (recursive, case-insensitive): card, cvc, cvv, pan, exp, secret, authorization, api-key, token, email, phone, name, address, line1-3, zip, postal, iban, account, routing, vpa, document, cpf, cnpj, otp, creq, cres, payment_data, tokenization_data, credential, ip.
+   - Value detectors: 13–19 digit runs → `[PAN]`, email → `[EMAIL]`, `_secret_` / `cs_` → `[SECRET]`, JWT → `[JWT]`, long base64 → `[B64]`. URLs keep only origin and path.
+   - Strings are truncated to 256 characters.
+3. **Collector allowlist.** The collector accepts only catalog events and attributes and runs the same scrubber again.
+
+## 7. Transport
+
+```
+logger ─► scrub ─► ring buffer (200) ─► batcher ─► OTLP/HTTP JSON
+                                         flush: 20 records | 5 s idle | severity ≥ ERROR | visibilitychange=hidden | pagehide | before navigation
+```
+
+- **Aggregation.** Elements and the overlay forward records to their controller over sibling links, and the controller sends one batch. The loader logs only integration and lifecycle events, and forwards them to the controller once it is linked.
+- **Sending:** `fetch(…, { keepalive: true })`, falling back to `navigator.sendBeacon`.
+- **Page lifecycle:** one `visibilitychange` / `pagehide` listener per runtime. There is no `beforeunload` listener (it breaks the back-forward cache).
+- **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow is reported as one `telemetry.dropped` record with counts.
+- **Sampling:** DEBUG off in production unless the merchant enabled `logLevel: 'debug'` **and** uses a test key. INFO: funnel events 100%, `http.client.request` 25%. WARN/ERROR 100%.
+- **Endpoint:** `HS_TELEMETRY_ENDPOINT` is set at build time. If empty, nothing is sent (the default for self-hosters).
+- ❓ Backend ask B5: a stable ingest endpoint. The backend analytics today query `sdk_events` by `event_name` (SCREAMING_SNAKE, e.g. `PAYMENT_ATTEMPT`, `APP_RENDERED`). A collector-side mapping table can feed the existing dashboards until they move to the new schema. That mapping lives in the collector, never in the SDK.
+
+## 8. Correlation and tracing
+
+- `X-Request-Id` (uuid v7) on every API call; the backend already logs it.
+- `traceparent`: each flow (`payment.confirm`, `session.init`) is a trace. Each HTTP call is a child span, and its id goes in `traceparent`, so backend spans join the same trace.
+- `session.id` correlates everything for one `Hyper()` instance.
+
+## 9. Performance marks
+
+`performance.mark` / `measure` names start with `hyperswitch:` (for example `hyperswitch:session.ready`, `hyperswitch:element.ready`, `hyperswitch:payment.confirm`), so they are easy to see in DevTools. Long tasks over 100 ms in SDK frames are reported with the current phase. Web Vitals of the merchant page are not collected.
+
+## 10. Merchant console
+
+```
+[Hyperswitch] session ready in 420ms · 7 payment methods · 2 saved
+[Hyperswitch] element(payment) ready in 610ms
+[Hyperswitch] confirm (card) → three_ds_invoke → challenge shown
+[Hyperswitch] ⚠ unknown option "wallets.applePay" (did you mean "apple_pay"?)
+```
+
+## 11. Error reporting (optional Sentry)
+
+- Only in SDK frames, never in the loader (it would capture merchant data).
+- Lazy-loaded on the first error.
+- `beforeSend` runs the same scrubber. `sendDefaultPii: false`. Breadcrumbs come only from catalog events.
+- Session replay is disabled.
+
+## 12. Dashboards and alerts
+
+- Funnel by payment method, browser and SDK version.
+- p50/p95 latency per endpoint template; time to session ready and element ready.
+- `next_action.unsupported > 0` → alert.
+- `contract.unknown_value` / `contract.schema_mismatch` by backend version → alert on any new value (backend changed without notice, [28](./28-contract-evolution-and-changeability.md)).
+- `contract.capability_fallback` share → when it reaches 0, remove the old variant.
+- `exception` rate per SDK version → triggers rollback ([19](./19-versioning-release-deployment.md)).
+- Spikes in `security.message_rejected`; `wallet.script.load_failed`.

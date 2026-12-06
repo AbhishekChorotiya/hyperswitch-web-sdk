@@ -1,0 +1,239 @@
+# 05 · Iframe Communication and Security
+
+Read this fully before you change `shared/protocol`, `loader/links`, `controller/links` or any `message` listener.
+
+## 1. Goals
+
+1. **Confidentiality.** Card data, credentials, server prefill and API responses never reach the host page.
+2. **Authenticity.** A frame acts only on messages from the expected peer: exact origin, exact window, exact channel instance.
+3. **Integrity.** Every message is typed, versioned and schema-checked. Unknown messages are dropped.
+4. **Robustness.** Handshakes, timeouts, cancellation and reloads are explicit.
+5. **Traceability.** Every message carries correlation ids. Payloads are never logged.
+
+Standards used: HTML **`postMessage` / `MessageChannel` / `MessagePort`** (transferable ports), the iframe **`sandbox`** attribute, **Permissions Policy** (`allow`), **Referrer Policy**, **Popover API** (top layer). For RPC semantics we use a request/response correlation model like JSON-RPC 2.0 (`id`, `result` / `error`), without the JSON-RPC envelope.
+
+## 2. Channels
+
+```
+                         Host page (origin M)
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │ Loader ── host link (port) ──► Controller   ◄═ sibling link ═╗          │
+  │   │                                 ▲  ▲                     ║          │
+  │   ├── host link ──► Element(s) ═════╝  ║                     ║          │
+  │   └── host link ──► Overlay ═══════════╝  ┌────────────┐     ║          │
+  │                        └── nested ──────► │ ACS / DDC /│ (foreign window)│
+  │                                           │ PSP / API  │                 │
+  │                                           └────────────┘                 │
+  └─────────────────────────────────────────────────────────────────────────┘
+```
+
+| Channel | Peers | Created by | Allowed data |
+|---|---|---|---|
+| **Host link** | Loader ↔ each SDK frame | Loader, after a verified hello | **Public** (`NoSensitive<T>`). Two typed exceptions, each a named message: `session.init` (credential → controller) and `wallet.sealed_token` (headless wallet bridge → controller, ADR-017) |
+| **Sibling link** | Element / Overlay ↔ Controller | The element or overlay creates the channel and posts the port to the controller window with `targetOrigin = SDK_ORIGIN` | Any, including `Sensitive<T>` |
+| **Foreign window** | Overlay or Controller ↔ nested third-party frame | – (plain window messages) | Inbound only, schema-checked, exact source window + origin |
+
+**Why the sibling link is safe even when the host is hostile:** the browser delivers a message posted with `targetOrigin = SDK_ORIGIN` **only** to a document on that origin. A host script can rename or replace frames, but it can never make a non-SDK document receive the port. The controller also checks `event.origin`, its own `controllerId`, and that the `frameId` was announced by the loader (`frame.expect`).
+
+**Not used:** `BroadcastChannel` (reaches every same-origin context, including other tabs), `SharedWorker`, `localStorage` events, and any DOM access across frames.
+
+## 3. Boot parameters: in the URL fragment, never secrets
+
+`https://<sdk-origin>/<version>/<runtime>.html#<base64url(JSON)>`
+
+```ts
+interface FrameBootParams {
+  protocol: 1;
+  runtime: 'controller' | 'element' | 'overlay';
+  frameId: string;          // ctl_…, el_…, ov_…
+  controllerId: string;
+  hostOrigin: string;       // location.origin of the host page
+  bootNonce: string;        // 128-bit random; binds hello to this iframe
+  elementType?: ElementType;
+  locale?: string;
+  telemetry: { sessionId: string; level: TelemetryLevel };
+}
+```
+
+- **Why the fragment:** it is never sent to servers, never appears in Referer, and is not in CDN logs.
+- **Host-origin pinning:**
+  - Frames only ever *send* to `hostOrigin`. If a page lies about its origin, the browser drops the message.
+  - Where available (Chromium, WebKit), `location.ancestorOrigins[0]` is cross-checked. A mismatch aborts the boot and logs `security.host_origin_mismatch`.
+- Iframes get `referrerpolicy="origin"`.
+
+## 4. Handshakes
+
+### 4.1 Host link
+
+```
+Loader                                                        Frame (SDK origin S)
+  create <iframe src="S/…#boot">; add one temporary window listener
+                                                              parse fragment
+  ◄── postMessage({protocol:1,type:'frame.hello',frameId,bootNonce}, hostOrigin) ──
+  verify: event.origin === S && event.source === iframe.contentWindow && nonce/frameId match
+  const { port1, port2 } = new MessageChannel()
+  ── iframe.contentWindow.postMessage({protocol:1,type:'frame.init',frameId}, S, [port2]) ──►
+                                                              verify origin === hostOrigin && source === parent
+                                                              adopt port2; ignore further window messages from host
+  ◄════════════════════ all traffic on ports ═══════════════════════►
+```
+
+- 10 s timeout after the iframe `load` event → `loaderror { code: 'frame_handshake_timeout' }`.
+- One `frame.init` per frame instance. Duplicates are ignored and logged.
+- A reload (navigation or back-forward cache) produces a fresh hello with a new nonce. The loader re-links and drops the old port.
+
+### 4.2 Sibling link
+
+```
+Element (S)                                                         Controller (S)
+  const target = parent.frames[`hs-ctl-${controllerId}`]
+  const { port1, port2 } = new MessageChannel()
+  target.postMessage({protocol:1,type:'link.hello',frameId,controllerId,linkNonce}, S, [port2]) ─►
+                                                                    verify origin === S, controllerId matches,
+                                                                    frameId announced via 'frame.expect'
+  ◄═ port: {type:'link.ready', linkNonce} ═══════════════════════════
+```
+
+If the controller is still booting, the element retries the hello with backoff (50 ms → 1 s, up to 10 s).
+
+### 4.3 Foreign windows
+
+```ts
+// SECURITY: only the exact nested window and origin(s) are accepted.
+listenToForeignWindow({
+  source: nestedFrame.contentWindow,
+  origins: [apiOrigin],            // or the exact ACS / DDC origin
+  schema: BackendRedirectMessageSchema,
+  signal,                          // flow AbortSignal
+});
+```
+
+**Backend redirect pages** (`router/src/core/utils.rs`) post these with `'*'`:
+- `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`
+- `{ openurl_if_required: url }`
+- `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }`
+
+The SDK accepts them only from the nested frame it created and only from the API origin. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
+
+## 5. Message envelope
+
+```ts
+interface Envelope<Type extends string, Payload> {
+  protocol: 1;           // major version; mismatch → drop + log
+  type: Type;            // 'session.confirm'
+  id: number;            // per-channel monotonic
+  replyTo?: number;      // response correlation
+  flowId?: string;
+  payload: Payload;
+}
+interface ErrorPayload { error: { code: string; message: string } }
+```
+
+- `createRpcChannel<Commands, Events>(port, { timeoutMs })` gives a typed `request(type, payload): Promise<Result>` plus `on(type, handler)`.
+- **Sensitivity in the type system:**
+
+```ts
+declare const sensitive: unique symbol;
+export type Sensitive<T> = T & { readonly [sensitive]: true };
+export type NoSensitive<T> = /* resolves to never if any nested property is Sensitive */;
+export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<C>, NoSensitive<E>>;
+```
+
+- Every inbound message is checked against the Zod schema registered for its `type`. Failures are dropped and logged as `security.message_rejected { channel, type, reason }`.
+- Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
+
+## 6. Message catalog (protocol v1)
+
+### Loader ↔ Controller (host link)
+
+| Type | Dir | Payload / response |
+|---|---|---|
+| `session.init` | L→C | `{ credential, profileId?, nextActionUi, locale, apiBaseUrl? }` → `SessionSnapshot` (**credential exception**) |
+| `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
+| `session.refresh` | L→C | → `{ error? }` |
+| `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
+| `session.validate_form` | L→C | `{ paymentMethodType, values }` → `{ errors }` |
+| `session.confirm` | L→C | `ConfirmCommand` (public parts: element refs, form values for non-card methods, returnUrl, redirect) → `ConfirmResult` |
+| `session.handle_next_action` | L→C | → `ConfirmResult` |
+| `session.tokenize` | L→C | → `TokenizeResult` |
+| `wallets.availability` | L→C | → `Record<WalletType, WalletAvailability>` |
+| `wallets.payment_request` | L→C | `{ walletType }` → wallet sheet request (amounts, networks, merchant ids; public) for the headless bridge |
+| `wallet.sealed_token` | L→C | `{ walletType, sealed: string, contacts? }` → continues confirm (**wallet exception**, ADR-017) |
+| `wallet.merchant_validation` | L↔C | Apple Pay `onvalidatemerchant` → merchant session (the session itself is fine to give to the host) |
+| `frame.expect` / `frame.gone` | L→C | `{ frameId, type }` |
+| `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
+| `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
+| `overlay.request` / `overlay.release` | C→L | `{ view }` |
+| `session.event` | C→L | `statuschange`, `paymentmethodschange`, `expire`, `error` |
+| `session.destroy` | L→C | – |
+
+### Loader ↔ Element (host link)
+
+| Type | Dir | Payload |
+|---|---|---|
+| `element.configure` / `element.update` | L→E | validated element options, appearance, locale |
+| `element.focus` / `.blur` / `.clear` | L→E | – |
+| `element.ready` / `.resized { height }` / `.focused` / `.blurred` / `.escaped` / `.load_failed` | E→L | – |
+| `element.changed` | E→L | public change detail (no values) |
+| `wallet.click` (RPC) | E→L | `{ walletType }` → merchant `click` resolution (must reply in 1 s) |
+| `wallet.shipping_address_changed` / `.shipping_option_changed` (RPC) | E→L | redacted address (country, region, city, postal code) / option id → merchant update |
+| `wallet.confirm_requested` (RPC) | E→L | `confirmation: 'manual'` only: public contact summary → merchant `confirm` event; the authorization stays in the element until `session.confirm()` |
+| `wallet.cancelled` | E→L | – |
+
+### Controller ↔ Element (sibling link)
+
+| Type | Dir | Payload |
+|---|---|---|
+| `session.view` | C→E | the projection for this element type: methods, masked saved methods, form schemas **with prefill defaults**, wallet tokens for its wallets |
+| `secure_input.collect` (RPC) | C→E | `{ flowId, parts }` → `Sensitive<SecureParts>` or `{ fieldErrors }` |
+| `form.collect` (RPC) | C→E | `{ flowId }` → `{ paymentMethodType, values, saveConsent }` |
+| `flow.state` | C→E | `{ flowId, phase }` |
+| `field.state` | E→C | `{ field, complete, brand?, binPrefix? (Sensitive) }` |
+| `wallet.authorized` | E→C | `Sensitive<WalletAuthorization>` |
+| `wallet.tax_request` (RPC) | E→C | `{ shipping }` → totals |
+
+### Controller ↔ Overlay (sibling link)
+
+| Type | Dir | Payload |
+|---|---|---|
+| `view.show` | C→O | `NextActionView` (+ engine-only data such as the `creq` form for 3DS) |
+| `view.outcome` | O→C | `PresenterOutcome` |
+
+### Loader ↔ Overlay (host link)
+
+`overlay.shown`, `overlay.hidden`, `overlay.escape`. The loader manages the top layer, scroll lock and focus restore.
+
+## 7. User activation (gestures)
+
+- Wallet sheets and popups need **transient user activation** in the frame that calls the API.
+- **Element-rendered wallet buttons:** the click happens in the element iframe, so the sheet opens there.
+- **Headless `session.wallets.start()`:** the click happens in the host page. The loader's **wallet bridge** opens the Apple Pay or Google Pay sheet **synchronously** in the click handler (no `await` before the call). It gets merchant validation and payment request data from the controller, which were prefetched by `wallets.availability()` (required before `start`). Any delay over the activation window (~5 s) means the merchant did not prefetch, so it fails with `wallet_activation_lost`.
+- **`redirect_inside_popup` and UPI app links:** the overlay shows a `popup-gate` view with a button. The customer's click inside the overlay opens the popup.
+- Clipboard (copy buttons) needs `allow="clipboard-write"` on the overlay.
+
+## 8. Iframe attributes
+
+| Frame | `sandbox` | `allow` | Other |
+|---|---|---|---|
+| Controller | `allow-scripts allow-same-origin` | – | `name="hs-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
+| Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"` |
+| Overlay | same as element | `payment; clipboard-write` | Popover API (`popover="manual"`) when supported, else `position: fixed` at max z-index |
+| Nested ACS/DDC/PSP | inherits overlay sandbox | – | `referrerpolicy="no-referrer"` |
+
+`allow-same-origin` keeps the real SDK origin. Without it the origin is opaque `null`, which breaks origin checks. `allow-top-navigation` is **never** granted; only the loader navigates the top window.
+
+## 9. Lifecycle
+
+- `element.destroy()` → teardown, ports closed, iframe removed, `frame.gone` sent to the controller. A flow that is waiting on that element fails with `element_destroyed`.
+- `session.destroy()` → the controller aborts flows, flushes telemetry and closes all ports. The loader removes every frame of the session.
+- Back-forward cache: frames re-hello on `pageshow` and links are rebuilt.
+- One window `message` listener per runtime, removed when idle.
+
+## 10. Checklist: adding a message
+
+1. Add the type to the right channel map in `shared/protocol/messages/*.ts`.
+2. Add an inbound Zod schema.
+3. Decide sensitivity. Host-link messages must type-check as `NoSensitive`. Exceptions need an ADR.
+4. One handler, in `links/*`.
+5. Add a telemetry event if the message changes flow state.
+6. Update §6.

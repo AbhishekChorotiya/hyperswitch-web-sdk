@@ -1,0 +1,33 @@
+# 18 · Testing Readiness
+
+Tests come later. This doc sets the rules that make them cheap to add, with no refactoring first.
+
+## 1. Rules for code written now
+
+1. **Pure core.** Validation, mapping, request building, form compilation, next-action resolution and state transitions are pure functions.
+2. **Effects through ports.** No direct `fetch`, timers, `Date.now()` or `Math.random()` in core (lint-enforced).
+3. **Machines take their effects as input.** XState machines declare actors and actions by name; the engine provides real ones with `machine.provide()`, tests provide fakes. Actors use the injected clock.
+4. **Factories, no singletons.** Every service is created per instance.
+5. **Protocol handlers are separate from transport.** Handlers are plain functions; `links/*` only wire them.
+6. **Stable DOM hooks.** Prefer accessible queries (role + name), which React Aria makes reliable. `data-testid="hs-<element>-<part>"` only where no accessible query fits.
+7. **Deterministic ids** via `RandomPort`.
+8. **Fixtures as you go.** Every endpoint mapper and form compilation adds an anonymized fixture under `__fixtures__/`.
+9. **SSR-safe modules.** No DOM access at import time in packages (lint-enforced), so packages can be imported in Node tests and SSR smoke tests.
+
+## 2. Planned test layers
+
+| Layer | Tool | Scope |
+|---|---|---|
+| Unit | Vitest | core: brands, validation, masking, request contributors (incl. allowlist), readers (incl. unknown-value fallbacks), CAC evaluator, form compiler, resolvers, machines, redaction |
+| Contract | Vitest + fixtures, live sandbox smoke test, compatibility matrix | readers vs real responses; contributor list vs doc 10 table; unknown-value fallbacks; capability variants; superposition seed → golden schemas ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
+| Protocol | Vitest + MessageChannel | handshake, origin checks, schema rejection, timeouts, sensitivity typing |
+| Component | Vitest + Testing Library (React) + axe + Storybook interaction tests | fields, form renderer, payment element layouts |
+| E2E | Playwright (Chromium, WebKit, Firefox) | playground + sandbox: card, 3DS challenge, redirects, wallets (mocked), split fields, headless forms and saved cards, tokenization |
+| Security | Playwright | hostile host page: spoofed messages, data exfiltration attempts, CSP reports |
+| Visual | Playwright screenshots | themes × color schemes × locales (incl. RTL) |
+| Performance | size-limit, Lighthouse CI | `hyper.js` limit, size regressions, load targets |
+| SSR | Node + edge import smoke tests, example apps (doc 27 §9) | server import safety, hydration |
+
+## 3. Mock backend
+
+The playground has a scripted mock backend (MSW in the browser, or a small Node server) that replays fixtures and can return any `next_action` and any Superposition config. This lets us develop every flow without connector access.

@@ -1,0 +1,195 @@
+# 25 · Headless Architecture
+
+## 1. Goal
+
+"Headless" is not a separate feature with its own code path. It is the **core of the SDK**: a UI-free **session engine** that every surface uses.
+
+```
+             ┌──────────────── surfaces (all optional, all thin) ─────────────────┐
+             │ Payment element │ Card fields │ Express checkout │ Merchant UI (headless) │ React Native UI │
+             └────────┬────────┴──────┬──────┴────────┬─────────┴───────────┬────────────┴───────┬─────────┘
+                      ▼               ▼               ▼                     ▼                    ▼
+             ┌───────────────────────────── Session API (public) ────────────────────────────────┐
+             │ paymentMethods · savedPaymentMethods · payment · getFormSchema · confirm · wallets │
+             │ handleNextAction · refresh · events                                                │
+             └───────────────────────────────────────┬────────────────────────────────────────────┘
+                                                     ▼
+             ┌──────────────── Session engine (@hyperswitch/core, platform-agnostic) ──────────────┐
+             │ session machine · gateway (v1/v2) · form compiler · payment-method registry ·        │
+             │ confirm pipeline · next-action resolver · wallet orchestration · telemetry           │
+             └───────────────────────────────────────┬────────────────────────────────────────────┘
+                                                     ▼
+             ┌───────── Platform ports ─────────┐  ┌───────────── Capability providers ─────────────┐
+             │ http · clock · random · storage  │  │ SecureInputProvider (card data)                │
+             │ telemetry transport · visibility │  │ NextActionPresenter (screens, redirects)        │
+             └──────────────────────────────────┘  │ WalletProvider (Apple/Google/PayPal…)          │
+                                                   └────────────────────────────────────────────────┘
+```
+
+**Why this scales:**
+- A new surface (a new element, a React Native screen, a merchant's own UI) is built by **composing session APIs**. The engine does not change.
+- A new payment method needs a body builder plus form semantics. A new next action needs a resolver plus a presenter. A new wallet needs a provider. Each is a **registry entry**, never an `if` added to a central flow.
+- Web and React Native run the **same engine**. They differ only in ports and providers.
+
+## 2. Design rules
+
+1. **The engine has no UI and no DOM.** Everything visual or platform-specific goes through a provider interface.
+2. **Every UI element is a client of the public session API.** The payment element has no private shortcut into the engine. If an element needs something, headless merchants get it too. This keeps headless complete by construction.
+3. **Data is exposed as immutable snapshots plus events.** The same shape works for React, Vue, Angular, Svelte, React Native and vanilla JS. No framework-specific reactivity leaks.
+4. **Capabilities, not modes.** A session does not have a "headless mode". The merchant decides which capabilities to provide, and the SDK supplies defaults for the rest. Example: card input always comes from the SDK's secure fields (PCI). Next-action screens come from the SDK overlay by default, or from the merchant when `nextActionUi: 'merchant'`.
+5. **Secrets and card data stay behind the engine.** Headless merchants get masked views. Raw values never cross to the merchant.
+
+## 3. Where the engine runs (web)
+
+| Part | Runtime | Why |
+|---|---|---|
+| Session engine | **Controller iframe** (SDK origin) | Credentials and API responses stay off the merchant origin. It is the one place that calls the backend. |
+| Session API object | Loader (merchant page) | A thin, typed **proxy**. Each method is an RPC to the controller over the authenticated port ([05](./05-iframe-communication.md)). Snapshots are mirrored in the proxy so property reads are synchronous. |
+| Secure inputs | Element iframes | PCI |
+| Next-action screens | Overlay iframe, or merchant UI through views | §4 |
+
+On React Native the engine runs **in-process**. There is no cross-origin boundary in a native app, so the proxy layer disappears and the Session API binds directly to the engine. The API is the same.
+
+The public `PaymentSession` interface ([07 §5](./07-merchant-api.md#5-sessions)) is defined once, in `@hyperswitch/core/public` (re-exported by `@hyperswitch/hyper-js`). The web loader implements it as an RPC proxy; React Native implements it by binding directly to the engine. Both pass the same type checks, so the API cannot drift between platforms.
+
+## 4. Capability providers
+
+### 4.1 `SecureInputProvider` (card data)
+
+```ts
+interface SecureInputProvider {
+  /** Collect sensitive parts from the inputs bound to this request; never exposes values to callers outside the engine. */
+  collect(request: { flowId: FlowId; parts: SecurePart[] }): Promise<Result<Sensitive<SecureParts>, FieldErrors>>;
+}
+type SecurePart = 'cardNumber' | 'cardExpiry' | 'cardCvc' | 'cardholderName';
+```
+
+- **Web:** the secure field elements (`cardNumber`, `cardCvc`, …) register with the controller through sibling links. The provider collects from them over `MessageChannel`. A merchant building a headless checkout still mounts these small iframes wherever they like. It is the **only** UI a headless merchant must embed, and only when card data is involved.
+- **React Native:** native secure text inputs from the RN SDK.
+- There is no provider that accepts raw strings from the merchant. This is a deliberate PCI boundary (ADR-009).
+
+### 4.2 `NextActionPresenter`
+
+The engine resolves each `next_action` into a platform-neutral `NextActionView` ([11](./11-payment-flow-and-next-actions.md)) and gives it to the presenter.
+
+```ts
+interface NextActionPresenter {
+  present(view: NextActionView, ctx: { signal: AbortSignal }): Promise<PresenterOutcome>;
+}
+type NextActionView =
+  | { type: 'redirect'; url: string; target: 'page' | 'frame' }
+  | { type: 'three_ds_challenge'; mount: ChallengeMount }            // engine-owned iframe content
+  | { type: 'qr_code'; imageUrl?: string; data?: string; expiresAt?: string; instructions?: string }
+  | { type: 'voucher'; reference: string; barcode?: string; digitableLine?: string; downloadUrl?: string; expiresAt?: string }
+  | { type: 'bank_transfer'; instructions: BankTransferInstructions }
+  | { type: 'wait'; until?: string; message: string }
+  | { type: 'app_redirect'; uri: string; fallbackQr?: string }       // UPI intent
+  | { type: 'popup'; url: string };
+type PresenterOutcome = { type: 'shown' } | { type: 'dismissed' } | { type: 'completed' };
+```
+
+Presenters available:
+
+| Presenter | Used when | What it does |
+|---|---|---|
+| `OverlayPresenter` (web default) | `nextActionUi: 'sdk'` | Renders every view in the SDK overlay |
+| `MerchantPresenter` (web) | `nextActionUi: 'merchant'` | Emits `nextaction` with the view. The merchant renders it and calls `event.detail.done()` / `dismiss()`. **Exception:** `three_ds_challenge` and `redirect` always stay with the SDK (security, see below); for the challenge the merchant only chooses *where*, through `event.detail.mount(container)` |
+| `NativePresenter` (RN) | always | Native screens; 3DS via the native SDK |
+
+Polling, timeouts and reconciliation stay in the **engine**, whatever presenter is used. Merchants never poll.
+
+**Why some views cannot be merchant-rendered:**
+- A 3DS challenge is an ACS page that receives a `creq` POST. It must be a nested iframe owned by SDK code, so that completion messages are checked by origin and source.
+- Redirect URLs are validated by the engine's URL policy before navigation.
+
+The merchant can still control *placement*: they can mount the challenge iframe into their own modal.
+
+### 4.3 `WalletProvider`
+
+Described in [12 §2](./12-wallets-and-express-checkout.md#2-wallet-provider-interface). Headless access goes through `session.wallets`:
+
+```ts
+interface Wallets {
+  availability(options?: { signal?: AbortSignal }): Promise<Record<WalletType, WalletAvailability>>;
+  start(type: WalletType, options?: WalletStartOptions): Promise<ConfirmResult>;  // call inside a user gesture
+}
+```
+
+- **Where the sheet runs.** `start()` is called in the merchant page, inside the merchant's click handler, so user activation lives in the **merchant page**.
+  - For **Apple Pay and Google Pay**, the sheet APIs are invoked in the merchant page by the loader's wallet bridge. The returned token is passed straight to the controller over the host link as an **opaque sealed payload** (§7).
+  - Wallets that render their own button (PayPal, Klarna, Paze) need a button element. For those, headless merchants mount `expressCheckout` with a single wallet. `start()` returns `error: wallet_requires_button`.
+- This is the only flow where a sensitive payload goes through the host. It is a deliberate trade-off. Wallet tokens are encrypted for the processor (Apple Pay `paymentData`, Google Pay `tokenizationData` are ciphertext to the merchant page). Shipping and contact data is something the merchant needs anyway. Card PAN never passes through the host. Recorded as ADR-017.
+
+## 5. Headless forms (non-card payment methods)
+
+For non-card methods there is **no PCI constraint**, so the merchant can build the full UI:
+
+```ts
+const schema = await session.getFormSchema('ideal', { billingCountry: 'NL' });
+// schema.sections[].rows[].fields[] → { id, kind, label, required, options, rules, autocomplete … }
+renderMyForm(schema);                                       // merchant's components
+
+const errors = await session.validateForm('ideal', values); // same validators the SDK UI uses
+if (Object.keys(errors).length === 0) {
+  await session.confirm({ paymentMethod: { type: 'ideal', fields: values } });
+}
+```
+
+- `fields` is keyed by `FieldId` ([24 §5](./24-form-builder.md#5-field-identity)). The engine validates it again, applies the server prefill it holds privately, and writes values to their request targets through the allowlist.
+- `schema.requiresSecureCardFields === true` (cards) means the merchant must use secure field elements for the card part. The non-card parts of the card form (billing, email) can still be merchant-rendered.
+- Prefill that the server already has (`intent_data`) is **not** included in the schema for headless merchants, which keeps the PII exposure small. Fields hidden because they are prefilled are simply absent. The engine adds those values at confirm.
+
+## 6. Session lifecycle (engine state machine)
+
+```
+created ──init──► loading ──► ready ⇄ busy(flow) ──► completed (terminal status reached)
+                     │          │  ▲
+                     │          │  └── refresh
+                     ▼          ▼
+                   failed    expired
+                              destroyed (from any state)
+```
+
+- **Public state.** `session.state` exposes `ready`, `busy`, `completed`, `expired` and `destroyed`. `created` and `loading` are internal, because `initPaymentSession` resolves only after loading (framework bindings show them as `'loading'`, [27 §4](./27-frameworks-ssr-ssg.md#4-react-hyperswitchreact)). `failed` is never exposed: `initPaymentSession` rejects instead.
+- `confirm()` while `busy` rejects with `IntegrationError('flow_in_progress')`.
+- `completed` is entered when the payment reaches a terminal status. `confirm()` then returns the existing result without calling the API. This makes double-clicks idempotent.
+- `refresh()` re-fetches the list, SDK config and wallet tokens, recompiles forms, and emits `paymentmethodschange`. Selections stay where still valid.
+- `expired` is entered from any backend `IR_08`, `IR_52` or `session_expiry` passing (`intent_data.expires_on`; a timer is set at load).
+
+## 7. Data exposure rules for headless
+
+| Data | Exposed to merchant? | Form |
+|---|---|---|
+| Payment summary (amount, currency, status, kind) | ✓ | `payment` |
+| Available methods, networks, banks | ✓ | `paymentMethods` |
+| Saved methods | ✓ masked | `savedPaymentMethods` (brand, last4, expiry, flags). `payment_token` exposed as opaque `id`, valid only inside this session |
+| Server prefill (billing, email from `intent_data`) | ✗ | Engine-internal. The merchant passed it in the first place and can read it on its server. |
+| Card data, CVC | ✗ | Secure fields only |
+| Wallet tokens | ✗ | Sealed: the loader bridge never parses them and forwards them as `ArrayBuffer`/string with no logging |
+| Next action views | ✓ (only with `nextActionUi: 'merchant'`) | Display data only. No credentials. URLs are validated. |
+| Credentials | ✗ | Held by the engine only |
+
+## 8. Extending the engine (checklists)
+
+**New surface** (for example a "pay by bank" button element):
+1. Build it on the session API only.
+2. If it needs data the API lacks, add it to the **public** session API. Never add a private channel.
+
+**New payment method:**
+1. Body builder in `core/payment-methods/<type>.ts`.
+2. Form semantics, if it has unusual fields.
+3. Icon and strings in assets.
+
+Headless support then comes for free.
+
+**New next action:**
+1. Resolver in `core/next-action/resolvers/<type>.ts` that returns a `NextActionView` (a new view type if needed).
+2. Overlay screen.
+3. RN screen.
+4. Document the view in the public `NextActionView` union.
+
+**New wallet:** a `WalletProvider` ([12](./12-wallets-and-express-checkout.md)).
+
+## 9. Why the ReScript SDK headless design was not reused
+
+The ReScript SDK exposed headless as a **separate module** (`initPaymentSession` → `getCustomerSavedPaymentMethods` → a handful of saved-method confirm functions). It had its own confirm path, its own wallet handling in the merchant page, and raw CVC strings. That made headless a second implementation that drifted from the element-based SDK. Here, headless **is** the core and elements are clients of it, so drift cannot happen.

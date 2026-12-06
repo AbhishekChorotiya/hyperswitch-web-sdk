@@ -1,0 +1,170 @@
+# 04 · Code Conventions and Naming
+
+> **Where these rules come from.**
+> - Code style: the **Google TypeScript Style Guide** (https://google.github.io/styleguide/tsguide.html), which is the most widely used public TS style guide. Where it is silent or Google-specific, we follow **typescript-eslint `strict-type-checked`** defaults.
+> - Formatting: **Prettier** defaults (no bike-shedding).
+> - HTTP and events: **RFC 9110** header semantics and DOM event naming (lowercase, as in `addEventListener('pointerdown')`).
+> - Telemetry: **OpenTelemetry semantic conventions** for attributes (`http.request.method`, `error.type`, …).
+> - Design tokens: the **W3C DTCG Format 2025.10** (see [16](./16-theming-localization-accessibility.md)).
+>
+> Nothing here comes from the ReScript SDK. Where a rule below differs from the Google guide, the reason is stated.
+
+## 1. Identifiers (Google TS §Naming)
+
+| Identifier | Style | Example |
+|---|---|---|
+| Classes, interfaces, types, enums, type parameters, decorators | `UpperCamelCase` | `PaymentSession`, `NextAction`, `TResult` → prefer `T` / descriptive `Result` |
+| Variables, parameters, functions, methods, properties, module aliases | `lowerCamelCase` | `confirm`, `nextAction` |
+| Global constants and enum members | `CONSTANT_CASE` | `MAX_POLL_ATTEMPTS`, `DEFAULT_TIMEOUT_MS` |
+| Files | `kebab-case.ts`, components `kebab-case.tsx` | `next-action-resolver.ts` |
+| Private class members | `private` keyword, **no** `_` prefix or suffix | `private readonly queue` |
+
+Rules taken directly from the guide:
+- **Acronyms are treated as words**: `loadHttpUrl`, `cardCvc`, `apiKey`, `threeDsMethodUrl` (not `loadHTTPURL`, `threeDSMethodURL`).
+- **No Hungarian notation**, no `I` prefix for interfaces, no `T` prefix for types other than type parameters.
+- **No abbreviations** unless they are universal in the domain (`id`, `url`, `api`, `cvc`, `pan`, `bin`, `iin`, `otp`, `qr`, `upi`, `3ds` → `threeDs`).
+- **Descriptive names scale with scope**: a one-letter name is fine inside a three-line lambda, never at module scope.
+- `CONSTANT_CASE` is **only** for values that are deeply immutable and module-level. A `const` that holds a mutable object is `lowerCamelCase`.
+- **Named exports only.** No `default export` (Google TS §Exports).
+- **No `namespace`**, no `const enum`. Real `enum`s are not allowed either (house rule, stricter than Google): we use **string-literal unions**, because they are erased at build time, tree-shake cleanly, and map 1:1 to backend JSON.
+
+  ```ts
+  export type IntentStatus = 'succeeded' | 'failed' | 'processing' | /* … */;
+  export const INTENT_STATUSES = ['succeeded', 'failed', /* … */] as const satisfies readonly IntentStatus[];
+  ```
+
+## 2. Booleans
+
+Follow the common TS / React ecosystem convention (React docs, typescript-eslint `naming-convention` recipes):
+- Prefix with `is`, `has`, `can`, `should`, `did`, `will`: `isComplete`, `hasSavedMethods`, `canMakePayments`.
+- No negated names: `isEnabled`, not `isNotDisabled`.
+- **Public options are the exception.** They follow HTML attribute and DOM naming (`disabled`, `readOnly`, `required`, `hidden`), as Stripe and DOM APIs do, so they feel native to web developers.
+
+## 3. Functions and methods
+
+There is no prefix dictionary. A function name is a **verb phrase that describes what it does**, with these well-known meanings:
+
+| Pattern | Meaning (widely used across JS/TS ecosystems) |
+|---|---|
+| `create*` | Factory that returns a new instance: `createApiClient()` |
+| `parse*` | Turns untrusted input into a typed value; can fail |
+| `to*` / `from*` | Pure conversion: `toConfirmRequest()`, `Money.fromMinor()` |
+| `assert*` | Throws if a condition fails (TS `asserts` signature) |
+| `is*` / `has*` | Type guard or predicate |
+| `get*` | Cheap, synchronous, no side effects |
+| `fetch*` | Network request |
+| `load*` | Loads a script, chunk or asset |
+| `use*` | Hooks only (React rule) |
+| `on*` | **Only** for callback props / handler parameters (DOM `onclick`, React `onClick`) |
+| `handle*` | Internal implementation of an event handler |
+
+Async functions return `Promise<…>` and **do not** get an `Async` suffix (that is a .NET convention, not a JS one).
+
+## 4. Types
+
+| Kind | Convention | Example |
+|---|---|---|
+| Domain model | Noun | `PaymentIntent`, `SavedPaymentMethod` |
+| Options passed to a function or constructor | `<Thing>Options` (DOM convention: `AddEventListenerOptions`, `RequestInit` excepted) | `MountOptions` |
+| Parameters object of a single method | `<Method>Params` | `ConfirmParams` |
+| Return value object | `<Method>Result` | `ConfirmResult` |
+| Wire format (backend JSON) | Lives in the `@hyperswitch/wire` package (generated from OpenAPI, [26 §9](./26-tech-stack.md#9-backend-types-and-http-openapi-generated)), named after the backend struct, suffix `Wire` | `PaymentsResponseWire` |
+| Events | `<Name>Event` (DOM convention) | `ChangeEvent`, `ShippingAddressChangeEvent` |
+| Error classes | `<Name>Error` extends `Error` | `IntegrationError` |
+| Discriminated unions | discriminant property `type` (matching backend tagging and DOM `event.type`) | `{ type: 'redirect'; url: URL }` |
+| Branded ids | `Brand<string, 'PaymentId'>` | `PaymentId` |
+
+- Prefer `interface` for object shapes and `type` for unions (Google TS "Prefer interfaces over type literal aliases").
+- `unknown` at boundaries, never `any`.
+- `null` vs `undefined`: use `undefined` for "absent" everywhere. Use `null` only where an API must say "explicitly nothing" (e.g. `getElement()` returns `Element | null`, like `document.querySelector`).
+
+## 5. Files and folders
+
+- `kebab-case` for all files and folders (the most common convention in the TS ecosystem; Angular, Nx and Vite templates all use it).
+- One module = one responsibility. The file is named after its main export: `create-api-client.ts` exports `createApiClient`.
+- Suffixes are used only where tooling needs them: `.test.ts`, `.spec.ts`, `.stories.tsx`, `.d.ts`, `.css`. Semantic suffixes such as `.service.ts` or `.util.ts` are **not** used. The folder already gives context.
+- `index.ts` only at a package or feature boundary, re-exporting the public surface.
+
+## 6. Wire (backend) vs SDK names
+
+- The backend speaks `snake_case`. The SDK, internally and publicly, speaks `camelCase`.
+- **Conversion happens in exactly one place**: readers (wire → domain) and request contributors (domain → wire) in `core/api` ([28](./28-contract-evolution-and-changeability.md)). Domain code never sees `snake_case`.
+- No generic `camelize(obj)` deep transform: it silently renames user metadata keys and hides typos. Every mapper is explicit and typed.
+
+## 7. Public API naming
+
+The merchant API follows **web platform conventions** first (they are what every web developer knows), then payment-industry conventions:
+
+| Concern | Convention | Source |
+|---|---|---|
+| Event names | lowercase, no separators: `change`, `ready`, `shippingaddresschange` | DOM (`pointerdown`, `visibilitychange`), Payment Request API (`shippingaddresschange`) |
+| Subscribing | `element.addEventListener(type, listener, { once, signal })` **and** the shorter `on/off` | DOM `EventTarget` |
+| Cancellation | `AbortSignal` (`{ signal }`) on long async calls | Fetch / DOM |
+| Options | `camelCase` nouns; booleans as HTML attributes (`disabled`, `readOnly`) | HTML / DOM |
+| Enumerated option values | lowercase kebab-case strings: `'if-required'`, `'auto'`. Exceptions (listed in [07 §3](./07-merchant-api.md#3-conventions)): element types are camelCase; payment-method, wallet and payment-status values keep the backend's `snake_case` | CSS / HTML attribute values (`autocomplete="cc-number"`, `loading="lazy"`) |
+| Amounts | integer **minor units** + ISO 4217 `currency` | Industry standard (Stripe, Adyen, Payment Request API uses decimal strings; we document the difference) |
+| Countries | ISO 3166-1 alpha-2 | |
+| Locales | BCP 47 | |
+| Dates | ISO 8601 strings in data; `Date` never crosses the API | |
+| Error codes | `snake_case` strings, stable | Stripe, OAuth 2.0 (`invalid_request`), most payment APIs |
+
+## 8. Telemetry names (OpenTelemetry semantic conventions)
+
+- Event names: `<namespace>.<event>` lowercase with dots and underscores. Examples: `payment.confirm.started`, `http.client.request`, `three_ds.challenge.completed`. The full list is the typed catalog in [08 §5](./08-observability.md#5-event-catalog).
+- Attribute keys use OTel registry names where one exists: `http.request.method`, `http.response.status_code`, `url.path` (no query), `error.type`, `user_agent.original` (**never sent**, see doc 08), `browser.brands`, `browser.platform`, `session.id`.
+- SDK-specific attributes are namespaced `hyperswitch.*`: `hyperswitch.payment.id`, `hyperswitch.element.type`, `hyperswitch.flow.id`.
+- Metric names: `hyperswitch.<thing>.<unit-suffix>`, e.g. `hyperswitch.element.ready.duration` (unit `ms` in metadata, per OTel).
+
+## 9. HTTP headers we create
+
+- RFC 6648 retired the `X-` prefix for new headers. **We do not invent new `X-` headers.** We send the headers the backend already defines (`X-Client-Version`, `x-merchant-domain`, …; see doc 10), using the exact spelling the backend expects. Header names are case-insensitive (RFC 9110), but we keep the backend's spelling for grep-ability.
+- Correlation: `traceparent` (W3C Trace Context) and `X-Request-Id` (which the backend already reads).
+
+## 10. Exceptions, quirks and workarounds
+
+The **normal flow is written first, as if every browser, connector and backend behaved to spec.** Every deviation is isolated:
+
+1. It lives in a function wrapper or decorator named `with<Workaround>`, for example `withSafari16ApplePayBridge(runtime)` or `withDelayedApplePaySession(provider)`. A higher-order function is the idiomatic TS way to add behaviour without branching the main path.
+2. The file is placed in a `workarounds/` folder next to the code it wraps.
+3. A JSDoc block uses standard tags:
+
+```ts
+/**
+ * Safari < 17 does not expose ApplePaySession inside cross-origin iframes.
+ *
+ * Runs the Apple Pay sheet in the host page and returns only the token to the
+ * SDK frame. Only wallet contact data passes through the host; card data never does.
+ *
+ * @see https://webkit.org/blog/14445/webkit-features-in-safari-17-0/
+ * @remarks Remove when Safari < 17 is below 0.5% of Apple Pay sessions
+ *   (metric: `hyperswitch.workaround.applied{name="safari16-apple-pay"}`).
+ */
+export function withSafari16ApplePayBridge(runtime: WalletRuntime): WalletRuntime { … }
+```
+
+4. Each one emits `workaround.applied` (sampled), so we can measure when it is safe to remove.
+5. The main code never has inline `if (isSafari16)` branches.
+
+## 11. Comments and docs
+
+- **TSDoc** (`@param`, `@returns`, `@throws`, `@example`, `@remarks`, `@deprecated`, `@see`) on every exported symbol. API Extractor builds the public docs from it.
+- Comments explain *why*. `TODO(#issue): …` links to an issue; a bare `TODO` fails lint.
+- `// SECURITY:` prefix for security-relevant reasoning. CODEOWNERS routes those files to security reviewers.
+
+## 12. Lint enforcement
+
+`@typescript-eslint/naming-convention` config (abridged):
+
+```js
+[
+  { selector: 'default', format: ['camelCase'], leadingUnderscore: 'forbid', trailingUnderscore: 'forbid' },
+  { selector: 'typeLike', format: ['PascalCase'] },
+  { selector: 'variable', modifiers: ['const', 'global'], format: ['camelCase', 'UPPER_CASE'] },
+  { selector: 'variable', types: ['boolean'], format: ['PascalCase'], prefix: ['is', 'has', 'can', 'should', 'did', 'will'] },
+  { selector: 'objectLiteralProperty', format: null },          // wire objects & headers
+  { selector: 'typeProperty', filter: { regex: '_', match: true }, format: null }, // *Wire types only (scoped by override)
+  { selector: 'enum', format: null, custom: { regex: '.*', match: false } },        // enums banned
+]
+```
+
+Also `import/no-default-export`, `unicorn/filename-case: kebabCase`, and `@typescript-eslint/no-namespace`.

@@ -1,0 +1,120 @@
+# 09 · Security and Privacy
+
+Security is the top priority. The code is open source, so we assume attackers read it. **Nothing depends on the code being secret.**
+
+## 1. Data classes
+
+| Data | Class | Allowed locations |
+|---|---|---|
+| PAN, CVC, expiry, card holder name | **CHD** (cardholder data, PCI) | Secure-field component state → controller (`Sensitive`) → request body. Never: loader, telemetry, storage, URLs, merchant events. |
+| Wallet tokens (Apple Pay `paymentData`, Google Pay `tokenizationData`, Samsung credential, PayPal order id) | **Sensitive** | Element or wallet bridge → controller → request body. The bridge treats them as opaque and never logs them (ADR-017). |
+| `client_secret`, `sdk_authorization` | **Secret** | Merchant (created server-side) → controller memory |
+| 3DS `creq`, ACS payloads | **Sensitive** | Overlay / controller |
+| Billing, shipping, email, phone, documents, IBAN, VPA, server prefill | **PII** | Elements and controller. Wallet shipping and contact data goes to the merchant on purpose (they need it for fulfilment). |
+| Payment id, status, brand, last4, amount | **Public** | Anywhere, including telemetry |
+
+## 2. Threat model (STRIDE, abridged)
+
+| # | Threat | Mitigation |
+|---|---|---|
+| T1 | Skimming script on the merchant page | CHD only in cross-origin iframes; events carry no values |
+| T2 | Attacker page embeds our iframes | Host-origin pinning; exact-origin messaging; confirm needs the merchant's credential |
+| T3 | Clickjacking of wallet or pay buttons | Native wallet buttons; no SDK pay button; part styling cannot change position, opacity or z-index ([16 §3.2](./16-theming-localization-accessibility.md#32-sanitizer-security)); IntersectionObserver v2 visibility check where supported (P2) |
+| T4 | Spoofed messages | Ports after an authenticated handshake; origin + source + nonce; schemas ([05](./05-iframe-communication.md)) |
+| T5 | Open redirect / script URLs | URL policy (§7) |
+| T6 | XSS in SDK frames | No HTML sinks (lint, incl. `dangerouslySetInnerHTML`); React escaping; Trusted Types; strict CSP; token/part sanitizer; schema strings rendered as text |
+| T7 | Malicious or broken server config (Superposition) | Request-path allowlist; regex safety; options rendered as text ([24 §7–8](./24-form-builder.md#7-writing-values-to-the-request)) |
+| T8 | Client overriding server-owned payment facts | Confirm builder allowlist; server-owned fields never sent ([10 §E4](./10-backend-api-contracts.md)) |
+| T9 | Supply chain | Only maintained, widely used dependencies (doc 26 §1); Renovate with a 3-day release delay; lockfile; audit and Socket in CI; npm provenance; SRI; immutable versioned assets |
+| T10 | Compromised wallet vendor script | Loaded only where needed; exact CSP allowlist; SRI where the vendor allows it |
+| T11 | Telemetry leakage | Three-layer redaction ([08 §6](./08-observability.md#6-pii-protection-three-layers)) |
+| T12 | Credential replay | Server session expiry; credential kept out of URLs, storage and telemetry |
+| T13 | Reverse tab-nabbing | `noopener` popups unless the flow needs the opener, and then origin-checked messages |
+| T14 | Resource exhaustion | Bounded polling and retries with `AbortSignal` |
+
+## 3. PCI DSS
+
+- **Goal:** merchants using any element or the headless session stay **SAQ A**. Every CHD entry happens in iframes we serve.
+- PCI DSS v4.0 **6.4.3 / 11.6.1** (payment-page script integrity) apply to the merchant's page. We help with pinned versions + SRI, a small auditable loader, and documented CSP sources.
+- Our SDK origin is in **our** scope: controlled deploys, a build-manifest integrity check, and access control.
+- **No API accepts raw CHD from merchant code.** There is no opt-out flag.
+
+## 4. Data handling rules
+
+1. CHD lives only in secure-field component state and in `Sensitive` values during collect and request building.
+2. CHD never goes into `console`, telemetry, errors, URLs, host-link messages, any storage, `performance` entries, or DOM attributes.
+3. Inputs use correct `autocomplete` tokens. CVC uses `inputmode="numeric"` with `type="text"` and `autocomplete="cc-csc"`, not `password`.
+4. Secure fields clear on `destroy()` and after a successful payment.
+5. Backend error text is shown only through `unified_message` (translated by the server) or our catalog. Raw connector messages are never shown.
+6. Server prefill never reaches the merchant page through the SDK (the headless schema excludes it).
+
+## 5. Browser hardening (SDK frames)
+
+CSP is sent as an HTTP header from the CDN:
+
+```
+default-src 'none';
+script-src 'self' <wallet vendor origins>;
+style-src 'self';                                   # constructable stylesheets, no inline styles
+font-src 'self' <allowlisted font origins>;
+img-src 'self' data: <PM/bank icon CDN>;
+connect-src <api origins> <telemetry endpoint> <wallet API origins>;
+frame-src <api origins> https:;                     # ACS/DDC/PSP pages are arbitrary HTTPS origins
+form-action https:;                                 # 3DS creq POST
+base-uri 'none'; object-src 'none';
+require-trusted-types-for 'script'; trusted-types hyperswitch;
+report-to csp;
+```
+
+- `frame-src https:` cannot be narrowed because ACS and connector pages are on arbitrary domains. These frames are nested only in the overlay or controller, which hold no CHD, and their messages are checked by origin, source and schema.
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self)`.
+- `Cross-Origin-Opener-Policy: same-origin-allow-popups` (overlay); `Cross-Origin-Resource-Policy: cross-origin` (assets).
+- `Referrer-Policy: strict-origin-when-cross-origin`; `no-referrer` on nested third-party frames.
+
+## 6. Merchant CSP requirements (documented publicly)
+
+```
+script-src  https://checkout.hyperswitch.io
+frame-src   https://checkout.hyperswitch.io
+connect-src https://checkout.hyperswitch.io
+# Only when using headless session.wallets.start():
+script-src  https://applepay.cdn-apple.com https://pay.google.com
+```
+
+## 7. URL policy
+
+All URLs pass `core/lib/url-policy.ts`:
+
+| Use | Rule |
+|---|---|
+| `returnUrl` (merchant or server default) | Valid URL. `https:`; `http:` only for `localhost` / `127.0.0.1`. Custom app schemes only if listed in `Hyper` option `allowedAppSchemes` (webviews). No credentials. ≤ 2048 characters. |
+| `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials. Logged as origin only. |
+| URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment. |
+| Font sources | `https:` on an allowlisted host |
+
+Top-level navigation is done only by the loader, after it re-runs the policy.
+
+## 8. Secrets and builds
+
+- No secrets in the repo or in client bundles. Anything shipped to a browser is public.
+- Build configuration holds only public values.
+- gitleaks runs in CI.
+
+## 9. Open-source security process
+
+- `SECURITY.md`: private disclosure, 90-day policy, safe harbour.
+- CODEOWNERS for `shared/protocol`, `loader/`, `core/api`, `core/forms/request-path.ts`, `url-policy`, `telemetry/redact`, `theme/sanitizer`.
+- PRs labelled `security-sensitive` (auto-labelled by path) need security review.
+- A new runtime dependency needs the checklist in [26 §1](./26-tech-stack.md#1-how-we-choose).
+- Annual third-party penetration test; ASV scans of the CDN.
+
+## 10. PR security checklist
+
+- [ ] No `postMessage` without an exact origin. No `message` listener without origin + source checks (use the helpers).
+- [ ] No HTML sinks (`innerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function`, string timers).
+- [ ] No sensitive value in telemetry, URLs, storage or host-link messages.
+- [ ] Every navigated, framed, posted-to or loaded URL passes the URL policy.
+- [ ] New third-party origins are added to the CSP and to §5/§6.
+- [ ] Timers and polls have an `AbortSignal` and a maximum.
+- [ ] No server-owned field is added to a request builder.
+- [ ] Deviations are wrapped in `with*` with a JSDoc reason.

@@ -1,0 +1,384 @@
+# 10 · Backend API Contracts
+
+The backend ([`juspay/hyperswitch`](https://github.com/juspay/hyperswitch)) is **fixed**. This doc says exactly what the SDK sends and when: per endpoint, its auth, headers, body fields, and the conditions for each field. Paths in references are relative to `crates/` in that repo.
+When this doc and the backend code disagree, **the code wins**: fix the doc.
+
+All wire types live in `@hyperswitch/wire` (`*Wire` types, `snake_case`), generated from the backend OpenAPI specs plus hand-written schemas for endpoints the specs miss ([26 §9](./26-tech-stack.md#9-backend-types-and-http-openapi-generated)). Only `core/api` uses them. Requests are composed from one contributor per rule in this doc, and responses are read by tolerant readers. How backend changes are absorbed: [28](./28-contract-evolution-and-changeability.md).
+
+---
+
+## 1. Credentials and authentication
+
+### 1.1 Credential types the SDK accepts
+
+| Credential (merchant passes) | Recognized by | API version |
+|---|---|---|
+| `clientSecret` = `{payment_id}_secret_{20 alnum}` | contains `_secret_` | v1 |
+| `clientSecret` = `cs_…` | prefix `cs_` | v2 (needs `profileId` and a resource id) |
+| `sdkAuthorization` (base64 `k=v,…` with `profile_id`, `publishable_key`, `client_secret`, optional `customer_id`, `payment_id`, `payment_method_session_id`, `client_session_id`) | base64 that decodes to `publishable_key=` | v1 or v2 (from the decoded `client_secret` form) |
+
+- Payment id from a v1 secret: the part before the **last** `_secret_`, the same rule as the backend's `rsplit_once("_secret_")` in `router/src/core/payments/helpers.rs`.
+- The SDK checks that `sdkAuthorization.publishable_key` equals the key given to `Hyper()`. On mismatch it raises `IntegrationError('credential_key_mismatch')`.
+
+### 1.2 Auth strategy per call
+
+`AuthStrategy` is chosen **once per session** in `core/api/auth-strategy.ts`:
+
+| Strategy | Request headers | Credential in request |
+|---|---|---|
+| `publishableKeyV1` | `api-key: <pk>` | `client_secret` in the JSON body (POST) or query (GET); mandatory with `pk_` (`IR_04` otherwise) |
+| `sdkAuthorization` | `Authorization: <base64 token>` | none (the server reads `client_secret` from the token and injects it, e.g. `routes/payments.rs` confirm: `if let Some(client_secret) = auth.client_secret { req.client_secret = … }`) |
+| `clientAuthV2` | `Authorization: publishable-key=<pk>,client-secret=<cs>` + `X-Profile-Id: <profile>` | none |
+
+The strategy comes from the credential type. When the merchant passes `sdkAuthorization`, that strategy is used for every client endpoint below, including `/poll/status`.
+
+## 2. Request headers
+
+| Header | Value | Sent on | Backend use |
+|---|---|---|---|
+| `Content-Type: application/json` | | POST | |
+| `X-Request-Id` | uuid v7 | all | request correlation (`router_env` request id middleware) |
+| `traceparent` | W3C | all | tracing (CORS allows any header) |
+| `Accept-Language` | resolved SDK locale (BCP 47) | all | stored as `locale` → used for `unified_message` translation (`get_unified_translation`) and as `browser_info.accept_language` fallback |
+| `X-Client-Version` | SDK semver | all | stored on the attempt (`client_version`) |
+| `X-Client-Source` | `hyperswitch-web` / `hyperswitch-rn` | all | stored on the attempt (`client_source`). Headless is not a separate source (doc 25 §2); the surface is reported in telemetry (`hyperswitch.surface`) |
+| `x-client-platform` | `web` | all | **Session tokens:** decides the Apple Pay flow (`Web` → server creates the merchant session); **Samsung Pay** requires `x-merchant-domain` when `web` |
+| `x-browser-name` | `Safari` / `Chrome` / … | all | Apple Pay session flow selection (`session_flow.rs`) |
+| `x-merchant-domain` | host page `location.hostname` (from boot params) | `POST /payments/session_tokens` | Apple Pay merchant validation domain; Samsung Pay domain |
+| `X-Payment-Confirm-Source` | `sdk` | confirm | `payment_confirm_source` (`PaymentSource::Sdk`) |
+| `X-Profile-Id` | profile id | v2 only | required by v2 client auth |
+
+Header spellings match the constants in `router/src/lib.rs` (`headers::*`). The backend treats header names case-insensitively.
+
+**Never sent:** `x-integration-type` (it changes the response shape for server integrations), `X-Internal-Api-Key`, `X-Merchant-Id`, `x-tenant-id`.
+
+## 3. Endpoints (v1)
+
+| # | Call | Method + path | Auth | When |
+|---|---|---|---|---|
+| E1 | Payment-method list + intent data | `GET /payments/{payment_id}/client` | `publishableKeyV1` (query `client_secret`) / `sdkAuthorization` | session init, `refresh()` |
+| E2 | SDK config (Superposition) | `GET /v1/sdk/configs/web/sdk_config.json` | same (query `client_secret` when no sdkAuthorization) | session init, `refresh()` |
+| E3 | Wallet session tokens | `POST /payments/session_tokens` | same | session init when the list has a wallet that needs a token; at click for delayed tokens |
+| E4 | Confirm | `POST /payments/{payment_id}/confirm` | same | `confirm()` |
+| E5 | Retrieve | `GET /payments/{payment_id}?client_secret=&force_sync=` | same | reconciliation, polling, `retrievePayment()` |
+| E6 | External 3DS authentication | `POST /payments/{payment_id}/3ds/authentication` | same | `three_ds_invoke` |
+| E7 | Complete authorize | `POST /payments/{payment_id}/complete_authorize` | same | `invoke_hidden_iframe` |
+| E8 | Poll status | `GET /poll/status/{poll_id}` | `api-key` / `Authorization` (no client secret) | 3DS polling |
+| E9 | Post session tokens | `POST /payments/{payment_id}/post_session_tokens` | same | PayPal SDK flow (`sdk_next_action = post_session_tokens`) |
+| E10 | Tax calculation | `POST /payments/{payment_id}/calculate_tax` | same | wallet shipping address change when `is_tax_calculation_enabled` |
+| E11 | Eligibility | `POST /payments/{payment_id}/eligibility` | same | P1: card BIN typed (surcharge, offers, blocks) or `sdk_next_action = eligibility_check` |
+| E12 | BIN info | `GET /cards/{bin}?client_secret=` | same | P1: co-badged network choice |
+
+**Client auth cannot call these** (server-only):
+- `POST /payments/{id}` (update): `validate_payment_update_client_auth` → `AccessForbidden`.
+- `POST /payments/{id}/update_metadata`.
+- `POST /payment_methods` (create).
+
+### E1 · `GET /payments/{payment_id}/client`
+
+Response `ClientPaymentMethodsListResponse` (`api_models/src/payment_methods.rs`):
+
+```ts
+interface ClientPaymentMethodsListWire {
+  payment_methods_enabled: Array<{
+    payment_method: PaymentMethodWire;           // 'card' | 'wallet' | …
+    payment_method_type: PaymentMethodTypeWire;  // 'credit' | 'apple_pay' | …
+    card_networks?: CardNetworkWire[];           // flattened, card only
+    bank_names?: string[];                       // flattened, bank_redirect only
+    payment_experience?: PaymentExperienceWire[] | null;
+    collect_shipping_details_from_wallets?: boolean | null;
+    collect_billing_details_from_wallets?: boolean | null;
+    customer_acceptance_support: 'supported' | 'partially_supported' | 'unsupported';
+  }>;
+  customer_payment_methods: Array<{
+    payment_token: string; payment_method: PaymentMethodWire; payment_method_type?: PaymentMethodTypeWire;
+    default_payment_method_set: boolean; requires_cvv: boolean; created?: string; last_used_at?: string;
+    recurring_enabled?: boolean;
+    payment_method_data?: { card: CardDetailFromLockerWire } | { wallet: … } | { bank_debit: … } | { bank_redirect: … };
+  }>;
+  sdk_next_action: SdkNextActionWire;
+  intent_data: {
+    payment_id: string; status: IntentStatusWire; amount: number; currency?: string; client_secret?: string;
+    customer_id?: string; return_url?: string; setup_future_usage?: 'on_session' | 'off_session';
+    billing?: AddressWire; shipping?: AddressWire; email?: string; merchant_name?: string;
+    mandate_payment?: MandateDataWire; payment_type?: 'normal' | 'new_mandate' | 'setup_mandate' | 'recurring_mandate' | 'installment';
+    capture_method?: string; request_external_three_ds_authentication?: boolean; is_tax_calculation_enabled?: boolean;
+    is_guest_customer?: boolean; expires_on?: string; installment_options?: …; profile_id?: string; …
+  };
+}
+```
+
+How the SDK uses the fields:
+
+| Field | Used for |
+|---|---|
+| `intent_data.amount`, `currency`, `merchant_name` | `session.payment`, wallet sheet totals |
+| `intent_data.return_url` | default return URL ([07 §7.3](./07-merchant-api.md#73-return-url-precedence)) |
+| `intent_data.billing` / `shipping` / `email` | form prefill (engine-internal, [24 §6](./24-form-builder.md#6-prefill-and-visibility)) |
+| `intent_data.payment_type`, `mandate_payment`, `setup_future_usage`, `is_guest_customer` | consent and `customer_acceptance` decisions (§4.3) |
+| `intent_data.expires_on` | session expiry timer |
+| `intent_data.status` | if already terminal, the session starts `completed` |
+| `payment_methods_enabled[].customer_acceptance_support` | whether the save checkbox can show |
+| `payment_experience` | which flow to use per method (redirect vs SDK vs QR) |
+| `customer_payment_methods` | `session.savedPaymentMethods` (masked) |
+| `sdk_next_action` | wallet / eligibility routing ([12](./12-wallets-and-express-checkout.md)) |
+
+`intent_data.client_secret` is ignored; the SDK already holds it and never re-exposes it.
+
+### E2 · SDK config
+
+Response `SuperPositionConfigResponse { raw_configs, resolved_configs (null), context_used, payment_methods[criteria_rules], account_config.profile }`. Full use: [24](./24-form-builder.md).
+
+### E3 · `POST /payments/session_tokens`
+
+```ts
+interface PaymentsSessionRequestWire {
+  payment_id: string;
+  client_secret: string;                 // omitted with sdkAuthorization
+  wallets: PaymentMethodTypeWire[];      // only wallets present in E1 and allowed by merchant options
+  merchant_connector_details?: never;    // never sent from client
+}
+// Headers: + x-merchant-domain, x-client-platform: web, x-browser-name
+```
+
+Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault_details? }`. `SessionTokenWire` is tagged by `wallet_name` ([12 §4](./12-wallets-and-express-checkout.md)). `no_session_token_received` means "wallet unavailable".
+
+### E4 · `POST /payments/{payment_id}/confirm`
+
+**Backend facts that shape the builder:**
+- `PaymentsRequest` has `#[serde(deny_unknown_fields)]`, so any extra key fails with `IR_06`.
+- Client auth **rejects** `feature_metadata.multi_currency_processing` and `settlement_conclusion_applied`. A `customer_id` that differs from the intent's → `GenericUnauthorized`.
+- The server fills `browser_info.ip_address` from the connection, and `accept_language` from `Accept-Language` when missing (`routes/payments/helpers.rs::populate_browser_info`).
+- `customer_acceptance` present + a saveable PM (card / bank debit / bank redirect, or a wallet with `off_session` or a decrypted flow) → the server **creates a saved payment method**.
+- `mandate_data` present → `setup_future_usage` must be `off_session`.
+- Mandates: see §4.4. The intent's `setup_future_usage: off_session` + `customer_acceptance` is enough for the normal (connector-mandate) flow. A minimal `mandate_data` is needed only when the merchant created the payment with `mandate_data`.
+
+**Fields the SDK sends** (an allowlist; each row is one request contributor, [28 §4](./28-contract-evolution-and-changeability.md#4-writing-requests-strict-writer-built-from-contributors). A test checks this table against the contributor list):
+
+| Field | When | Source |
+|---|---|---|
+| `client_secret` | `publishableKeyV1` strategy | credential |
+| `payment_method` | always | selected method (`card`, `wallet`, `bank_redirect`, …) |
+| `payment_method_type` | always | selected type (`credit`/`debit` for cards, see note) |
+| `payment_method_data` | new method | builder per PM + form patch (§4.1) |
+| `payment_token` | saved method | `SavedPaymentMethod.id` |
+| `payment_method_data.card_token.card_cvc` | saved card and `requires_cvv` | secure `cardCvc` field (`CardToken` struct; also accepts `card_holder_name`) |
+| `payment_experience` | when the method has more than one experience | chosen experience (e.g. `invoke_sdk_client` for PayPal SDK, `redirect_to_url`) |
+| `billing` | **not sent**; billing goes inside `payment_method_data.billing` | – |
+| `shipping` | wallet supplied a shipping contact, or `confirm({ shipping })` | |
+| `email` | form has an `email` target at root (Superposition write path) | form |
+| `customer.document_details.{document_type, document_number}` | the form config requires a document (e.g. Pix) | form ([24 §7](./24-form-builder.md#7-writing-values-to-the-request)) |
+| `description` | the form config requires it and the intent has none | form |
+| `return_url` | always when known (§7.3 of doc 07) | |
+| `browser_info` | always | §4.2 |
+| `customer_acceptance` | §4.3 | |
+| `mandate_data` | **only** `{ customer_acceptance }`, and only when the payment was created with mandate terms (`intent_data.mandate_payment` present), §4.4 | the same `customer_acceptance` value |
+| `threeds_method_comp_ind` | never on the first confirm; only used through E6/E7 | |
+| `retry_action: 'manual_retry'` | ❓ only after a failed attempt when `manual_retry_allowed` was true; confirm semantics with backend before enabling | |
+
+**Never sent from the client:** `amount`, `currency`, `customer_id`, `customer` (except `customer.document_details` above), `setup_future_usage`, `mandate_data.mandate_type`, `mandate_data.update_mandate_id`, `metadata`, `capture_method`, `authentication_type`, `connector`, `routing`, `merchant_connector_details`, `feature_metadata`, `profile_id`, `payment_type`, `off_session`, `recurring_details`, `split_payments`, `order_details`, `is_iframe_redirection_enabled`, `request_external_three_ds_authentication`, `force_3ds_challenge`, `ctp_service_details`, `installment_*`, `offer_details`.
+
+> Note: the ReScript SDK sent `customer_id`, `setup_future_usage: off_session`, `mandate_data` and `payment_type` from the client. This SDK does not send `customer_id`, `setup_future_usage` or `payment_type`: confirm reads them from the intent (`payment_intent.setup_future_usage = request.setup_future_usage.or(payment_intent.setup_future_usage)`), and `payment_type` is not read from the confirm request at all. `mandate_data` is sent only in the minimal form of §4.4.
+
+**Card type note:** `payment_method_type` for a new card is `credit` or `debit`. We send what the list enables for the detected network. When both are enabled, send `credit` (the backend re-derives the card type from BIN data).
+
+### E5 · Retrieve
+
+`GET /payments/{id}?client_secret=…&force_sync=true|false`. `force_sync=true` only for the final reconcile after a customer action. Polling uses `false`, except on the last attempt.
+
+### E6 · 3DS authentication
+
+```json
+{ "client_secret": "…", "device_channel": "BRW", "threeds_method_comp_ind": "Y" | "N" | "U" }
+```
+
+Response `PaymentsExternalAuthenticationResponse` ([11 §5](./11-payment-flow-and-next-actions.md#5-3ds-browser)). `sdk_information` is sent only on React Native with `device_channel: "APP"`.
+
+### E7 · Complete authorize
+
+```json
+{ "client_secret": "…", "threeds_method_comp_ind": "Y" | "N" | "U" }
+```
+
+`shipping` is sent only for wallet flows that require it.
+
+### E8 · Poll status
+
+`GET /poll/status/{poll_id}`. Response `{ poll_id, status: 'pending' | 'completed' | 'not_found' }`.
+
+### E9 · Post session tokens
+
+```json
+{ "client_secret": "…", "payment_method_type": "paypal", "payment_method": "wallet" }
+```
+
+Response `{ payment_id, next_action, status }`.
+
+### E10 · Calculate tax
+
+```json
+{ "client_secret": "…", "shipping": { "address": { "city", "state", "zip", "country" } }, "payment_method_type": "apple_pay", "session_id": "<wallet session id if any>" }
+```
+
+Response `{ net_amount, order_tax_amount, shipping_cost, display_amount: { net_amount, order_tax_amount, shipping_cost } }`. The `display_amount` values are major-unit strings, ready for wallet sheets.
+
+### E11 / E12
+
+Shapes are in `api_models/src/payments.rs` (`PaymentsEligibilityRequest`) and `api_models/src/cards_info.rs`. They are P1.
+
+## 4. Request builders
+
+### 4.1 `payment_method_data`
+
+```jsonc
+{
+  "<variant>": { … },          // card | wallet | bank_redirect | bank_debit | bank_transfer | pay_later | voucher | upi | real_time_payment | gift_card | crypto | open_banking | mobile_payment | card_redirect
+  "billing": { "address": {…}, "phone": { "number", "country_code" }, "email": "…" }
+}
+```
+
+- The variant and `billing` sit side by side (custom serde: `PaymentMethodDataRequest`).
+- If a card has no `card_holder_name`, the server fills it from billing first and last name.
+
+Card:
+
+```jsonc
+{ "card": { "card_number", "card_exp_month": "MM", "card_exp_year": "YYYY", "card_cvc",
+            "card_holder_name"?, "card_network"? /* only when the customer chose a co-badged network */ } }
+```
+
+`card_network` uses the backend's PascalCase names (`Visa`, `Mastercard`, `AmericanExpress`, `CartesBancaires`, …).
+
+Wallet payloads: [12 §4](./12-wallets-and-express-checkout.md). All other variants are built from the form schema targets ([24 §7](./24-form-builder.md#7-writing-values-to-the-request)) on top of a base builder per type, which supplies the variant skeleton (for example `{ bank_redirect: { ideal: {} } }`).
+
+### 4.2 `browser_info`
+
+`BrowserInformation` (`api_models/src/payments.rs`):
+
+| Field | Value |
+|---|---|
+| `user_agent` | `navigator.userAgent` |
+| `accept_header` | `text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8` |
+| `language` | `navigator.language` |
+| `color_depth` | `screen.colorDepth` |
+| `screen_height`, `screen_width` | `screen.height`, `screen.width` |
+| `time_zone` | `-new Date().getTimezoneOffset()` |
+| `java_enabled` | `false` |
+| `java_script_enabled` | `true` |
+| `os_type`, `os_version`, `device_model` | UA Client Hints high-entropy values when available, else omitted |
+| `accept_language` | resolved locale (server fallback exists) |
+| `ip_address` | not sent; the server fills it |
+
+These values come from the **controller frame**. Screen and UA are the same as the host page's; the time zone is the same.
+
+### 4.3 `customer_acceptance` decision
+
+```ts
+function shouldSendCustomerAcceptance(ctx): boolean {
+  const { paymentType, isGuest, mandatePayment } = ctx.intent;
+  if (paymentType === 'setup_mandate' || paymentType === 'new_mandate' || mandatePayment) return true; // mandate: consent shown as terms
+  if (ctx.method.kind === 'saved') return false;                         // reusing a token, no new consent
+  if (isGuest) return false;                                             // nothing to save to
+  return ctx.saveConsentChecked && ctx.method.canSave !== 'no';          // customer ticked "save"
+}
+// value: { acceptance_type: 'online', accepted_at: <ISO 8601 now>, online: { user_agent: navigator.userAgent } }
+// (ip_address filled server-side; CustomerAcceptance has deny_unknown_fields)
+```
+
+### 4.4 Mandates (verified in the backend code)
+
+How v1 confirm decides on a mandate (`router/src/core/mandate/helpers.rs::get_mandate_type`, called from `payment_confirm.rs` with `request.mandate_data`, `request.off_session`, **`payment_intent.setup_future_usage`** and `request.customer_acceptance`):
+
+| Inputs at confirm | Mandate type | What the server creates |
+|---|---|---|
+| intent `setup_future_usage = off_session` + `customer_acceptance` | `NewMandateTransaction` | **Connector mandate** (`is_connector_mandate()` = `customer_acceptance` + `off_session`, `router_request_types.rs`): the saved payment method stores the connector's mandate reference. This is the modern, recommended path |
+| the above + request `mandate_data` | `NewMandateTransaction` | Additionally a **Hyperswitch mandate record** (`is_legacy_mandate` in `payment_response.rs` → `mandate_procedure` → `generate_mandate`), with a `mandate_id` |
+| no `off_session` on the intent | none | Normal payment (a save may still happen through `customer_acceptance`, §4.3) |
+
+**Why a minimal `mandate_data` is still needed in one case.** When the merchant creates the payment with `mandate_data` (the deprecated "mandate id" flow):
+- `payment_create.rs` stores only `mandate_data.mandate_type` on the attempt (`mandate_details`). The create-time `customer_acceptance` is not kept for the mandate record.
+- At confirm, `setup_mandate` exists **only if the confirm request has `mandate_data`** (`get_token_pm_type_mandate_details` maps `request.mandate_data`). The stored `mandate_type` is then merged in (`sm.mandate_type = payment_attempt.mandate_details.or(sm.mandate_type)`).
+- `generate_mandate` requires `mandate_data.customer_acceptance`; it does not fall back to the top-level `customer_acceptance`.
+
+So, without a request `mandate_data`, a payment created with mandate terms is processed and the method saved, but **no `mandate_id` is created**.
+
+**Rule for the SDK** (the `mandateConsent` contributor in `core/api/requests/confirm/contributors/mandate-consent.ts`):
+```ts
+// Send mandate_data only to attach consent to mandate terms the merchant server already set.
+// mandate_type and update_mandate_id are never sent; the server's stored mandate_type wins anyway.
+const mandateData = intent.mandatePayment ? { customer_acceptance: acceptance } : undefined;
+```
+- `intent_data.mandate_payment` is derived from the attempt's `mandate_details`, which only exist when the merchant sent `mandate_data` at create time. So the SDK sends `mandate_data` exactly in the case that needs it.
+- This is consent data from the customer, not a server-owned payment fact, so it fits ADR-006. The client cannot change the mandate amount, currency or type.
+- Validation it passes: `validate_mandate` skips the `customer_id` check on confirm; `online` is present; `validate_mandate_data_and_future_usage` requires the intent's `off_session`, which the merchant set.
+
+## 5. Endpoints (v2)
+
+| Purpose | Method + path | Notes |
+|---|---|---|
+| PM list for payment | `GET /v2/payments/{id}/payment-methods` | returns `payment_methods_enabled[]` with `required_fields: RequiredFieldInfo[]` and `customer_payment_methods` |
+| Session tokens | `POST /v2/payments/{id}/create-external-sdk-tokens` body `{}` | |
+| Confirm | `POST /v2/payments/{id}/confirm-intent` | `PaymentsConfirmIntentRequest` (`deny_unknown_fields`): `payment_method_data`, `payment_method_type` (= category), `payment_method_subtype`, `return_url`, `shipping`, `customer_acceptance`, `browser_info`, `payment_token`/`payment_method_id` |
+| Get intent | `GET /v2/payments/{id}/get-intent` | |
+| Status | ❓ `GET /v2/payments/{id}` is not client-auth. Backend ask B2. |
+| Redirection | `GET /v2/payments/{id}/start-redirection?publishable_key=&profile_id=` | |
+| PM session retrieve | `GET /v2/payment-method-sessions/{id}` | |
+| PM session list | `GET /v2/payment-method-sessions/{id}/list-payment-methods` | |
+| PM session confirm (tokenize) | `POST /v2/payment-method-sessions/{id}/confirm` | `{ payment_method_type, payment_method_subtype?, payment_method_data, return_url?, customer_acceptance? }` → `PaymentMethodSessionResponse { next_action?, associated_payment_methods, payment_method_data, … }` |
+
+Note the v2 naming differences, handled in the `V2Gateway` readers and contributors:
+- category = `payment_method_type`
+- subtype = `payment_method_subtype`
+- the payment id is `id`
+
+## 6. Responses
+
+**`PaymentsResponse` fields the SDK reads (v1):**
+`payment_id`, `status`, `amount`, `net_amount`, `currency`, `payment_method`, `payment_method_type`, `next_action`, `error_code`, `error_message`, `unified_code`, `unified_message` (already translated when `Accept-Language` was sent), `manual_retry_allowed`, `return_url`, `is_iframe_redirection_enabled`, `surcharge_details`, `order_tax_amount`, `shipping_cost`.
+
+Each is checked by a schema that covers **only these fields** (unknown fields are dropped), so backend additions never break the SDK. Unknown enum values use the fallbacks in [28 §3](./28-contract-evolution-and-changeability.md#3-reading-responses-tolerant-reader).
+
+**Status classification** (`core/domain/payment-status.ts`, from `IntentStatus` in `common_enums/src/enums.rs`):
+
+| Class | Statuses |
+|---|---|
+| `succeeded` | `succeeded`, `requires_capture`, `partially_captured`, `partially_captured_and_capturable`, `partially_authorized_and_requires_capture` |
+| `pending` | `processing`, `partially_captured_and_processing`, `requires_merchant_action`, `review` |
+| `action_required` | `requires_customer_action` |
+| `failed` | `requires_payment_method`, `failed` |
+| `closed` | `cancelled`, `cancelled_post_capture`, `expired`, `conflicted` |
+| `unconfirmed` | `requires_confirmation` |
+
+## 7. Errors
+
+```jsonc
+{ "error": { "type": "invalid_request", "message": "…", "code": "IR_09", "reason"?, "fields"?, "connector"? } }
+{ "error": { "error_type": "invalid_request", "message": "…", "code": "IR_06" } }   // JSON body parse errors
+```
+
+Parse with `type = error.type ?? error.error_type`. The mapping to `HyperError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
+
+## 8. Network policy
+
+- **Timeouts:** list and config 10 s, confirm 30 s, others 15 s. Everything can be aborted.
+- **Retries:** only idempotent GETs (E1, E2, E5, E8, E12), up to 2 extra attempts with jitter.
+  - POSTs are never retried automatically.
+  - Confirm uses **reconciliation** through E5 after a network failure ([11](./11-payment-flow-and-next-actions.md)).
+  - E3 (session tokens) may be retried once, because it is read-like on the server side.
+- CORS (verified in `router/src/cors.rs`): the backend uses `allow_any_header()` and `expose_any_header()`, so all our request headers are allowed and `X-Request-Id` / `x-hyperswitch-version` are readable. Self-hosted deployments with a custom proxy must keep this.
+
+## 9. Backend asks
+
+| # | Ask | Why |
+|---|---|---|
+| B1 | Redirect HTML pages: `postMessage(msg, <sdk origin>)` instead of `'*'` | Return URL with status can leak to unexpected parents |
+| B2 | Client-auth status endpoint for v2 payments | Reconciliation in v2 |
+| B3 | Client endpoint to submit OTP (`collect_otp`) | Feature G15 |
+| B4 | Document the `fetch_qr_code_information` response | Feature G9 |
+| B5 | SDK telemetry ingest endpoint + schema | [08](./08-observability.md) |
+| B6 | ✅ Already done: CORS exposes all headers (`cors.rs`) | – |
+| B7 | Return the routed connector before confirm (eligibility) | Narrow forms to one connector ([24 §4.3](./24-form-builder.md#43-merge-across-eligible-connectors)) |
+| B8 | Fill `resolved_configs` server-side per payment-method type | Drop the client CAC resolver |
+| B10 | Run the SDK `contract-manifest.json` against the existing `oasdiff breaking` check in backend CI | Flag SDK-breaking PRs before merge ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
+| B11 | Add the SDK config and `calculate_tax` endpoints to the OpenAPI spec | Generated types and diffs for every endpoint the SDK uses |
+| B9 | ✅ Resolved by code reading (§4.4). Optional improvement: keep the create-time `customer_acceptance` for the mandate record, or fall back to the top-level `customer_acceptance` in `generate_mandate`, so the client never needs `mandate_data` | Removes the last client-sent mandate field |

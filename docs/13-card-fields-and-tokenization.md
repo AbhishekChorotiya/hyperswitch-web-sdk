@@ -1,0 +1,104 @@
+# 13 · Card Fields, Validation and Tokenization
+
+## 1. Element types
+
+| Type | Iframes | Use |
+|---|---|---|
+| `payment` | 1 (card form inside) | Full checkout |
+| `card` | 1 (number, expiry, CVC in one row) | Compact card-only |
+| `cardNumber`, `cardExpiry`, `cardCvc`, `cardholderName` | 1 each | Custom layouts, headless |
+| `cardCvc` with `{ brand }` | 1 | Saved-card CVC |
+
+All types share the same field components and core validation. Only the layout differs.
+
+Every type above is a `SecureInputProvider` source ([25 §4.1](./25-headless-architecture.md#41-secureinputprovider-card-data)).
+
+## 2. Card brands (core)
+
+Detection and Luhn come from Braintree's maintained **credit-card-type** and **card-validator** libraries ([26 §11](./26-tech-stack.md#11-smaller-choices)). Networks they lack (RuPay, Cartes Bancaires, eftpos AU, Elo, Mir, …) are registered with `addCard`. `core/domain/card/brands.ts` wraps them and adds what only we need: the backend network name and co-badge handling.
+
+```ts
+interface CardBrandSpec {
+  brand: CardBrand;                                // 'visa' | 'mastercard' | 'amex' | 'discover' | 'diners' | 'jcb' | 'unionpay' | 'maestro' | 'rupay' | 'cartes_bancaires' | 'interac' | 'elo' | 'mir' | 'eftpos_au' | …
+  wireNetwork: CardNetworkWire;                    // backend PascalCase: 'Visa', 'AmericanExpress', …
+  libraryType: string;                             // credit-card-type id ('visa', 'american-express', or our addCard id)
+  panLengths: readonly number[];                   // from the library's `lengths`
+  cvcLength: number;                               // from `code.size`
+  gaps: readonly number[];                         // display grouping, from `gaps`
+  luhn: boolean;
+}
+```
+
+- **Detection** calls `creditCardType(prefix)`, which returns every possible match ordered by pattern strength. One match → `certain`; several → `possible`. It returns `{ brand, certainty: 'possible' | 'certain' }`. The icon may show a *possible* brand; validation uses only a *certain* one.
+- **Co-badged cards (P1):** the eligible networks are `GET /cards/{bin}` → `co_badged_card_networks`, intersected with the `card_networks` enabled in the list. The customer picks one (EU IFR Art. 8 requires that choice), and it is sent as `card_network`.
+- There are no test-card exceptions. Every PAN must pass Luhn when its brand requires it.
+
+## 3. Validation and formatting (core, pure)
+
+| Function | Rules → error codes |
+|---|---|
+| `validateCardNumber(pan, { allowedBrands })` | digits; length in `panLengths`; Luhn; brand allowed → `card_number_incomplete`, `card_number_invalid`, `card_brand_unsupported` |
+| `validateExpiry(month, year, now)` | 1–12; valid through the end of the month; ≤ 50 years ahead → `expiry_incomplete`, `expiry_invalid`, `expiry_in_past` |
+| `validateCvc(cvc, brand?)` | length by brand (unknown brand: 3–4) → `cvc_incomplete`, `cvc_invalid` |
+| `validateCardholderName(name)` | 1–100 characters, trimmed, not digits only → `cardholder_name_invalid` |
+| `maskCardNumber(input, caret, brand)` → `{ value, caret }` | grouping from `gaps`, **caret preserved** |
+| `maskExpiry(input, caret)` | `MM / YY`, auto-prefixes `0` for months 2–9, deletes across the separator |
+
+**Input handling:**
+- Paste is cleaned of spaces and dashes.
+- `autocomplete` tokens: `cc-number`, `cc-exp`, `cc-csc`, `cc-name`. Browsers autofill across same-origin iframes of the same form, and our split fields share an origin.
+- **Auto-advance:** when a field is complete, the engine tells the next element (in mount order) to focus. Configurable per field.
+
+## 4. Card data path
+
+```
+secure field (component state) ─► secure_input.collect (sibling link, Sensitive)
+   ─► engine CardCollector strategy:
+        • direct: payment_method_data.card in confirm (default)
+        • payment-method session: payment_method_data.card in PM-session confirm (v2)
+        • (reserved) external vault strategy
+```
+
+## 5. Data minimization
+
+- `change` carries `complete`, `empty`, `brand` and `error` only.
+- The BIN prefix goes only element → controller (eligibility, co-badge).
+- Values are kept after a failed attempt (so the customer can retry) and cleared after success.
+
+## 6. Non-card fields of the card form
+
+Billing, email and name requirements come from the form schema ([24](./24-form-builder.md)). The card form renders `requiresSecureCardFields` with the secure components, and renders every other schema section with the form renderer.
+
+## 7. Tokenization (v2 payment-method session)
+
+```
+merchant server: POST /v2/payment-method-sessions (API key) → { id, client_secret }
+browser:
+  const pms = await hyper.initPaymentMethodSession({ paymentMethodSessionId: id, clientSecret });
+  const els = pms.elements({ appearance });
+  els.create('cardNumber').mount('#number'); …
+  const result = await pms.tokenize();
+engine:
+  collect → POST /v2/payment-method-sessions/{id}/confirm
+           { payment_method_type: 'card', payment_method_subtype?, payment_method_data: { card: {…}, billing? },
+             customer_acceptance: { acceptance_type: 'online', accepted_at, online: { user_agent } }, return_url? }
+  → next_action? → same engine (3DS)
+  → TokenizeResult { paymentMethod: { id, type, card: { brand, last4, expiryMonth, expiryYear } } }
+```
+
+```ts
+type TokenizeResult =
+  | { paymentMethod: TokenizedPaymentMethod; error?: undefined }
+  | { error: HyperError; paymentMethod?: undefined };
+```
+
+- Tokenization always sends `customer_acceptance`, because saving is the purpose of the session.
+- Expired or consumed sessions map to `session_error`.
+- **Setup without payment (v1):** the merchant creates a payment with amount 0 and `setup_future_usage: off_session`. The normal `PaymentSession.confirm()` sends `customer_acceptance` automatically because `payment_type` is a setup mandate.
+
+## 8. Saved methods
+
+- Built from E1 `customer_payment_methods` → `SavedPaymentMethod` ([07 §5.1](./07-merchant-api.md#51-common-base-shared-by-all-session-kinds)).
+- Expired cards are shown disabled (`isExpired`).
+- `requiresCvc` → a secure `cardCvc` is needed. In the payment element it renders inline under the selected card. In headless the merchant mounts `cardCvc` with `{ brand }`.
+- The CVC is sent as `payment_method_data.card_token.card_cvc` (`CardToken` in the backend).

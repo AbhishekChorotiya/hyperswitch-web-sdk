@@ -1,0 +1,109 @@
+# 14 · Error Handling
+
+## 1. Principles
+
+1. **Expected failures are values; programmer errors are exceptions.**
+   - Core returns `Result<T, HyperError>`. Public methods resolve with `{ error }` for declines, validation problems and expiry.
+   - `throw` (or a rejected promise) is only for integration mistakes and internal invariants.
+   - This matches the common TS/JS practice for libraries (for example the Fetch API resolves on HTTP errors and rejects only on network or usage errors).
+2. **One public error shape.** `HyperError` has a stable `code`, a localized `message`, a `type`, and correlation data.
+3. **No sensitive data in errors.** Messages are templated. Backend text comes only through `unified_message`.
+4. **Fail loudly in development.** Integration errors throw `IntegrationError` with a `docsUrl`, and are printed to the console.
+5. **Log once**, at the boundary where an error becomes a `HyperError`.
+
+## 2. Types
+
+```ts
+type Result<T, E = HyperError> = { ok: true; value: T } | { ok: false; error: E };
+
+interface HyperError {
+  type: 'validation_error' | 'card_error' | 'payment_error' | 'authentication_error' | 'session_error'
+      | 'api_error' | 'network_error' | 'wallet_error';
+  code: HyperErrorCode;
+  message: string;            // localized, customer-safe
+  field?: FieldId | SecurePart;
+  declineCode?: string;       // unified_code
+  backendCode?: string;       // IR_xx / CE_xx / HE_xx
+  requestId?: string;
+  retryable: boolean;
+}
+
+class IntegrationError extends Error {   // thrown / rejected
+  readonly code: IntegrationErrorCode;
+  readonly docsUrl: string;
+}
+```
+
+## 3. Codes
+
+**`IntegrationError` (thrown):**
+- `invalid_publishable_key`, `insecure_context`, `invalid_option`, `invalid_credential`, `credential_key_mismatch`
+- `mount_target_not_found`, `element_conflict`, `element_destroyed`, `session_destroyed`
+- `flow_in_progress`, `return_url_required`, `return_url_invalid`
+- `unknown_payment_method`, `required_field_missing` (merchant hid a field but did not supply it), `server_field_missing` (a required field only the merchant server can set is missing on the payment)
+- `wallet_requires_button`, `wallet_activation_lost`, `profile_id_required`
+- `browser_unsupported` (reported through `loaderror`, see [02 §12](./02-architecture.md#12-non-functional-targets))
+
+**`HyperError` (returned):**
+
+| Code | Type | Message key |
+|---|---|---|
+| `card_number_incomplete` / `card_number_invalid` / `card_brand_unsupported` | validation_error | specific |
+| `expiry_incomplete` / `expiry_invalid` / `expiry_in_past` | validation_error | specific |
+| `cvc_incomplete` / `cvc_invalid` / `cvc_required` | validation_error | specific |
+| `field_required` / `field_invalid` | validation_error | per rule |
+| `card_declined` | card_error | `unified_message` or generic |
+| `payment_failed` | payment_error | `unified_message` or generic |
+| `payment_method_unavailable` | payment_error | generic |
+| `next_action_unsupported` | payment_error | generic |
+| `authentication_failed` / `authentication_cancelled` | authentication_error | specific |
+| `session_expired` / `session_completed` | session_error | specific |
+| `wallet_unavailable` / `wallet_denied` / `wallet_cancelled` / `wallet_amount_mismatch` | wallet_error | specific |
+| `network_timeout` / `network_offline` | network_error | generic network |
+| `api_unexpected_response` / `next_action_loop_exceeded` / `internal_error` | api_error | generic |
+
+Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`.
+
+## 4. Mapping backend errors
+
+`toHyperError(httpStatus, body, context)`:
+1. Envelope type is `body.error.type ?? body.error.error_type`.
+2. Map by code:
+
+| Backend code | Result |
+|---|---|
+| `IR_01` | `IntegrationError('invalid_publishable_key')` |
+| `IR_04`, `IR_05`, `IR_06`, `IR_07` | `api_error` (an SDK bug); logged as `exception` |
+| `IR_08`, `IR_52` | `session_expired` |
+| `IR_09` | `IntegrationError('invalid_credential')` |
+| `IR_14` | reconcile: retrieve and return the current state |
+| `IR_39` | `payment_method_unavailable` |
+| `HE_02` | `IntegrationError('invalid_credential')` |
+| `CE_*` | `payment_error` |
+| `5xx` | `api_error`, retryable |
+
+3. A payment response with a failed status is `card_error` for cards, otherwise `payment_error`. `declineCode = unified_code`. `message = unified_message` (translated by the server through `Accept-Language`), falling back to the catalog.
+4. Keep `backendCode` and `requestId`.
+
+## 5. Where errors appear
+
+| Situation | Channel |
+|---|---|
+| Bad arguments | sync throw / rejection (`IntegrationError`) |
+| Session could not load | `initPaymentSession` rejects (bad credential) or resolves with `state: 'expired'` |
+| Element failed to load | `loaderror` event + error UI with retry |
+| Confirm / tokenize | `{ error }` result |
+| Field validation | inline UI, `change.error`, `{ error: validation_error, field }` |
+| Background failure (wallet script, refresh) | session `error` event |
+| Uncaught exception in a frame | error boundary UI + `exception` telemetry + `loaderror { code: 'internal_error' }` |
+
+## 6. Boundaries
+
+```ts
+// Each public method is wrapped once
+function withApiBoundary<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R>): (...args: A) => Promise<R>;
+// Each protocol handler
+function withMessageBoundary<P, R>(handler: (p: P) => Promise<R>): (p: P) => Promise<Result<R>>;
+```
+
+Business code does not catch errors just to log and rethrow; the boundaries do that.
