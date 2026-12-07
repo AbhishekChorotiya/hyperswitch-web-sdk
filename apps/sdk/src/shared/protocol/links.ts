@@ -5,8 +5,7 @@ import {
 } from "./messages/controller-element.js";
 import { controllerToHost, hostToController } from "./messages/host-controller.js";
 import { elementToHost, hostToElement } from "./messages/host-element.js";
-import { createRpcChannel } from "./rpc-channel.js";
-import type { RejectedMessage, RpcChannel } from "./rpc-channel.js";
+import { createRpcChannel, type RejectedMessage, type RpcChannel } from "./rpc-channel.js";
 
 // One factory per end of each link (doc 05 §2), so both ends always use the same message maps.
 // Host links are `NoSensitive`; sibling links (both ends on the SDK origin) may carry `Sensitive`.

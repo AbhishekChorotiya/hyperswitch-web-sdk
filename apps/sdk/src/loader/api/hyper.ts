@@ -1,5 +1,4 @@
-import type { Hyper, HyperFactory } from "@hyperswitch/core/public";
-import { IntegrationError } from "@hyperswitch/core/public";
+import { type Hyper, type HyperFactory, IntegrationError } from "@hyperswitch/core/public";
 
 import { preconnect } from "../frames/preconnect.js";
 import { parseHyperOptions } from "../options/hyper-options.js";

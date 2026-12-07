@@ -83,7 +83,7 @@ Async functions return `Promise<…>` and **do not** get an `Async` suffix (that
 - `kebab-case` for all files and folders (the most common convention in the TS ecosystem; Angular, Nx and Vite templates all use it).
 - One module = one responsibility. The file is named after its main export: `create-api-client.ts` exports `createApiClient`.
 - Suffixes are used only where tooling needs them: `.test.ts`, `.spec.ts`, `.stories.tsx`, `.d.ts`, `.css`. Semantic suffixes such as `.service.ts` or `.util.ts` are **not** used. The folder already gives context.
-- `index.ts` only at a package or feature boundary, re-exporting the public surface.
+- `index.ts` only at a package or feature boundary, re-exporting the public surface. Other folders import that `index.ts`, never a file behind it ([03 §5](./03-repository-and-folder-structure.md)).
 
 ## 6. Wire (backend) vs SDK names
 

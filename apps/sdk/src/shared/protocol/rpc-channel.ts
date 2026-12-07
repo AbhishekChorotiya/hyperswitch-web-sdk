@@ -1,15 +1,19 @@
 import type { NoSensitive } from "@hyperswitch/core/lib";
-import { IntegrationError, isHyperError } from "@hyperswitch/core/public";
-import type { IntegrationErrorCode } from "@hyperswitch/core/public";
+import {
+  IntegrationError,
+  type IntegrationErrorCode,
+  isHyperError,
+} from "@hyperswitch/core/public";
 import type * as z from "zod/mini";
 
 import {
+  type Envelope,
   envelopeSchema,
+  type ErrorPayload,
   errorPayloadSchema,
   MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION,
 } from "./envelope.js";
-import type { Envelope, ErrorPayload } from "./envelope.js";
 import type { Messages, RequestMap } from "./messages/maps.js";
 
 /** Why an inbound message was dropped. Reported as `security.message_rejected` (doc 08). */

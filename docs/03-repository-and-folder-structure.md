@@ -168,7 +168,7 @@ The target rules (the `boundaries()` lint helper enforces the runtime folders to
 Also enforced:
 - No default exports (`no-restricted-syntax`).
 - No cycles (planned: `dependency-cruiser`).
-- `index.ts` barrels only at feature boundaries.
+- `index.ts` barrels only at feature boundaries. Another feature is imported only through its `index.ts` (`../lib/index.js`); files inside a feature import each other directly (`boundaries/dependencies`).
 - `loader/**` cannot import `core/api`, `core/confirm` or `core/forms` (it stays small and holds no data).
 - Only `core/api/**` can import `core/api/wire`. Everything else uses domain types ([28 §2](./28-contract-evolution-and-changeability.md#2-architecture-an-anti-corruption-layer)).
 

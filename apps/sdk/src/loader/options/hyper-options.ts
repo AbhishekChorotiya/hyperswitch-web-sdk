@@ -1,8 +1,7 @@
-import type { HyperOptions } from "@hyperswitch/core/public";
-import { IntegrationError } from "@hyperswitch/core/public";
+import { type HyperOptions, IntegrationError } from "@hyperswitch/core/public";
 import * as z from "zod/mini";
 
-import { isAllowedApiOrigin } from "../../shared/api-origin.js";
+import { isAllowedApiOrigin } from "../../shared/index.js";
 
 // An origin: https only, except http://localhost in development builds (the playground mock
 // backend). A path would be dropped, so it is rejected.

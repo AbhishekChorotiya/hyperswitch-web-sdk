@@ -1,17 +1,15 @@
-import type {
-  AvailablePaymentMethod,
-  HyperError,
-  PaymentSession,
-  PaymentSessionOptions,
-  PaymentSummary,
-  SessionState,
+import {
+  type AvailablePaymentMethod,
+  type HyperError,
+  IntegrationError,
+  type PaymentSession,
+  type PaymentSessionOptions,
+  type PaymentSummary,
+  type SessionState,
 } from "@hyperswitch/core/public";
-import { IntegrationError } from "@hyperswitch/core/public";
 import type { SessionSnapshot } from "@hyperswitch/core/session";
 
-import { HandshakeError } from "../../shared/protocol/handshake.js";
-import { createControllerLink } from "../../shared/protocol/links.js";
-import { RpcError } from "../../shared/protocol/rpc-channel.js";
+import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 
 /** Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff (doc 10 §8). */

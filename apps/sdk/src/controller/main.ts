@@ -1,17 +1,23 @@
 import { IntegrationError } from "@hyperswitch/core/public";
-import { createSessionEngine } from "@hyperswitch/core/session";
-import type { SessionEngine, SessionSnapshot } from "@hyperswitch/core/session";
-import { createLogger, safe } from "@hyperswitch/core/telemetry";
-import type { Logger } from "@hyperswitch/core/telemetry";
+import {
+  createSessionEngine,
+  type SessionEngine,
+  type SessionSnapshot,
+} from "@hyperswitch/core/session";
+import { createLogger, type Logger, safe } from "@hyperswitch/core/telemetry";
 import { createIdGenerator } from "@hyperswitch/core/lib";
 
-import { isAllowedApiOrigin } from "../shared/api-origin.js";
-import { parseBootParams } from "../shared/protocol/boot-params.js";
-import type { FrameBootParams } from "../shared/protocol/boot-params.js";
-import { acceptHostLink, acceptSiblingLinks } from "../shared/protocol/handshake.js";
-import { createElementSiblingLink, createHostLink } from "../shared/protocol/links.js";
-import type { ElementSiblingLink } from "../shared/protocol/links.js";
-import type { RejectedMessage } from "../shared/protocol/rpc-channel.js";
+import {
+  acceptHostLink,
+  acceptSiblingLinks,
+  createElementSiblingLink,
+  createHostLink,
+  type ElementSiblingLink,
+  type FrameBootParams,
+  isAllowedApiOrigin,
+  parseBootParams,
+  type RejectedMessage,
+} from "../shared/index.js";
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";

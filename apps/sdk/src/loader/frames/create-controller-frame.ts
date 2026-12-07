@@ -1,8 +1,10 @@
-import { toFrameUrl } from "../../shared/protocol/boot-params.js";
-import type { FrameBootParams } from "../../shared/protocol/boot-params.js";
-import { PROTOCOL_VERSION } from "../../shared/protocol/envelope.js";
-import { connectFrame } from "../../shared/protocol/handshake.js";
-import { randomHex } from "../../shared/random-hex.js";
+import {
+  connectFrame,
+  type FrameBootParams,
+  PROTOCOL_VERSION,
+  randomHex,
+  toFrameUrl,
+} from "../../shared/index.js";
 
 /**
  * Creates the hidden controller iframe for one session and links to it (doc 05 §4.1, §8).
