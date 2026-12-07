@@ -20,8 +20,8 @@
              └───────────────────────────────────────┬────────────────────────────────────────────┘
                                                      ▼
              ┌───────── Platform ports ─────────┐  ┌───────────── Capability providers ─────────────┐
-             │ http · clock · random · storage  │  │ SecureInputProvider (card data)                │
-             │ telemetry transport · visibility │  │ NextActionPresenter (screens, redirects)        │
+             │ http · clock · random · device   │  │ SecureInputProvider (card data)                │
+             │ storage · telemetry · visibility │  │ NextActionPresenter (screens, redirects)        │
              └──────────────────────────────────┘  │ WalletProvider (Apple/Google/PayPal…)          │
                                                    └────────────────────────────────────────────────┘
 ```

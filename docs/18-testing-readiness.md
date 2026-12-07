@@ -8,10 +8,10 @@ Tests come later. This doc sets the rules that make them cheap to add, with no r
 2. **Effects through ports.** No direct `fetch`, timers, `Date.now()` or `Math.random()` in core (lint-enforced).
 3. **Machines take their effects as input.** XState machines declare actors and actions by name; the engine provides real ones with `machine.provide()`, tests provide fakes. Actors use the injected clock.
 4. **Factories, no singletons.** Every service is created per instance.
-5. **Protocol handlers are separate from transport.** Handlers are plain functions; `links/*` only wire them.
+5. **Protocol handlers are separate from transport.** Handlers are plain functions; the link factories in `shared/protocol/links.ts` only wire them.
 6. **Stable DOM hooks.** Prefer accessible queries (role + name), which React Aria makes reliable. `data-testid="hs-<element>-<part>"` only where no accessible query fits.
 7. **Deterministic ids** via `RandomPort`.
-8. **Fixtures as you go.** Every endpoint mapper and form compilation adds an anonymized fixture under `__fixtures__/`.
+8. **Fixtures as you go.** Every endpoint mapper and form compilation adds an anonymized fixture to `fixtures/` in the core repo ([03 §2](./03-repository-and-folder-structure.md#2-hyperswitch-sdk-core-shared-packages)).
 9. **SSR-safe modules.** No DOM access at import time in packages (lint-enforced), so packages can be imported in Node tests and SSR smoke tests.
 
 ## 2. Planned test layers
@@ -30,4 +30,4 @@ Tests come later. This doc sets the rules that make them cheap to add, with no r
 
 ## 3. Mock backend
 
-The playground has a scripted mock backend (MSW in the browser, or a small Node server) that replays fixtures and can return any `next_action` and any Superposition config. This lets us develop every flow without connector access.
+The playground has a scripted mock backend: a small Node server in `apps/playground/mock-server` that replays fixtures. It will be able to return any `next_action` and any Superposition config (M0 serves E1, E2, E5 and real error envelopes). This lets us develop every flow without connector access. Unit and component tests may use MSW with the same fixtures.

@@ -3,7 +3,7 @@
 The backend ([`juspay/hyperswitch`](https://github.com/juspay/hyperswitch)) is **fixed**. This doc says exactly what the SDK sends and when: per endpoint, its auth, headers, body fields, and the conditions for each field. Paths in references are relative to `crates/` in that repo.
 When this doc and the backend code disagree, **the code wins**: fix the doc.
 
-All wire types live in `@hyperswitch/wire` (`*Wire` types, `snake_case`), generated from the backend OpenAPI specs plus hand-written schemas for endpoints the specs miss ([26 §9](./26-tech-stack.md#9-backend-types-and-http-openapi-generated)). Only `core/api` uses them. Requests are composed from one contributor per rule in this doc, and responses are read by tolerant readers. How backend changes are absorbed: [28](./28-contract-evolution-and-changeability.md).
+Wire types live in `core/api/wire` (`*Wire` types, `snake_case`). They are hand-written with only the fields the SDK uses, and checked against the backend OpenAPI spec ([28 §3.1](./28-contract-evolution-and-changeability.md#31-wire-types-hand-written-checked-against-the-spec)). Only `core/api` uses them. Requests are composed from one contributor per rule in this doc, and responses are read by tolerant readers. How backend changes are absorbed: [28](./28-contract-evolution-and-changeability.md).
 
 ---
 
@@ -22,7 +22,7 @@ All wire types live in `@hyperswitch/wire` (`*Wire` types, `snake_case`), genera
 
 ### 1.2 Auth strategy per call
 
-`AuthStrategy` is chosen **once per session** in `core/api/auth-strategy.ts`:
+The strategy is chosen **once per session** from the credential type (`Credential.type` in `core/api/credential.ts`; `clientSecret` means `publishableKeyV1`) and applied by the `authorization` interceptor:
 
 | Strategy | Request headers | Credential in request |
 |---|---|---|
@@ -76,10 +76,10 @@ Header spellings match the constants in `router/src/lib.rs` (`headers::*`). The 
 
 ### E1 · `GET /payments/{payment_id}/client`
 
-Response `ClientPaymentMethodsListResponse` (`api_models/src/payment_methods.rs`):
+Response `ClientPaymentMethodsListResponse` (`api_models/src/payment_methods.rs`), abridged. The SDK's `ClientPaymentMethodsListWire` (`core/api/wire`) holds only the fields it reads; M0 reads `payment_methods_enabled` and part of `intent_data`.
 
 ```ts
-interface ClientPaymentMethodsListWire {
+interface ClientPaymentMethodsListResponse {
   payment_methods_enabled: Array<{
     payment_method: PaymentMethodWire;           // 'card' | 'wallet' | …
     payment_method_type: PaymentMethodTypeWire;  // 'credit' | 'apple_pay' | …
@@ -150,7 +150,7 @@ interface PaymentsSessionRequestWire {
 // Headers: + x-merchant-domain, x-client-platform: web, x-browser-name
 ```
 
-Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault_details? }`. `SessionTokenWire` is tagged by `wallet_name` ([12 §4](./12-wallets-and-express-checkout.md)). `no_session_token_received` means "wallet unavailable".
+Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault_details? }`. `SessionTokenWire` is tagged by `wallet_name` ([12 §4](./12-wallets-and-express-checkout.md#4-wallet-details-backend-contracts)). `no_session_token_received` means "wallet unavailable".
 
 ### E4 · `POST /payments/{payment_id}/confirm`
 
@@ -258,7 +258,7 @@ Card:
 
 `card_network` uses the backend's PascalCase names (`Visa`, `Mastercard`, `AmericanExpress`, `CartesBancaires`, …).
 
-Wallet payloads: [12 §4](./12-wallets-and-express-checkout.md). All other variants are built from the form schema targets ([24 §7](./24-form-builder.md#7-writing-values-to-the-request)) on top of a base builder per type, which supplies the variant skeleton (for example `{ bank_redirect: { ideal: {} } }`).
+Wallet payloads: [12 §4](./12-wallets-and-express-checkout.md#4-wallet-details-backend-contracts). All other variants are built from the form schema targets ([24 §7](./24-form-builder.md#7-writing-values-to-the-request)) on top of a base builder per type, which supplies the variant skeleton (for example `{ bank_redirect: { ideal: {} } }`).
 
 ### 4.2 `browser_info`
 
@@ -370,7 +370,7 @@ Parse with `type = error.type ?? error.error_type`. The mapping to `HyperError` 
 ## 8. Network policy
 
 - **Timeouts:** list and config 10 s, confirm 30 s, others 15 s. Everything can be aborted.
-- **Retries:** only idempotent GETs (E1, E2, E5, E8, E12), up to 2 extra attempts with jitter.
+- **Retries:** only idempotent GETs (E1, E2, E5, E8, E12), after a network failure, timeout or 5xx: up to 2 extra attempts, 300 ms then 600 ms apart (`retry` interceptor).
   - POSTs are never retried automatically.
   - Confirm uses **reconciliation** through E5 after a network failure ([11](./11-payment-flow-and-next-actions.md)).
   - E3 (session tokens) may be retried once, because it is read-like on the server side.

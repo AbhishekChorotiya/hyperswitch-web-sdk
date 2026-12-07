@@ -42,11 +42,11 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-015 · Mainstream, maintained libraries over custom code and size-first choices — accepted
 - **Context:** The SDK will be maintained for years by open-source contributors and AI assistants. Niche or custom-built pieces cost more over time than the KB they save.
-- **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript (HTTP client: see ADR-024); FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
+- **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript for the spec check (ADR-024, ADR-025); FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
 - **Consequences:** Larger frame bundles (tracked, not capped; doc 15). Shared React hooks with the RN team. Each new runtime dependency must pass the doc 26 §1 checklist. Supersedes the earlier "Preact + in-house store + Valibot" proposal.
 
-### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`, `@hyperswitch/wire`) — accepted
-- Built in the `hyperswitch-sdk-core` repo (ADR-023). The web SDK and React Native consume them from npm instead of a git submodule.
+### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`) — accepted
+- Built in the `hyperswitch-sdk-core` repo (ADR-023). The web SDK and React Native consume them from npm instead of a git submodule. `@hyperswitch/wire` lives there too but is private (ADR-025).
 
 ### ADR-017 · Headless wallet sheets run in the merchant page via the loader bridge; tokens forwarded sealed — accepted
 - **Context:** User activation for Apple Pay and Google Pay sheets lives in the frame that received the click. Headless merchants own their buttons.
@@ -54,7 +54,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Consequences:** Wallet vendor scripts load on the merchant page for headless wallet users (documented CSP). Element-hosted wallets keep everything in the iframe.
 
 ### ADR-018 · One build, runtime v1/v2 gateway selection — accepted
-- Wire types for both versions are generated from the backend OpenAPI specs (`@hyperswitch/wire`).
+- Wire types for both versions are hand-written and checked against the backend OpenAPI specs (ADR-025).
 
 ### ADR-019 · Same-commit builds promoted per environment; staged evergreen rollout with auto-rollback — accepted
 
@@ -77,5 +77,10 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
 - **Context:** Core must run unchanged on web and React Native, with no DOM types (doc 17 §3). openapi-fetch builds `Request` / `Response` / `Headers` objects and calls the global `fetch`.
-- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`) and an interceptor chain. Endpoint paths are typed from the generated wire `paths`; response bodies are read by Zod readers bound to the wire types (`forWire`). `@hyperswitch/wire` is types only.
-- **Consequences:** One less runtime dependency in core. The client is about 150 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same interceptor interface.
+- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`) and an interceptor chain. Response bodies are read by Zod readers typed by the wire types. Wire types and endpoint paths are checked against the spec (ADR-025).
+- **Consequences:** One less runtime dependency in core. The client is about 130 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same interceptor interface.
+
+### ADR-025 · Hand-written wire types, checked against the OpenAPI spec — accepted
+- **Context:** Wire types were generated from the pinned backend spec, and readers were bound to them. The SDK also needs fields that the spec does not have yet: backend changes developed in parallel, and endpoints the spec misses (SDK config, `calculate_tax`). Generated files cannot be edited, and pinning an unreleased spec blocks wire-sync.
+- **Decision:** Wire types are hand-written in `core/api/wire`, with only the fields the SDK uses. The private `@hyperswitch/wire` package generates types from the pinned spec and checks every wire type and endpoint against them in `pnpm check` (doc 28 §3.1). A field or endpoint the spec does not have is optional and listed in a `…NotInSpec` type with its backend PR; the check fails when an unlisted one appears, a listed one lands in the spec, or a type differs.
+- **Consequences:** Working ahead of the backend is one optional field plus one list entry. Drift is still a compile error, named by field. `@hyperswitch/wire` is no longer published and core has no dependency on it. Considered: spec overlays (more ceremony), pinning to a backend commit (blocks wire-sync), and hand-written types without a check (drift found only at runtime).

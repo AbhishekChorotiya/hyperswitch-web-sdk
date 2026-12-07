@@ -68,7 +68,7 @@ Async functions return `Promise<…>` and **do not** get an `Async` suffix (that
 | Options passed to a function or constructor | `<Thing>Options` (DOM convention: `AddEventListenerOptions`, `RequestInit` excepted) | `MountOptions` |
 | Parameters object of a single method | `<Method>Params` | `ConfirmParams` |
 | Return value object | `<Method>Result` | `ConfirmResult` |
-| Wire format (backend JSON) | Lives in the `@hyperswitch/wire` package (generated from OpenAPI, [26 §9](./26-tech-stack.md#9-backend-types-and-http-openapi-generated)), named after the backend struct, suffix `Wire` | `PaymentsResponseWire` |
+| Wire format (backend JSON) | Lives in `core/api/wire` (hand-written, checked against OpenAPI, [28 §3.1](./28-contract-evolution-and-changeability.md#31-wire-types-hand-written-checked-against-the-spec)), named after the backend struct, suffix `Wire`. Fields not in the spec yet go in the type's `…NotInSpec` list | `PaymentsResponseWire`, `ClientPaymentMethodsListNotInSpec` |
 | Events | `<Name>Event` (DOM convention) | `ChangeEvent`, `ShippingAddressChangeEvent` |
 | Error classes | `<Name>Error` extends `Error` | `IntegrationError` |
 | Discriminated unions | discriminant property `type` (matching backend tagging and DOM `event.type`) | `{ type: 'redirect'; url: URL }` |
@@ -110,8 +110,8 @@ The merchant API follows **web platform conventions** first (they are what every
 
 ## 8. Telemetry names (OpenTelemetry semantic conventions)
 
-- Event names: `<namespace>.<event>` lowercase with dots and underscores. Examples: `payment.confirm.started`, `http.client.request`, `three_ds.challenge.completed`. The full list is the typed catalog in [08 §5](./08-observability.md#5-event-catalog).
-- Attribute keys use OTel registry names where one exists: `http.request.method`, `http.response.status_code`, `url.path` (no query), `error.type`, `user_agent.original` (**never sent**, see doc 08), `browser.brands`, `browser.platform`, `session.id`.
+- Event names: `<domain>.<object>.<action>`, lowercase with dots and underscores. Examples: `payment.confirm.started`, `http.client.request`, `three_ds.challenge.completed`. The full list is the typed catalog in [08 §5](./08-observability.md#5-event-catalog).
+- Attribute keys use OTel registry names where one exists: `http.request.method`, `http.response.status_code`, `url.template` (the route template, never the URL), `error.type`, `user_agent.original` (**never sent**, see doc 08), `browser.brands`, `browser.platform`, `session.id`.
 - SDK-specific attributes are namespaced `hyperswitch.*`: `hyperswitch.payment.id`, `hyperswitch.element.type`, `hyperswitch.flow.id`.
 - Metric names: `hyperswitch.<thing>.<unit-suffix>`, e.g. `hyperswitch.element.ready.duration` (unit `ms` in metadata, per OTel).
 
@@ -153,18 +153,17 @@ export function withSafari16ApplePayBridge(runtime: WalletRuntime): WalletRuntim
 
 ## 12. Lint enforcement
 
-`@typescript-eslint/naming-convention` config (abridged):
+`@typescript-eslint/naming-convention` config (abridged, from `tooling/eslint-config`):
 
 ```js
 [
   { selector: 'default', format: ['camelCase'], leadingUnderscore: 'forbid', trailingUnderscore: 'forbid' },
+  { selector: 'import', format: null },
   { selector: 'typeLike', format: ['PascalCase'] },
   { selector: 'variable', modifiers: ['const', 'global'], format: ['camelCase', 'UPPER_CASE'] },
   { selector: 'variable', types: ['boolean'], format: ['PascalCase'], prefix: ['is', 'has', 'can', 'should', 'did', 'will'] },
-  { selector: 'objectLiteralProperty', format: null },          // wire objects & headers
-  { selector: 'typeProperty', filter: { regex: '_', match: true }, format: null }, // *Wire types only (scoped by override)
-  { selector: 'enum', format: null, custom: { regex: '.*', match: false } },        // enums banned
+  { selector: ['objectLiteralProperty', 'typeProperty'], format: null },  // wire objects, headers, code maps
 ]
 ```
 
-Also `import/no-default-export`, `unicorn/filename-case: kebabCase`, and `@typescript-eslint/no-namespace`.
+Also `no-restricted-syntax` (bans `enum` and `export default`), `unicorn/filename-case: kebabCase`, and `@typescript-eslint/no-namespace` (in `strict-type-checked`).

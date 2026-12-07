@@ -6,17 +6,23 @@ Requirements: Node.js 26 (pnpm installs it from `devEngines.runtime`) and pnpm (
 
 ```bash
 pnpm i
+pnpm link:core  # use the sibling ../hyperswitch-sdk-core checkout until core is on npm (doc 29 §3.2)
 pnpm dev        # SDK runtimes on http://localhost:9050 (SDK origin)
                 # playground on http://localhost:5252 (merchant origin; different origin on purpose)
                 # scripted mock backend on http://localhost:9060 (apps/playground/mock-server)
-pnpm storybook  # design-system and element components in isolation (mock session)
-pnpm check      # types + lint + unit tests + publint/attw, one command (also used by AI assistants)
-pnpm --filter @hyperswitch/wire generate   # (core repo) regenerate backend types; the wire-sync bot runs it nightly
-pnpm contract   # rebuild contract-manifest.json and show which SDK files a spec diff affects
+pnpm check      # typecheck + lint + tests + package checks (publint, attw, API report) + size limits
+pnpm ssr:smoke  # import every built package in plain Node (after pnpm build)
+
+# core repo
+pnpm --filter @hyperswitch/wire generate   # regenerate the spec types the wire check uses; wire-sync runs it nightly
+pnpm contract   # rebuild contract-manifest.json (pnpm contract:check in CI)
+
+# later
+pnpm storybook        # M1: design-system and element components in isolation (mock session)
 pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, …) against the local SDK
 ```
 
-- Local HTTPS with `mkcert`. Wallets, secure-context checks and `ancestorOrigins` need it.
+- `localhost` already counts as a secure context, so M0 runs on plain http. Local HTTPS with `mkcert` comes with wallets, which need it.
 - Hot reload works across runtimes: Vite HMR in frames; the loader rebuilds and the playground reloads.
 - XState machines can be opened in the Stately inspector in development builds, to see flows live.
 - `AGENTS.md` (root and key folders) documents the conventions for contributors and AI assistants ([26 §13](./26-tech-stack.md#13-writing-code-with-ai-assistants)).
@@ -38,11 +44,11 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, �
 | Repo tooling (pnpm, Turborepo, Vite, TypeScript, Changesets, Lefthook, CI) | decided in [29](./29-repository-build-and-toolchain.md) |
 | TypeScript strict (+ `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `isolatedDeclarations` for packages) | correctness, fast declaration emit |
 | ESLint flat + typescript-eslint `strict-type-checked` + `@typescript-eslint/naming-convention` | style ([04](./04-naming-conventions.md)) |
-| `eslint-plugin-boundaries`, `dependency-cruiser` | architecture rules |
-| `eslint-plugin-hyperswitch` (ours) | security and architecture rules below |
+| `eslint-plugin-boundaries` (`dependency-cruiser` planned) | architecture rules |
+| `@repo/eslint-plugin` (ours, rules prefixed `hyperswitch/`) | security and architecture rules below |
 | Prettier | formatting |
 | size-limit | size tracking (hard limit for `hyper.js`) |
-| Storybook | component development, a11y checks |
+| Storybook (M1) | component development, a11y checks |
 | publint, Are The Types Wrong | package exports, `'use client'` directives |
 | Renovate | dependency updates |
 | API Extractor | public API report and docs |
@@ -51,19 +57,23 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, �
 | gitleaks, pnpm audit, Socket | supply chain |
 | commitlint (Conventional Commits) | history and changelogs |
 
-**Custom lint rules:**
-- `no-wildcard-target-origin`: bans `postMessage(…, '*')`.
-- `no-html-sinks`: bans `innerHTML`, `insertAdjacentHTML`, `document.write`, `dangerouslySetInnerHTML`, `eval`, `new Function`.
-- `message-listener-requires-helper`: `addEventListener('message')` is allowed only inside the protocol helpers.
-- `no-platform-globals-in-core`.
-- `no-sensitive-in-telemetry`: type-aware.
-- `no-server-owned-fields`: request builders may not set denylisted wire fields.
-- `workaround-requires-docs`: `with*` functions in `workarounds/` need JSDoc with `@remarks` (removal condition).
-- `navigation-only-in-loader`: `location.assign`, `location.href =` and `window.open` are allowed only in `loader/navigation` and overlay popup views.
+**Custom lint rules** (`tooling/eslint-plugin`):
 
-The plugin is `tooling/eslint-plugin` (`@repo/eslint-plugin`). `createConfig` turns on its `recommended` set in every package; `apps/sdk` also turns on `navigation-only-in-loader` and sets `allowedFiles` for the listener rule. `no-platform-globals-in-core` is covered by the `platformNeutral` preset and `no-sensitive-in-telemetry` by the `Sensitive` types. `no-server-owned-fields` is added with the first request builders (M1).
+| Rule | What it does | Status |
+|---|---|---|
+| `no-wildcard-target-origin` | bans `postMessage(…, '*')` | on in every package |
+| `no-html-sinks` | bans `innerHTML`, `insertAdjacentHTML`, `document.write`, `dangerouslySetInnerHTML`, `eval`, `new Function` | on in every package |
+| `message-listener-requires-helper` | `addEventListener('message')` only inside the protocol helpers (`allowedFiles` per package) | on in every package |
+| `workaround-requires-docs` | `with*` functions in `workarounds/` need JSDoc with `@remarks` (removal condition) | on in every package |
+| `navigation-only-in-loader` | `location.assign`, `location.href =` and `window.open` only in `loader/navigation` and overlay popup views | on in `apps/sdk` |
+| `no-server-owned-fields` | request builders may not set denylisted wire fields | planned, with the first request builders (M1) |
 
-**Layer rules** (`boundaries()` helper in `tooling/eslint-config`): in `apps/sdk/src`, `loader`, `controller`, `element` and `overlay` import only `shared`. In core, `public`, `errors`, `lib`, `ports` and `domain` are the lower layers; `api`, `flags`, `providers` and `telemetry` build on them, and `session` may import everything. `dependency-cruiser` is not used yet.
+`createConfig` (in `tooling/eslint-config`) turns on the plugin's `recommended` set. Two planned rules are covered another way: platform globals in core by the `platformNeutral` preset ([17 §3](./17-shared-core-and-react-native.md#3-rules-for-core-compatibility)), and sensitive values in telemetry by the `Sensitive` / `SafeAttributes` types ([08 §6](./08-observability.md#6-pii-protection-three-layers)).
+
+**Layer rules** (`boundaries()` helper in `tooling/eslint-config`):
+- In `apps/sdk/src`, `loader`, `controller`, `element` and `overlay` import only `shared`.
+- In core, `public`, `errors`, `lib`, `ports` and `domain` are the lower layers. `api`, `flags` and `providers` build on them, `telemetry` uses `lib`, `ports` and `errors`, and `session` may import all of these.
+- Only `src/api` may import `src/api/wire` ([28 §2](./28-contract-evolution-and-changeability.md#2-architecture-an-anti-corruption-layer)).
 
 ## 3. PR checklist
 

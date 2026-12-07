@@ -7,8 +7,8 @@
   - `/v1/hyper.js`: evergreen within major 1, with a short cache (5 min) + ETag. Fixes reach merchants automatically.
   - `/v1.4.2/hyper.js`: pinned and immutable, with a published SRI (`sha384`) hash. For merchants who need script integrity (PCI DSS 6.4.3).
 - All runtimes load from the loader's **exact** version path, so they never skew.
-- Protocol version (`protocol: 1` in the envelope): within one deploy everything matches. A major mismatch fails the handshake with `protocol_version_mismatch`.
-- npm packages are versioned with Changesets and published with provenance.
+- Protocol version (`protocol: 1` in the envelope): within one deploy everything matches. Messages with another major are dropped ([05 §5](./05-iframe-communication.md#5-message-envelope)), so a mismatched frame never completes the handshake and the loader reports `frame_handshake_timeout`.
+- npm packages are versioned with Changesets and published with provenance (from M1).
 
 ## 2. Release process
 
@@ -28,10 +28,12 @@
 | `HS_SDK_ORIGIN` | origin that serves the frames |
 | `HS_API_ORIGINS` | default API origin per key environment (`dev`, `integ`, `snd`, `prd`) |
 | `HS_TELEMETRY_ENDPOINT` | OTLP/HTTP endpoint; empty = disabled |
-| `HS_FONT_ORIGINS` | allowlisted font hosts |
-| `HS_SENTRY_DSN` | optional |
+| `HS_FONT_ORIGINS` | allowlisted font hosts (M1) |
+| `HS_SENTRY_DSN` | optional (P1) |
 
-The SDK origin differs per environment, so we build **once per origin from the same commit**. The builds are reproducible and verified by matching manifests.
+- The values are validated with Zod in `apps/sdk/build-config.js` and injected with Vite `define`. A missing or invalid value fails the build.
+- `pnpm build` uses development defaults (SDK origin `http://localhost:9050`). `pnpm --filter @hyperswitch/sdk build:release` has no defaults: `HS_SDK_ORIGIN` and `HS_API_ORIGINS` must be set.
+- The SDK origin differs per environment, so we build **once per origin from the same commit**. The builds are reproducible and verified by matching manifests.
 
 **Runtime:** `Hyper()` options ([07 §4](./07-merchant-api.md#4-hyperpublishablekey-options)).
 
@@ -39,7 +41,7 @@ The SDK origin differs per environment, so we build **once per origin from the s
 
 ## 4. Self-hosting
 
-- `pnpm build --sdk-origin https://pay.example.com --api-origin https://api.example.com` produces a static folder.
+- `HS_SDK_ORIGIN=https://pay.example.com HS_API_ORIGINS='{"dev":…,"integ":…,"snd":…,"prd":"https://api.example.com"}' pnpm --filter @hyperswitch/sdk build:release` produces a static folder (`apps/sdk/dist/v<version>/`).
 - Header examples (CSP, Permissions-Policy, caching) for nginx, CloudFront and Cloudflare are in `deploy/examples/`.
 - No telemetry leaves the deployment unless an endpoint is configured.
 

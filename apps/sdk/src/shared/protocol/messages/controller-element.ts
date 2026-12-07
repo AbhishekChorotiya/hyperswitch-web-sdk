@@ -26,8 +26,3 @@ export const elementToControllerEvents = {} satisfies EventMap;
 
 /** `session.view` carries form schemas, so it may be larger than other messages (doc 05 §5). */
 export const SESSION_VIEW_MAX_BYTES = 1024 * 1024;
-
-export type ControllerToElementRequests = typeof controllerToElementRequests;
-export type ControllerToElementEvents = typeof controllerToElementEvents;
-export type ElementToControllerRequests = typeof elementToControllerRequests;
-export type ElementToControllerEvents = typeof elementToControllerEvents;

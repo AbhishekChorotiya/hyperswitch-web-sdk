@@ -35,18 +35,25 @@ interface PlatformProviders {
   presenter: NextActionPresenter;
   wallets: Partial<Record<WalletType, WalletRuntime>>;
 }
-const engine = createSessionEngine({ config, ports, providers });
+// M0 (core/session/create-session-engine.ts):
+const result = await createSessionEngine(
+  { publishableKey, credential, apiBaseUrl, locale, client, ports: { http, clock, device }, nextId, logger },
+  { signal },
+);
+if (!result.ok) throw result.error;            // HyperError: network or server failure
+const engine = result.value;                   // { snapshot: ReadableStore<SessionSnapshot>, destroy() }
 ```
 
 - Port interfaces are exported from `@hyperswitch/core/ports`, provider interfaces from `@hyperswitch/core/providers`.
-- In M0 the engine takes `http`, `clock` and `device`. The telemetry logger is created by the caller. Providers are passed in from M1, when confirm uses them.
+- `createSessionEngine` resolves with `Result<SessionEngine>`. It rejects with `IntegrationError` for a bad credential.
+- In M0 the config takes the ports `http`, `clock` and `device`. The caller creates the telemetry logger and owns it. The other ports and the providers are added in M1, when confirm uses them.
 
 On RN the public `PaymentSession` binds directly to the engine. On web the loader proxies it over the iframe protocol. The API is the same ([25 §3](./25-headless-architecture.md#3-where-the-engine-runs-web)).
 
 ## 3. Rules for core compatibility
 
 - `tsconfig` `lib: ["ES2022"]`, with no DOM types. DOM usage is a compile error. (RN's Babel preset handles syntax Hermes lacks.)
-- Lint bans `window`, `document`, `navigator`, `location`, `fetch`, `localStorage`, `setTimeout`, `Date.now` and `Math.random` in core. Use the ports.
+- Lint (the `platformNeutral` preset) bans `window`, `document`, `navigator`, `location`, `fetch`, `localStorage`, `sessionStorage`, timers, `crypto`, `performance`, `console`, `Date.now`, `new Date()` and `Math.random` in core. Use the ports.
 - No Node built-ins.
 - Avoid APIs that Hermes lacks or only partly supports. They are listed in the lint config.
 - Output both ESM and CJS. `exports` subpaths. `sideEffects: false`.
@@ -54,7 +61,7 @@ On RN the public `PaymentSession` binds directly to the engine. On web the loade
 ## 4. Release coordination
 
 - Semver. Breaking core changes are planned with both platform teams.
-- Shared packages live in `hyperswitch-sdk-core` ([29 §3](./29-repository-build-and-toolchain.md#3-repository-layout)). Every core PR gets preview packages; a canary (`x.y.z-canary.<sha>`, `canary` dist-tag) is published on every merge, and web and RN CI run against it nightly.
+- Shared packages live in `hyperswitch-sdk-core` ([29 §3](./29-repository-build-and-toolchain.md#3-repository-layout)). From M1, every core PR gets preview packages and every merge publishes a canary; web and RN CI run against it nightly ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
 - Shared packages ship ESM + CJS and work with Metro (package `exports` enabled).
 - Shared fixtures in core: anonymized backend responses, CAC conformance cases, golden form schemas.
 

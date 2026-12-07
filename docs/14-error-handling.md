@@ -41,7 +41,7 @@ class IntegrationError extends Error {   // thrown / rejected
 - `mount_target_not_found`, `element_conflict`, `element_destroyed`, `session_destroyed`
 - `flow_in_progress`, `return_url_required`, `return_url_invalid`
 - `unknown_payment_method`, `required_field_missing` (merchant hid a field but did not supply it), `server_field_missing` (a required field only the merchant server can set is missing on the payment)
-- `wallet_requires_button`, `wallet_activation_lost`, `profile_id_required`
+- `wallet_activation_lost`, `profile_id_required`
 - `browser_unsupported` (reported through `loaderror`, see [02 §12](./02-architecture.md#12-non-functional-targets))
 
 **`HyperError` (returned):**
@@ -58,7 +58,7 @@ class IntegrationError extends Error {   // thrown / rejected
 | `next_action_unsupported` | payment_error | generic |
 | `authentication_failed` / `authentication_cancelled` | authentication_error | specific |
 | `session_expired` / `session_completed` | session_error | specific |
-| `wallet_unavailable` / `wallet_denied` / `wallet_cancelled` / `wallet_amount_mismatch` | wallet_error | specific |
+| `wallet_unavailable` / `wallet_denied` / `wallet_cancelled` / `wallet_amount_mismatch` / `wallet_requires_button` | wallet_error | specific |
 | `network_timeout` / `network_offline` | network_error | generic network |
 | `api_unexpected_response` / `next_action_loop_exceeded` / `internal_error` | api_error | generic |
 
@@ -66,21 +66,23 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 
 ## 4. Mapping backend errors
 
-`toHyperError(httpStatus, body, context)`:
+`mapApiFailure(responseOrTransportError, messages)` in `core/api/map-api-error.ts` returns an `ApiFailure`: a `HyperError`, an `IntegrationError`, or "reconcile".
 1. Envelope type is `body.error.type ?? body.error.error_type`.
 2. Map by code:
 
 | Backend code | Result |
 |---|---|
 | `IR_01` | `IntegrationError('invalid_publishable_key')` |
-| `IR_04`, `IR_05`, `IR_06`, `IR_07` | `api_error` (an SDK bug); logged as `exception` |
+| `IR_04`, `IR_05`, `IR_06`, `IR_07` | `internal_error` (`api_error`; an SDK bug); logged as `exception` |
 | `IR_08`, `IR_52` | `session_expired` |
 | `IR_09` | `IntegrationError('invalid_credential')` |
 | `IR_14` | reconcile: retrieve and return the current state |
 | `IR_39` | `payment_method_unavailable` |
 | `HE_02` | `IntegrationError('invalid_credential')` |
-| `CE_*` | `payment_error` |
-| `5xx` | `api_error`, retryable |
+| `CE_*` | `payment_failed` (`payment_error`) |
+| any other code, or no error envelope | `api_unexpected_response` |
+| `5xx` | `internal_error`, retryable |
+| no response (offline, timeout) | `network_offline` / `network_timeout`, retryable |
 
 3. A payment response with a failed status is `card_error` for cards, otherwise `payment_error`. `declineCode = unified_code`. `message = unified_message` (translated by the server through `Accept-Language`), falling back to the catalog.
 4. Keep `backendCode` and `requestId`.

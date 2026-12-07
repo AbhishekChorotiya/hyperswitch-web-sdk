@@ -24,14 +24,16 @@ These are measured with telemetry spans ([08 §9](./08-observability.md#9-perfor
 
 `size-limit` measures every artifact on every PR (`apps/sdk/package.json`). `pnpm check` fails when `hyper.js` is over its limit. `scripts/size-report.js` writes the size table to the CI job summary. A PR comment with the diff against `main` comes later.
 
-| Artifact | Guardrail (gzip) | Notes |
+Sizes are brotli-compressed, as size-limit measures them.
+
+| Artifact | Guardrail | Notes |
 |---|---|---|
-| `hyper.js` (merchant page) | 15 KB | **Hard limit.** It runs on every merchant page. Raising it needs maintainer approval |
-| Controller (engine, XState, Zod, gateway, resolvers, telemetry) | ~90 KB | Hidden, loads in parallel with the API calls |
-| Element runtime (React, React Aria subset, Tailwind CSS, theme, i18n) | ~120 KB | Shared by all element types; cached across merchants (same CDN URL) |
-| Payment element shell + form renderer | ~50 KB | |
-| Each payment-method / wallet / next-action chunk | ~20 KB | Excluding vendor SDKs |
-| Each locale | ~10 KB | |
+| `hyper.js` (merchant page) | 15 kB | **Hard limit.** It runs on every merchant page. Raising it needs maintainer approval |
+| Controller (engine, XState, Zod, gateway, resolvers, telemetry) | ~90 kB | Hidden, loads in parallel with the API calls |
+| Element runtime (React, React Aria subset, Tailwind CSS, theme, i18n) | ~120 kB | Shared by all element types; cached across merchants (same CDN URL) |
+| Payment element shell + form renderer | ~50 kB | |
+| Each payment-method / wallet / next-action chunk | ~20 kB | Excluding vendor SDKs |
+| Each locale | ~10 kB | |
 
 - A PR that grows any artifact by **more than 10%** gets a `size-review` label and needs a one-line reason in the description. It is not blocked.
 - Only `hyper.js` has a hard limit.
@@ -70,4 +72,4 @@ session view arrives                     render → 'ready'
 - Targets: loader ES2020, frames and packages ES2022 (browser support in [02 §12](./02-architecture.md#12-non-functional-targets)).
 - `sideEffects: false`. Barrel files only at feature boundaries.
 - Source maps go to a private bucket for error symbolication. ❓ Decide whether to also publish them (the code is open source anyway).
-- Every PR gets a bundle-visualizer artifact and a size-diff comment.
+- Every PR gets the size table in its CI job summary (§3). A bundle-visualizer artifact and a size-diff comment come later.

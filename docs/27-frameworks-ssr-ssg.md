@@ -36,7 +36,7 @@ const hyperPromise = loadHyper('pk_snd_…', { profileId: 'pro_…' });
 ```
 
 - The script always comes from our CDN, never from the npm bundle. This keeps PCI scope and version pinning correct ([19](./19-versioning-release-deployment.md)).
-- Options: `version` (pinned, adds SRI), `nonce` (for CSP nonces set by SSR frameworks), `sdkOrigin` (self-hosting).
+- Options: `version` (an exact version instead of the evergreen major), `integrity` (the SRI hash of that version), `nonce` (for CSP nonces set by SSR frameworks), `sdkOrigin` (self-hosting). All other options go to `Hyper()`.
 - **Pure import:** `hyper-js` has no top-level side effects (`"sideEffects": false`). `loadHyper` is the only function that touches the DOM, and only when called in a browser.
 - `loadHyper` is memoized per `(publishableKey, options)`, so React Strict Mode double effects and HMR don't load the script twice.
 
@@ -143,6 +143,6 @@ Then use the API in [07](./07-merchant-api.md) directly.
 
 ## 9. Verification in CI
 
-- **Import smoke test:** every package is imported in Node and in an edge runtime (`workerd` / `edge-runtime`). No errors and no global access.
+- **Import smoke test** (`pnpm ssr:smoke`, [29 §9](./29-repository-build-and-toolchain.md#9-quality-tooling)): every published package is imported in Node 26 and 22.12, as ESM and CJS. No errors and no global access. An edge runtime (`workerd` / `edge-runtime`) is added with the framework bindings.
 - **Example apps** (in `examples/`) are built and run with Playwright on every release: Next.js App Router (SSR + static page), React Router v7 (SSR), Vite SPA, Nuxt, SvelteKit, Angular SSR, Astro (static), plain HTML.
 - **Hydration check:** the React example runs with hydration error reporting turned on, and any hydration warning fails the job.

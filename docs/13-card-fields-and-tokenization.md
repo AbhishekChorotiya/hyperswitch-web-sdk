@@ -40,7 +40,7 @@ interface CardBrandSpec {
 | `validateCardNumber(pan, { allowedBrands })` | digits; length in `panLengths`; Luhn; brand allowed → `card_number_incomplete`, `card_number_invalid`, `card_brand_unsupported` |
 | `validateExpiry(month, year, now)` | 1–12; valid through the end of the month; ≤ 50 years ahead → `expiry_incomplete`, `expiry_invalid`, `expiry_in_past` |
 | `validateCvc(cvc, brand?)` | length by brand (unknown brand: 3–4) → `cvc_incomplete`, `cvc_invalid` |
-| `validateCardholderName(name)` | 1–100 characters, trimmed, not digits only → `cardholder_name_invalid` |
+| `validateCardholderName(name)` | 1–100 characters, trimmed, not digits only → `field_invalid` (`field: 'cardholderName'`) |
 | `maskCardNumber(input, caret, brand)` → `{ value, caret }` | grouping from `gaps`, **caret preserved** |
 | `maskExpiry(input, caret)` | `MM / YY`, auto-prefixes `0` for months 2–9, deletes across the separator |
 

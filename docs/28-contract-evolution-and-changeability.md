@@ -4,7 +4,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
 
 ## 1. Goals
 
-1. **A backend change touches one layer.** Only `core/api` and `@hyperswitch/wire` know the backend's JSON. Nothing above them changes unless the product behaviour changes.
+1. **A backend change touches one layer.** Only `core/api` knows the backend's JSON. Nothing above it changes unless the product behaviour changes.
 2. **We hear about changes early.** We find out from CI, not from a production incident.
 3. **New SDK + older backend works.** Self-hosters run many backend versions, and the CDN script is evergreen ([19](./19-versioning-release-deployment.md)).
 4. **Unknown is not fatal.** New enum values, fields and next actions from a newer backend degrade safely.
@@ -16,7 +16,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
  Backend JSON (changes)
         │
  ┌──────▼──────────────────────────────── core/api (the ONLY code that knows the wire) ──────────────┐
- │ @hyperswitch/wire   generated types (openapi-typescript) + manual Zod schemas                       │
+ │ wire types          hand-written, only the fields we use; checked against the spec (§3.1)          │
  │ http client         own client over HttpPort + interceptors (§6.3)                                  │
  │ capabilities        what this backend supports (§5)                                                 │
  │ gateways            PaymentsGateway interface → V1Gateway / V2Gateway                               │
@@ -29,7 +29,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
 
 This is the **anti-corruption layer** pattern (Domain-Driven Design). The rest of the SDK depends on the `PaymentsGateway` interface and domain types, which change only when the product changes.
 
-**Enforced by lint** (`no-restricted-imports`): only `core/api/**` may import `@hyperswitch/wire`.
+**Enforced by lint** (`no-restricted-imports`): only `core/api/**` may import `core/api/wire`.
 
 ## 3. Reading responses: tolerant reader
 
@@ -39,24 +39,37 @@ We follow the **Tolerant Reader** pattern (Fowler) and Postel's robustness princ
 |---|---|
 | Read only what we use | Each response has a Zod schema with **only the fields the SDK reads**. Zod objects drop unknown keys, so new fields never break us |
 | Optional by default | A field is required in our schema only if the flow cannot work without it. A missing optional field gets a documented default |
-| Unknown enum values | Enums are read with a catch-all: `z.enum([...]).or(z.string().transform(toUnknown))`. Each enum site has a defined fallback (table below) |
+| Unknown enum values | Enums are read as `string` and mapped with `readEnum(value, known, { location, fallback })` (`readers/tolerant.ts`). Each enum site has a defined fallback (table below) |
 | One reader per endpoint | `readers/<endpoint>.ts`: wire → domain. A renamed field is one line here |
 | Schema failure is reported | `contract.schema_mismatch { endpoint, path }` telemetry, without values. The flow then fails with `api_unexpected_response` (never a crash) |
-| Reader schemas are bound to wire types | `forWire<ClientPaymentMethodsListWire>()(z.object({…}))` compiles only when every wire value fits the reader schema. A renamed or removed field, a field that became nullable, or a changed type fails to compile at that reader. Reader enums are read as `string` + `readEnum(…)`, so a new backend enum value never fails parsing |
+| Reader schemas are typed by wire types | `const schema: z.ZodType<ClientPaymentMethodsListWire> = z.object({…})`. The wire type is checked against the backend spec (§3.1). Because enums are `string`, a new backend enum value never fails parsing |
 
 **Fallbacks for unknown values from a newer backend:**
 
 | Where | Unknown value | Behaviour |
 |---|---|---|
-| `IntentStatus` | e.g. a new status | Classified as `pending`; the engine reconciles with bounded polling, then returns `processing` |
+| `IntentStatus` | e.g. a new status | Read as `processing` (class `pending`); the engine reconciles with bounded polling |
 | `next_action.type` | new action | Reconcile once; if still `requires_customer_action` → `next_action_unsupported` ([11 §3](./11-payment-flow-and-next-actions.md#3-next-action-catalog)) |
-| `payment_method_type` in the list | new method | Hidden from the payment element; still visible in `session.paymentMethods` with `supported: false` |
+| `payment_method_type` in the list | new method | Hidden from the payment element; still listed in `session.paymentMethods` with its backend `type` |
+| `payment_experience`, `customer_acceptance_support` | new value | Experience dropped; save support read as `canSave: 'no'` |
 | `SessionToken.wallet_name` | new wallet | Ignored |
 | `sdk_next_action` | new value | Treated as `confirm` (the backend's default path) and logged |
 | Superposition attribute / field kind / rule | new | Ignored / `text` / `required + max_length` ([24](./24-form-builder.md)) |
-| Error `code` | new | Mapped by HTTP status and `type` ([14 §4](./14-error-handling.md#4-mapping-backend-errors)) |
+| Error `code` | new | `api_unexpected_response`; `CE_*` codes → `payment_failed`; 5xx → `internal_error` ([14 §4](./14-error-handling.md#4-mapping-backend-errors)) |
 
 Every fallback emits `contract.unknown_value { location, value }`. Enum values are not PII. A dashboard on this event tells us about backend changes **in production within minutes**, even when nobody announced them.
+
+### 3.1 Wire types: hand-written, checked against the spec
+
+The SDK's wire types (`core/api/wire/*.ts`, `snake_case`, suffix `Wire`) are **written by hand** and list only the fields the SDK reads or sends. They are the source of truth for the SDK. The backend OpenAPI spec is a **check** (ADR-025):
+
+- `@hyperswitch/wire` (private, never published) generates types from the spec pinned in `packages/wire/backend.json`, and `packages/wire/src/checks/` compares every SDK wire type and every endpoint with them. `pnpm check` runs it.
+- A field whose spec type does not fit the SDK type fails: `differs: intent_data.amount`. This covers renamed, retyped and newly nullable fields.
+- A field the spec does not have must be **optional** and listed in the type's `…NotInSpec` list with the backend PR, for example `| "intent_data.routed_connector" // juspay/hyperswitch#9876`. A missing entry fails (`not in spec, add it…`).
+- When the spec gets the field, the check fails until the entry is removed (`in spec now, remove it…`). So the list is always exactly "what we use that is not released yet, or missing from the spec".
+- Endpoints work the same way: `ENDPOINTS` paths and methods are checked, and `EndpointsNotInSpec` lists the others (for example the SDK config, E2).
+
+**Working ahead of the backend.** To build against a backend change that is not deployed yet: add the optional field to the wire type and its `…NotInSpec` list, add it to the reader, return it from the mock backend, and guard the feature with a capability (§5). Nothing is generated or patched. Once the backend release is pinned, the check says to remove the list entry.
 
 ## 4. Writing requests: strict writer, built from contributors
 
@@ -80,7 +93,7 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 }
 ```
 
-- **Typed against the generated request type.** If the backend removes or renames a request field, the contributor that writes it stops compiling. The compiler points to the exact file.
+- **Typed against the request wire type** (hand-written, checked against the spec, §3.1). If the backend removes or renames a request field, the spec check fails on the wire type, and after the fix the contributor that writes it stops compiling. The compiler points to the exact file.
 - **One contributor = one rule from [10](./10-backend-api-contracts.md).** A new required field is one new file plus one line in the list. Removing behaviour is deleting a line.
 - **Conflicts fail loudly.** Two contributors writing the same key throws in development and logs `contract.request_conflict` in production.
 - **The allowlist is the list.** The set of keys contributors can write is the "fields the SDK sends" table in doc 10. A test compares them, so the doc cannot drift from the code.
@@ -104,10 +117,10 @@ interface CapabilityDefinition {
 }
 ```
 
-- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The gateway's outermost interceptor (`capabilityProbe`) shows every final response to the registry; a capability that turns out to be missing logs `contract.capability_fallback`.
+- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The registry has `has(name)` and `observe(probe)`; `observe` returns the capabilities that a response proved missing for the first time.
+- The gateway's outermost interceptor, `capabilityProbe(registry, onMissing)`, shows every final response to the registry. It calls `onMissing(name, backendVersion)` for each newly missing capability, and the engine logs `contract.capability_fallback`.
 - M0 ships `clientPaymentMethodList` and `resolvedSdkConfig`; the others arrive with the features that need them.
-
-- **Feature detection first, version second.** Each capability is detected from responses we already make (a field is present, an endpoint does not return 404). The `x-hyperswitch-version` response header (set by the backend when built with `vergen`; CORS exposes it) is used only to pre-select and for telemetry, because self-built backends may not send it.
+- **Feature detection only.** Each capability is detected from responses we already make (a field is present, an endpoint does not return 404). The `x-hyperswitch-version` response header (set by the backend when built with `vergen`; CORS exposes it) is only reported in telemetry, because self-built backends may not send it.
 - **Variants, not branches.** When a contract changed in a breaking way, the gateway holds both implementations behind the capability, for example `readers/payment-method-list.client.ts` and `readers/payment-method-list.account.ts`. Flow code never checks versions.
 - **Removal is planned.** Each variant has a `@remarks Remove when` note with the backend version, like the `with*` workarounds ([04 §10](./04-naming-conventions.md#10-exceptions-quirks-and-workarounds)). `contract.capability_fallback { name }` telemetry shows when the old variant is no longer used.
 - **Support window:** each SDK release supports backend releases from the **last 12 months**. Older self-hosted backends use a pinned SDK version (`/vX.Y.Z/hyper.js`). The compatibility matrix is published with every release.
@@ -138,34 +151,40 @@ states: {
 | New wallet | `WalletProvider` + `WalletRuntime` | 2 files |
 | New form field kind / rule | `forms/field-kinds/*`, `forms/rules/*` | 1–2 files |
 | New request field | one contributor (§4) | 1 file |
-| New response field to expose | reader + domain type | 2 files |
+| New response field to expose | wire type + reader + domain type | 3 small edits |
 | New header / auth change | one interceptor (§6.3) | 1 file |
 | New poll policy | `next-action/poll-policy.ts` | 1 entry |
 
-Registries are typed with `satisfies Record<…>`, so a missing entry is a compile error.
+Registries are typed as `Record<Name, Definition>`, so a missing entry is a compile error.
 
 ### 6.3 HTTP behaviour is a chain of interceptors
 
 ```ts
-const http = createApiClient({
+// core/api/payments-gateway.ts
+const client = createApiClient({
   baseUrl,
-  interceptors: [requestId(), authorization(strategy), locale(), clientHeaders(), traceContext(),
-                 timeout(policy), retry({ idempotentOnly: true }), versionProbe(), telemetry()],
+  http: ports.http,
+  interceptors: [
+    capabilityProbe(capabilities, onCapabilityMissing), // sees final responses (§5)
+    clientHeaders(client),                               // version, platform, locale, browser
+    authorization(credential, publishableKey),
+    retry(clock),                                        // GETs only
+    timeout(clock),
+    requestId(nextId),
+  ],
 });
 ```
 
 An interceptor is `(call, next) => Promise<response>` over plain data, sent through `HttpPort` (doc 26 §9). Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line. Order matters: `retry` wraps `timeout` and `requestId`, so every attempt has its own timeout and its own `X-Request-Id`.
 
-**Enforced by lint:** in `@hyperswitch/core`, only `src/api/**` may import `@hyperswitch/wire` (`no-restricted-imports`).
-
 ### 6.4 Remote flags for safe rollout
 
-- Typed flags in `core/flags/registry.ts`: `{ key, schema, defaultValue, owner, removeBy }`, plus one line in the `FlagValues` interface for the value type. `readFlags()` reads them from the SDK config; an invalid value falls back to the default and is reported. M0 ships the registry empty.
+- On/off flags in `core/flags/registry.ts` (`FLAGS`): `{ key, isOnByDefault, owner, removeBy }`. `readFlags(remote, reportInvalid)` reads the SDK config values and returns `(name) => boolean`; a missing or non-boolean value falls back to `isOnByDefault`, and a non-boolean one is passed to `reportInvalid`. M0 ships the registry empty.
 - Values come from the Superposition `checkout_sdk.*` keys per profile ([19 §3](./19-versioning-release-deployment.md#3-configuration)). They are **read only from the backend**, never from merchant options.
 - Use them to:
-  - roll out a new flow variant gradually (e.g. `confirm.eligibilityPreflight`)
+  - roll out a new flow variant gradually (e.g. `confirmEligibilityPreflight`)
   - switch off a broken resolver or wallet without a release (kill switch)
-- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags()` lists flags past `removeBy`; a CI check fails on them once the first flag ships (M1).
+- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags(today)` lists flags past `removeBy`; a CI check fails on them once the first flag ships (M1).
 
 ### 6.5 Internal contracts are free to change
 
@@ -176,8 +195,8 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 
 | Check | When | What it does |
 |---|---|---|
-| **Wire sync bot** | nightly + on each backend release tag | Downloads the backend's v1/v2 OpenAPI specs, regenerates `@hyperswitch/wire`, and opens a PR "wire: sync to backend vX.Y.Z". The PR shows the type diff and an `oasdiff` changelog. **Typecheck failures in that PR list every SDK file that must change** |
-| **Relevant-change filter** | same PR | `oasdiff` output is filtered to the **contract manifest**: the endpoints and fields the SDK actually uses. That separates "affects us" from noise |
+| **Wire sync bot** | nightly + on each backend release tag | Pins the latest backend release, regenerates the spec types in `@hyperswitch/wire`, and opens a PR "chore(wire): sync to backend X". **The spec check (§3.1) names every SDK wire type that no longer matches**, and every `…NotInSpec` entry that has landed. v1 today; v2 when the SDK uses it |
+| **Relevant-change filter** (planned) | same PR | An `oasdiff` changelog filtered to the **contract manifest**: the endpoints and fields the SDK actually uses |
 | **Contract manifest** | generated at build | JSON Schema of every reader schema (Zod v4 `z.toJSONSchema`) + every contributor's output type + endpoint list. Source: `CONTRACT` in `core/api/contract.ts`. Committed as `packages/wire/contract-manifest.json` (`pnpm contract`); CI fails when it is stale (`pnpm contract:check`). Contributors are added with the request composer's first real contributors (M1) |
 | **Live contract smoke test** | nightly | Runs the readers against the backend sandbox, including endpoints missing from the OpenAPI spec (SDK config, `calculate_tax`). Catches undocumented changes |
 | **Compatibility matrix** | every release | Example flows against: latest backend release, backend `main` (non-blocking), oldest supported release (§5) |
@@ -185,7 +204,7 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 
 **Backend side (asks):**
 - **B10:** add the SDK's `contract-manifest.json` to the backend CI. The backend already runs `oasdiff breaking` on every PR (`.github/workflows/api-migrations-compatibility.yml`); filtering that output with our manifest would flag "this PR breaks the web SDK" before merge.
-- **B11:** include the SDK config and `calculate_tax` endpoints in the OpenAPI spec, so they are generated and diffed like the rest.
+- **B11:** include the SDK config and `calculate_tax` endpoints in the OpenAPI spec, so the spec check (§3.1) covers them like the rest.
 
 ## 8. Playbook: what to do for each kind of backend change
 

@@ -32,7 +32,10 @@ if (mode === "link") {
   const entries = readdirSync(packagesDir)
     .map((dir) => join(packagesDir, dir, "package.json"))
     .filter((file) => existsSync(file))
-    .map((file) => [JSON.parse(readFileSync(file, "utf8")).name, join(file, "..")])
+    .map((file) => ({ ...JSON.parse(readFileSync(file, "utf8")), dir: join(file, "..") }))
+    // Private packages (`@hyperswitch/wire`) are never installed by this repo.
+    .filter((pkg) => !pkg.private)
+    .map((pkg) => [pkg.name, pkg.dir])
     .map(([name, dir]) => `  "${name}": link:${relative(root, dir)}`);
   next = `${withoutBlock}\n\n${START}\noverrides:\n${entries.join("\n")}\n${END}\n`;
   console.log(`Linking core packages from ${relative(root, coreRoot)}:\n${entries.join("\n")}`);

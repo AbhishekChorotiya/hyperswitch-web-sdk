@@ -6,10 +6,10 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`), `pnpm link:core`.
 - [ ] Repos, remaining (moved to M1, needs accounts and infrastructure): self-hosted Turborepo remote cache, `preview` (pkg.pr.new) and `canary` workflows, npm scope + trusted publishing (enable `NPM_PUBLISH_ENABLED`).
 - [x] Tooling: tsconfig presets, ESLint + naming-convention + platform-neutral core rules, size-limit, knip, publint + Are The Types Wrong, Renovate, `AGENTS.md`.
-- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in `tooling/eslint-config`), `eslint-plugin-hyperswitch` custom rules (`tooling/eslint-plugin`), API Extractor (committed `hyper-js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
+- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in `tooling/eslint-config`), custom security rules (`tooling/eslint-plugin`), API Extractor (committed `hyper-js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
 - [x] Core lib: result, async (abort/timeout/retry/poll), ids.
-- [x] Core lib, part 2: session lifecycle as an XState machine on `ClockPort` (`startSessionMachine`), snapshot store on `zustand/vanilla` (engine is the only writer), Zod readers bound to generated wire types.
-- [x] Contract layer, part 1: `@hyperswitch/wire` (generated, pinned to a backend tag), `HttpPort`, API client + interceptor chain (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), request composer, v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
+- [x] Core lib, part 2: session lifecycle as an XState machine on `ClockPort` (`startSessionMachine`), snapshot store on `zustand/vanilla` (engine is the only writer), Zod readers typed by the wire types.
+- [x] Contract layer, part 1: hand-written wire types checked against the pinned backend spec (`@hyperswitch/wire`, ADR-025), `HttpPort`, API client + interceptor chain (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), request composer, v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
 - [x] Contract layer, part 2: capability registry (`capabilityProbe` interceptor, `contract.capability_fallback`), remote flag registry (`readFlags`, `expiredFlags`; empty until M1), `contract-manifest.json` (generated, checked in CI).
 - [x] Errors (`HyperError`, `IntegrationError`, codes).
 - [x] Telemetry (catalog, redaction, batcher, logger, console transport, `TelemetryTransportPort`), web transport in the controller (`fetch` keepalive / `sendBeacon`). Loader and element telemetry arrive with their first events (M1).
@@ -18,15 +18,15 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Protocol, part 2: sibling-link handshake (controller ↔ element, with `frame.expect` / `frame.gone`), element runtime stub, `listenToForeignWindow`, backend redirect-page schemas, per-type size limits.
 - [x] Protocol, part 3: rejected messages reported as `security.message_rejected` telemetry (controller).
 - [x] Loader skeleton, part 1: `Hyper()` with key and option validation, preconnect; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe, memoized).
-- [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy over a stub engine.
+- [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy (first over a stub engine, now over the real one, below).
 - [x] Playground with mock backend (`apps/playground/mock-server`: E1, E2, E5, real error envelopes) and an `initPaymentSession` page.
 - [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `HyperError`; controller telemetry (`fetch` keepalive / `sendBeacon`, `security.message_rejected`, `contract.*`).
 - **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `hyper.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
 
 ## M1 · Session engine + cards (v1)
 - [ ] Carried over from M0: Storybook (React + Vite, a11y and interactions addons, in `apps/sdk`); self-hosted Turborepo remote cache; `preview` and `canary` workflows; npm scope + trusted publishing.
-- [ ] Auth strategies, headers, E1/E2/E4/E5, wire schemas, error mapping.
-- [ ] Session machine, snapshots, `initPaymentSession`, `refresh`, `retrievePayment`.
+- [ ] E2/E4/E5 wire types, readers and contributors (E1, auth, headers and error mapping are done in M0).
+- [ ] Session machine, part 2: `busy` (flows), `refresh`, `retrievePayment`, saved methods; providers in the engine config.
 - [ ] Card brands, validation, masking.
 - [ ] Secure fields (`cardNumber`, `cardExpiry`, `cardCvc`, `cardholderName`, `card`), `SecureInputProvider`.
 - [ ] Confirm builder (allowlist, browser info, customer acceptance).

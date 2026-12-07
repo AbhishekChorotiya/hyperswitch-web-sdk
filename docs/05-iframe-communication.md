@@ -1,6 +1,6 @@
 # 05 · Iframe Communication and Security
 
-Read this fully before you change `shared/protocol`, `loader/links`, `controller/links` or any `message` listener.
+Read this fully before you change `shared/protocol` (including `links.ts`) or any `message` listener.
 
 ## 1. Goals
 
@@ -49,9 +49,10 @@ interface FrameBootParams {
   controllerId: string;
   hostOrigin: string;       // location.origin of the host page
   bootNonce: string;        // 128-bit random; binds hello to this iframe
+  // Added with elements and telemetry in M1:
   elementType?: ElementType;
   locale?: string;
-  telemetry: { sessionId: string; level: TelemetryLevel };
+  telemetry?: { sessionId: string; level: TelemetryLevel };
 }
 ```
 
@@ -129,21 +130,25 @@ interface Envelope<Type extends string, Payload> {
   flowId?: string;
   payload: Payload;
 }
-interface ErrorPayload { error: { code: string; message: string } }
+interface ErrorPayload { error: { code: string; message: string; name?: string; hyperError?: HyperError } }
 ```
 
-- `createRpcChannel<Commands, Events>(port, { timeoutMs })` gives a typed `request(type, payload): Promise<Result>` plus `on(type, handler)`.
-- **Sensitivity in the type system:**
+- `createRpcChannel(port, { name, handles, accepts, peerHandles, timeoutMs?, maxBytesByType?, onReject? })` (`shared/protocol/rpc-channel.ts`) gives typed `request(type, payload, { signal })`, `emit(type, payload)`, `handle(type, handler)`, `on(type, listener)` and `close()`. `handles` / `accepts` are this side's schema maps; `peerHandles` checks responses.
+- **Sensitivity in the type system** (`Sensitive` / `NoSensitive` live in `@hyperswitch/core/lib`):
 
 ```ts
-declare const sensitive: unique symbol;
-export type Sensitive<T> = T & { readonly [sensitive]: true };
+declare const sensitiveBrand: unique symbol;
+export type Sensitive<T> = T & { readonly [sensitiveBrand]: true };
 export type NoSensitive<T> = /* resolves to never if any nested property is Sensitive */;
-export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<C>, NoSensitive<E>>;
+// links.ts: host links type every outgoing payload as NoSensitive; sibling links allow Sensitive.
+export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink;
 ```
 
 - Every inbound message is checked against the Zod schema registered for its `type`. Failures are dropped and logged as `security.message_rejected { channel, type, reason }`.
-- Errors thrown by a request handler cross the link as `ErrorPayload`. Only `IntegrationError` keeps its code and message (it is rebuilt on the other side); any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
+- Errors thrown by a request handler cross the link as `ErrorPayload`, and only two kinds keep their data:
+  - `IntegrationError` keeps its code and message and is rebuilt on the other side.
+  - A `HyperError` (a plain, customer-safe object) is passed through as is.
+  - Any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
 - An aborted `request()` rejects with the signal's `reason`, like `fetch`.
 - Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
 - Sibling links are created with `AllowsSensitive = true`: both ends are on the SDK origin, so their payloads may contain `Sensitive` values. All link factories live in `shared/protocol/links.ts`, so both ends of a link always use the same message maps.
@@ -154,7 +159,7 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 
 | Type | Dir | Payload / response |
 |---|---|---|
-| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, profileId?, nextActionUi, locale, apiBaseUrl? }` → `SessionSnapshot` (**credential exception**). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError` |
+| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, profileId? (v2), nextActionUi, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks it again. The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `HyperError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
@@ -239,8 +244,8 @@ export function createHostLink<C, E>(port: MessagePort): RpcChannel<NoSensitive<
 ## 10. Checklist: adding a message
 
 1. Add the type to the right channel map in `shared/protocol/messages/*.ts`.
-2. Add an inbound Zod schema.
+2. Add its Zod schema in the same map (request and response schemas for a request).
 3. Decide sensitivity. Host-link messages must type-check as `NoSensitive`. Exceptions need an ADR.
-4. One handler, in `links/*`.
+4. One handler (`link.handle(…)` or `link.on(…)`) in the runtime that receives it. The factories in `shared/protocol/links.ts` pick up the new map entry.
 5. Add a telemetry event if the message changes flow state.
 6. Update §6.

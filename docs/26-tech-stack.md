@@ -34,7 +34,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | App / UI state | **Zustand v5** (`zustand/vanilla` in core) | ~100M | Core, frames |
 | Forms | **TanStack Form** (`@tanstack/form-core` + `@tanstack/react-form`) | ~7.7M | Core, frames, RN |
 | Schema validation | **Zod v4** (`zod/mini` in the loader, which has a hard size limit) | ~470M | Core, loader, frames |
-| Backend types + HTTP client | **openapi-typescript** (generated from the Hyperswitch OpenAPI specs) + a small own client over `HttpPort` (ADR-024) | ~20M | Core |
+| Backend types + HTTP client | Hand-written wire types checked against the Hyperswitch OpenAPI specs with **openapi-typescript** (ADR-025) + a small own client over `HttpPort` (ADR-024) | ~20M | Core |
 | i18n | **FormatJS**: `@formatjs/intl` (core), `react-intl` (frames), `@formatjs/cli` (build) | ~6M | Core, frames, RN |
 | Dates | **`@internationalized/date`** (used by React Aria) | – | Core, frames |
 | Card brands and Luhn | **credit-card-type** + **card-validator** (Braintree), extended with our network table | ~2.3M / ~1.8M | Core |
@@ -140,7 +140,7 @@ Our forms are **built at runtime from server configuration** ([24](./24-form-bui
 ### 8.1 Boundary validation
 
 Zod schemas validate every untrusted input:
-- **Backend responses:** we validate the fields we read, on top of the generated OpenAPI types (§9).
+- **Backend responses:** we validate the fields we read. Reader schemas are typed by the hand-written wire types (§9).
 - **iframe messages:** one schema per message type ([05](./05-iframe-communication.md)).
 - **Merchant options:** typos produce a clear `IntegrationError`.
 
@@ -162,13 +162,13 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 | `cpf`, `cnpj`, `aba_routing`, `blik` | small checksum functions in `core/forms/rules/`, each with official test vectors (no maintained library covers them well) |
 | `min_age` | `@internationalized/date` arithmetic (with the clock from `ClockPort`) |
 
-## 9. Backend types and HTTP: OpenAPI-generated
+## 9. Backend types and HTTP: hand-written, checked against OpenAPI
 
-- The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates `@hyperswitch/wire` types from them in CI, so a backend change shows up as a type diff.
-- **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 150 lines, ADR-024). It sends plain-data requests through `HttpPort` and runs the interceptor chain (doc 28 §6.3). Endpoint paths are checked against the generated `paths` type (`core/api/http/endpoints.ts`), so a moved endpoint fails to compile.
+- **Wire types are hand-written** in `core/api/wire/` and list only the fields the SDK uses (ADR-025). That covers endpoints the spec misses (SDK config, `calculate_tax`) and backend changes that are not released yet, in the same way.
+- The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates types from the pinned spec inside the private `@hyperswitch/wire` package, which only **checks** our wire types and endpoints against them (doc 28 §3.1). A backend change shows up as a failing check that names the field.
+- **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 130 lines, ADR-024). It sends plain-data requests through `HttpPort` and runs the interceptor chain (doc 28 §6.3).
   - **Considered: openapi-fetch.** Rejected during M0: it needs the Fetch API globals (`Request`, `Response`, `Headers`), which core cannot assume (doc 17 §3: no DOM types, and React Native's `fetch` differs). Our readers parse responses with Zod anyway, so its typed responses would add little.
-- Endpoints that are missing from the specs (the Superposition SDK config, `calculate_tax`) get hand-written Zod schemas in `@hyperswitch/wire/manual/`.
-- Generated types describe the backend; our confirm **builders** still decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)).
+- Our confirm **builders** decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)); the spec only checks their types.
 
 ## 10. Internationalization: FormatJS
 
@@ -199,15 +199,15 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 |---|---|
 | Repository, package manager, build, CI | Two pnpm + Turborepo repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`), Vite 8 for every artifact, TypeScript 6 + API Extractor, Changesets, GitHub Actions. Full reasoning: [29](./29-repository-build-and-toolchain.md) |
 | SDK runtimes (loader, frames) | Vite (loader built as an IIFE) |
-| Library packages | Vite library mode + `tsc -b` declarations (`isolatedDeclarations`) + API Extractor roll-up |
+| Library packages | Vite library mode + `tsc -b` declarations (`isolatedDeclarations`) + API Extractor report ([29 §8](./29-repository-build-and-toolchain.md#8-typescript)) |
 | Package correctness | publint + Are The Types Wrong (ESM/CJS, `exports`, `'use client'` directives) |
 | Types | TypeScript strict |
-| Lint | ESLint (flat config) + typescript-eslint `strict-type-checked` + `eslint-plugin-react-hooks` (incl. compiler rules) + `@eslint-react/eslint-plugin` + `eslint-plugin-boundaries` + our `eslint-plugin-hyperswitch` |
+| Lint | ESLint (flat config) + typescript-eslint `strict-type-checked` + `eslint-plugin-react-hooks` (incl. compiler rules) + `@eslint-react/eslint-plugin` + `eslint-plugin-boundaries` + our own plugin (`tooling/eslint-plugin`, [20 §2](./20-developer-experience.md#2-tooling)) |
 | Formatting | Prettier (+ `prettier-plugin-tailwindcss` for class order) |
 | Components | Storybook (React + Vite) with the a11y and interactions addons |
-| Mock backend | MSW (browser and Node) |
+| Mock backend | A small Node server in the playground ([18 §3](./18-testing-readiness.md#3-mock-backend)); MSW for tests |
 | Tests (later) | Vitest, Testing Library (React), axe-core, Playwright |
-| Bundle size | size-limit (report + regression guard) + `rollup-plugin-visualizer` |
+| Bundle size | size-limit (hard limit for `hyper.js`) + `scripts/size-report.js` (CI job summary); a bundle visualizer later |
 | Dead code | knip |
 | Versioning | Changesets |
 | Dependency updates | Renovate (pnpm catalogs, 3-day release delay) |
@@ -221,7 +221,7 @@ Choosing mainstream libraries is half of it. The repositories also make the conv
 
 - **`AGENTS.md`** at each repo root, and in key folders such as `core/forms`, `shared/protocol` and `loader`. It covers the architecture rules, naming, the security rules ([09 §10](./09-security-and-privacy.md#10-pr-security-checklist)), the "normal flow first, `with*` for exceptions" rule, and how to run checks.
 - **One way to do each thing:** machines in XState, stores in Zustand, forms through `createFormController`, schemas in Zod, styling with Tailwind + tailwind-variants. Lint rules stop alternative patterns.
-- **Types as documentation:** generated wire types, Zod-inferred types, typed telemetry catalog, typed message catalog. Mistakes show up as compile errors.
+- **Types as documentation:** spec-checked wire types, Zod-inferred types, typed telemetry catalog, typed message catalog. Mistakes show up as compile errors.
 - **Small files** in feature folders ([03](./03-repository-and-folder-structure.md)), with a reference skeleton for each common task (payment method, next action, field kind, wallet) in `CONTRIBUTING.md`.
 - **Fast feedback:** `pnpm check` runs types, lint, unit tests and package checks in one command.
 

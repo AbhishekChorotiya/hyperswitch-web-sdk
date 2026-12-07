@@ -23,8 +23,3 @@ export const elementToHostEvents = {
   /** The element is linked to its controller and has its first `session.view`. */
   "element.ready": z.object({}),
 } satisfies EventMap;
-
-export type HostToElementRequests = typeof hostToElementRequests;
-export type HostToElementEvents = typeof hostToElementEvents;
-export type ElementToHostRequests = typeof elementToHostRequests;
-export type ElementToHostEvents = typeof elementToHostEvents;

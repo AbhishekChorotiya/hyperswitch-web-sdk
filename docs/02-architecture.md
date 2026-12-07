@@ -27,7 +27,7 @@ The browser's only real isolation boundary is the **origin**. So secrets and car
 │ confirm pipeline · next-action resolvers · wallet orchestration · telemetry         │
 └───────────────┬───────────────────────────────────────────────┬────────────────────┘
                 ▼                                               ▼
-     Platform ports (http, clock, random,          Capability providers (secure input,
+     Platform ports (http, clock, random, device,  Capability providers (secure input,
      storage, telemetry transport, visibility)     next-action presenter, wallet provider)
 ```
 
@@ -144,7 +144,7 @@ hyperswitch-sdk-core     (new; pnpm + Turborepo workspace, doc 29)
   packages/core            @hyperswitch/core        engine, domain, forms, api, telemetry (TS, no DOM, no React)
   packages/core-react      @hyperswitch/core-react  React hooks over core (web frames and React Native)
   packages/assets          @hyperswitch/assets      locales (ICU), design tokens (DTCG), ISO 3166-2 subdivisions, icons
-  packages/wire            @hyperswitch/wire        backend wire types generated from the OpenAPI specs
+  packages/wire            @hyperswitch/wire        private: checks core's wire types against the OpenAPI spec
 
 hyperswitch-web-sdk      (new; pnpm + Turborepo workspace, doc 29)
   apps/sdk                 loader + controller + elements + overlay (CDN artifact)
@@ -158,7 +158,7 @@ hyperswitch-client-core  (React Native, existing repo)
 ```
 
 - Web and React Native both consume core as versioned npm packages, not git submodules: semver, a changelog, and their own upgrade schedules.
-- Cross-repo changes stay fast: local linking, preview packages per core PR, canaries on every merge, and Renovate upgrade PRs ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
+- Cross-repo changes stay fast: local linking (`pnpm link:core`), and from M1 preview packages per core PR, canaries on every merge and Renovate upgrade PRs ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
 
 ## 9. Architectural style decisions
 
@@ -192,7 +192,7 @@ hyperswitch-client-core  (React Native, existing repo)
 | State | XState v5 (flows) + Zustand vanilla (data) | Framework-agnostic, explicit flows ([06](./06-state-management-and-data-flow.md)) |
 | Forms | TanStack Form (core + React adapter) | Dynamic, server-driven forms on web and RN |
 | Runtime validation | Zod v4 | Standard Schema; best-known TS validator |
-| Backend types | openapi-typescript (+ a small own HTTP client over `HttpPort`, ADR-024) | Generated from the backend's OpenAPI specs |
+| Backend types | Hand-written, checked with openapi-typescript (+ a small own HTTP client over `HttpPort`, ADR-024) | Checked against the backend's OpenAPI spec (ADR-025) |
 | Styling | Tailwind CSS v4 + tailwind-variants on DTCG token variables; cascade layers for merchant `parts` | Static CSS, CSP-friendly |
 | i18n | FormatJS (ICU, precompiled) + `Intl` | Standards |
 | Build | Vite 8 for every artifact (loader as IIFE, frames as multi-page app, packages in library mode); TypeScript 6 `tsc -b` + API Extractor for types | [29](./29-repository-build-and-toolchain.md) |
@@ -206,7 +206,7 @@ Full reasoning: [26](./26-tech-stack.md). SSR / SSG / framework support: [27](./
 
 | NFR | Target |
 |---|---|
-| `hyper.js` (merchant page) | ≤ 15 KB gzip (other artifacts are tracked, not capped: [15](./15-performance-and-bundle.md)) |
+| `hyper.js` (merchant page) | ≤ 15 kB compressed (other artifacts are tracked, not capped: [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails)) |
 | SSR / SSG | All npm packages import safely on the server; zero hydration mismatches ([27](./27-frameworks-ssr-ssg.md)) |
 | Session ready (p75, warm CDN, 4G) | ≤ 800 ms after `initPaymentSession` |
 | Element ready after mount (p75) | ≤ 1.2 s cold, ≤ 400 ms when the session is already ready |

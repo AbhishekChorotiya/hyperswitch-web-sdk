@@ -41,7 +41,7 @@ interface TelemetryRecord {
   attributes: SafeAttributes;             // typed per event, see catalog
 }
 // Resource attributes (sent once per batch):
-// service.name="hyperswitch-web-sdk", service.version, telemetry.sdk.language="webjs",
+// service.name="hyperswitch-web", service.version, telemetry.sdk.language="webjs",
 // session.id, hyperswitch.merchant.id, hyperswitch.profile.id, hyperswitch.api.version, hyperswitch.backend.version (x-hyperswitch-version),
 // browser.brands / browser.platform / browser.mobile (Client Hints, low-entropy), hyperswitch.surface
 ```
@@ -126,7 +126,7 @@ logger ─► scrub ─► ring buffer (200) ─► batcher ─► OTLP/HTTP JSO
 ```
 
 - **Aggregation.** Elements and the overlay forward records to their controller over sibling links, and the controller sends one batch. The loader logs only integration and lifecycle events, and forwards them to the controller once it is linked.
-- **Sending:** `fetch(…, { keepalive: true })`, falling back to `navigator.sendBeacon`.
+- **Sending:** `fetch(…, { keepalive: true })`. While the page unloads, `navigator.sendBeacon` is tried first (`controller/ports/telemetry-transport.ts`).
 - **Page lifecycle:** one `visibilitychange` / `pagehide` listener per runtime. There is no `beforeunload` listener (it breaks the back-forward cache).
 - **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow, and records pushed out of the ring buffer, are reported as one `telemetry.dropped` WARN record with counts in the next batch.
 - **Failures:** a failed send is ignored and not retried (best-effort). `logger.destroy()` sends what is buffered first.

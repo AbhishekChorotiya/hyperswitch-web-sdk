@@ -48,9 +48,15 @@ const actor = createActor(
 );
 
 // Data: Zustand vanilla store owned by the engine; readers get a read-only view
+// (core/session/snapshot-store.ts)
 import { createStore } from 'zustand/vanilla';
-const snapshotStore = createStore<SessionSnapshot>()(() => initialSnapshot);
-export const readSnapshot = { getState: snapshotStore.getState, subscribe: snapshotStore.subscribe };
+export function createSnapshotStore(initial: SessionSnapshot) {
+  const store = createStore<SessionSnapshot>()(() => Object.freeze(initial));
+  return {
+    readable: { getState: store.getState, subscribe: store.subscribe },  // handed out (ReadableStore)
+    write: (next: SessionSnapshot) => store.setState(Object.freeze(next), true), // stays in the engine
+  };
+}
 ```
 
 - Owners export only the read-only view plus intent functions. `setState` never leaves the owning module.

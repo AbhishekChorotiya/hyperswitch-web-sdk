@@ -18,26 +18,27 @@ packages/
 ├─ core/                                  @hyperswitch/core  (no DOM, no React; lib: ES2022)
 │  └─ src/
 │     ├─ public/                          public API types (PaymentSession, ConfirmParams, HyperError, NextActionView, …), re-exported by hyper-js
-│     ├─ ports/                           http.ts, clock.ts, random.ts, storage.ts, telemetry-transport.ts, visibility.ts
-│     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet-provider.ts (interfaces)
+│     ├─ ports/                           http.ts, clock.ts, random.ts, storage.ts, telemetry-transport.ts, visibility.ts, device.ts
+│     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet.ts (interfaces)
 │     ├─ domain/
 │     │  ├─ money.ts                      minor units, ISO 4217 exponents
 │     │  ├─ payment-status.ts             IntentStatus classification
-│     │  ├─ payment-method.ts             public payment-method types (domain only; wire mapping lives in api/readers)
+│     │  ├─ payment.ts                    PaymentSummary, AvailablePaymentMethod (domain only; wire mapping lives in api/readers)
 │     │  ├─ address.ts
 │     │  └─ card/                         brands.ts (IIN table), card-number.ts, expiry.ts, cvc.ts
 │     ├─ validation/                      thin wrappers over card-validator, libphonenumber-js, ibantools, postcode-validator + own checksums (aba-routing.ts, cpf.ts, cnpj.ts, …)
 │     ├─ formatting/                      card-number-mask.ts, expiry-mask.ts (caret-aware, pure)
 │     ├─ api/                             the ONLY code that knows the backend wire format (doc 28)
-│     │  ├─ create-api-client.ts          own client over HttpPort + interceptor chain
-│     │  ├─ interceptors/                 request-id.ts, authorization.ts, locale.ts, client-headers.ts, trace-context.ts, timeout.ts, retry.ts, version-probe.ts, telemetry.ts
-│     │  ├─ auth-strategy.ts              publishableKeyV1 | sdkAuthorization | clientAuthV2
-│     │  ├─ capabilities/                 registry.ts + detection (which backend features exist)
-│     │  ├─ gateways/                     payments-gateway.ts (interface), v1-gateway.ts, v2-gateway.ts
-│     │  ├─ requests/                     <request>/contributors/*.ts + compose.ts (strict writer, one rule per file)
-│     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema (only fields we read) + wire → domain
-│     │  └─ errors.ts                     error envelope → HyperError
-│     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand), events.ts
+│     │  ├─ wire/                         hand-written wire types (only fields we use) + `…NotInSpec` lists (doc 28 §3.1)
+│     │  ├─ http/                         api-client.ts (own client over HttpPort), interceptors.ts, endpoints.ts
+│     │  ├─ credential.ts                 clientSecret | sdkAuthorization → payment id + auth strategy
+│     │  ├─ capabilities.ts               which backend features exist (doc 28 §5)
+│     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
+│     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file)
+│     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain
+│     │  ├─ map-api-error.ts              error envelope / transport failure → HyperError
+│     │  └─ contract.ts                   readers + endpoints for contract-manifest.json
+│     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand)
 │     ├─ forms/                           (doc 24)
 │     │  ├─ cac/                          compile-cac-config.ts, evaluate-cac.ts
 │     │  ├─ sources/                      superposition-source.ts, required-fields-source.ts
@@ -52,10 +53,10 @@ packages/
 │     ├─ tokenize/                        run-tokenize.ts
 │     ├─ next-action/                     resolve-next-action.ts, views.ts, resolvers/<type>.ts, poll-policy.ts
 │     ├─ wallets/                         session-token parsing, sdk-next-action routing, amount checks
-│     ├─ flags/                           registry.ts: typed remote flags from checkout_sdk.* (doc 28 §6.4)
-│     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts
-│     ├─ errors/                          hyper-error.ts, codes.ts
-│     └─ lib/                             result.ts, async.ts (timeout, retry, poll with AbortSignal), ids.ts (uuid v7 via RandomPort)
+│     ├─ flags/                           registry.ts: on/off remote flags from checkout_sdk.* (doc 28 §6.4)
+│     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts, console-transport.ts
+│     ├─ errors/                          hyper-error.ts, integration-error.ts, codes.ts
+│     └─ lib/                             result.ts, async.ts (timeout, retry, poll with AbortSignal), ids.ts (uuid v7 via RandomPort), sensitive.ts
 ├─ core-react/                            @hyperswitch/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native
 ├─ assets/                                @hyperswitch/assets
@@ -63,19 +64,20 @@ packages/
 │  ├─ tokens/                             DTCG: base.tokens.json, themes/<name>.<scheme>.tokens.json
 │  ├─ geo/subdivisions/<cc>.json          ISO 3166-2
 │  └─ icons/                              card-brands/, payment-methods/, banks/ (SVG)
-└─ wire/                                  @hyperswitch/wire (importable only from core/api, lint-enforced)
-   ├─ generated/                          openapi-typescript output from api-reference/v1 and v2 specs (synced by the wire bot, doc 28 §7)
-   ├─ manual/                             zod schemas for endpoints missing from the specs (sdk config, calculate_tax)
+└─ wire/                                  @hyperswitch/wire (private: checks core/api/wire against the spec, doc 28 §3.1)
+   ├─ backend.json                        pinned backend tag + spec SHA-256
+   ├─ src/generated/                      openapi-typescript output of the pinned spec (synced by wire-sync, doc 28 §7)
+   ├─ src/checks/                         one check per wire type + one for ENDPOINTS
    └─ contract-manifest.json              endpoints + fields the SDK uses (generated; shared with backend CI)
-tooling/                                  tsconfig presets (core: lib ES2022, no DOM), eslint config
-scripts/                                  wire sync, contract manifest
+tooling/                                  tsconfig presets (core: lib ES2022, no DOM), eslint-config, eslint-plugin, vite-config
+scripts/                                  contract-manifest.js (the spec download is packages/wire/scripts/generate.js)
 fixtures/                                 anonymized backend responses, CAC conformance cases, golden form schemas
 AGENTS.md · CONTRIBUTING.md · SECURITY.md
 ```
 
 The web SDK imports these as npm packages (`@hyperswitch/core`, …), pinned through the pnpm catalog.
 
-`exports` subpaths: `@hyperswitch/core/{public,session,api,forms,validation,domain,next-action,telemetry,errors,ports,providers}`. `sideEffects: false`.
+`exports` subpaths: `@hyperswitch/core/{public,errors,lib,ports,domain,api,session,telemetry,flags,providers}` today; `forms`, `validation` and `next-action` are added with those features. `sideEffects: false`.
 
 ## 3. `hyperswitch-web-sdk`
 
@@ -88,18 +90,16 @@ apps/
 │     │  ├─ api/                          hyper.ts, payment-session-proxy.ts, payment-method-session-proxy.ts,
 │     │  │                                elements.ts, element.ts, wallets-proxy.ts
 │     │  ├─ options/                      merchant option schemas + normalization
-│     │  ├─ frames/                       create-frame.ts, frame-registry.ts, overlay-host.ts, auto-height.ts
-│     │  ├─ links/                        controller-link.ts, element-link.ts, overlay-link.ts
+│     │  ├─ frames/                       create-controller-frame.ts, preconnect.ts, frame-registry.ts, overlay-host.ts, auto-height.ts
 │     │  ├─ navigation/                   navigate.ts (URL policy re-check)
 │     │  ├─ wallet-bridge/                apple-pay-bridge.ts, google-pay-bridge.ts (headless sheets)
 │     │  └─ workarounds/
 │     ├─ controller/                      SDK origin, hidden
 │     │  ├─ main.ts
-│     │  ├─ ports/                        fetch-http.ts, beacon-telemetry.ts, session-storage.ts, page-visibility.ts
+│     │  ├─ ports/                        browser-ports.ts (clock, random, device), fetch-http.ts, telemetry-transport.ts, session-storage.ts, page-visibility.ts
 │     │  ├─ providers/                    element-secure-input.ts, overlay-presenter.ts, merchant-presenter.ts
-│     │  ├─ links/                        loader-link.ts, element-link.ts, overlay-link.ts
 │     │  └─ workarounds/
-│     ├─ elements/                        SDK origin, visible
+│     ├─ element/                         SDK origin, visible
 │     │  ├─ main.ts                       reads boot params → lazy-loads element type
 │     │  ├─ payment/                      payment-element.tsx, layouts/, method-list/, saved-methods/, save-consent/
 │     │  ├─ card/                         card-element.tsx, fields/ (card-number, card-expiry, card-cvc, cardholder-name)
@@ -110,15 +110,17 @@ apps/
 │     ├─ overlay/                         SDK origin, fullscreen
 │     │  ├─ main.ts
 │     │  └─ views/                        three-ds-challenge/, qr-code/, voucher/, bank-transfer/, wait/, app-redirect/, popup-gate/
-│     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/)
-│     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, handshake.ts, foreign-window.ts, messages/*.ts, schemas/
+│     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/ and api-origin.ts)
+│     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end), handshake.ts,
+│     │  │                                sibling-handshake.ts, boot-params.ts, foreign-window.ts, messages/*.ts
 │     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (text-field, select, …)
 │     │  ├─ theme/                        token normalize/resolve, part compiler, sanitizer, cascade layers, adopted-stylesheets
 │     │  ├─ styles/                       tailwind entry (generated @theme from tokens, @layer order)
 │     │  ├─ i18n/                         locale resolver, react-intl provider (precompiled catalogs)
 │     │  ├─ a11y/                         live-region.ts, focus.ts
 │     │  ├─ dom/                          safe DOM helpers, script-loader.ts
-│     │  └─ config/                       build-time config
+│     │  └─ api-origin.ts                 allowed API origins (loader and controller both check)
+│     ├─ config/                          build-config.d.ts (build-time defines)
 │     ├─ types/                           ambient types for Apple Pay JS, Google Pay, PayPal, …
 │     └─ html/                            controller.html, element.html, overlay.html (+ build-time prerendered skeletons)
 └─ playground/
@@ -126,7 +128,8 @@ packages/
 ├─ hyper-js/                              @hyperswitch/hyper-js: loadHyper() + re-export of the public types from @hyperswitch/core/public (SSR-safe)
 ├─ react/                                 @hyperswitch/react: providers, element components, hooks ('use client')
 └─ vue/ · angular/ · svelte/              merchant bindings (P1/P2)
-tooling/                                  eslint-config, eslint-plugin-hyperswitch, tsconfig presets, vite presets, size-limit presets
+tooling/                                  eslint-config, eslint-plugin (@repo/eslint-plugin, rules `hyperswitch/*`), tsconfig, vite-config
+scripts/                                  link-core.js, size-report.js, ssr-smoke.js
 examples/                                 next-app-router, react-router, vite-spa, nuxt, sveltekit, angular-ssr, astro, html
 AGENTS.md                                 conventions for contributors and AI assistants (doc 26 §13)
 docs/                                     design docs
@@ -148,23 +151,23 @@ next-action/
 
 ## 5. Dependency rules
 
-Enforced with `eslint-plugin-boundaries` + `dependency-cruiser`:
+The target rules (the `boundaries()` lint helper enforces the runtime folders today, [20 §2](./20-developer-experience.md#2-tooling); finer `shared/*` and `core/*` subpath rules are added as those folders appear):
 
-| From ↓ / may import → (`core/*` = the `@hyperswitch/core` package) | core/domain | core features | shared/protocol | shared/ui,theme,i18n | loader | controller | elements | overlay |
+| From ↓ / may import → (`core/*` = the `@hyperswitch/core` package) | core/domain | core features | shared/protocol | shared/ui,theme,i18n | loader | controller | element | overlay |
 |---|---|---|---|---|---|---|---|---|
 | core/domain | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | core features | ✓ | ✓ (via index, acyclic) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| loader | types | types (`public`) | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
+| loader | types | `public` (types + `IntegrationError`); `session` types | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | controller | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ | ✗ |
-| elements | ✓ | `validation`, `formatting`, `forms` (runtime only), `domain`, `public`; `@hyperswitch/core-react` | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
+| element | ✓ | `validation`, `formatting`, `forms` (runtime only), `domain`, `public`; `@hyperswitch/core-react` | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
 | overlay | ✓ | `public` (NextActionView) | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
 
 Also enforced:
-- No cycles.
-- No default exports.
+- No default exports (`no-restricted-syntax`).
+- No cycles (planned: `dependency-cruiser`).
 - `index.ts` barrels only at feature boundaries.
 - `loader/**` cannot import `core/api`, `core/confirm` or `core/forms` (it stays small and holds no data).
-- Only `core/api/**` can import `@hyperswitch/wire`. Everything else uses domain types ([28 §2](./28-contract-evolution-and-changeability.md#2-architecture-an-anti-corruption-layer)).
+- Only `core/api/**` can import `core/api/wire`. Everything else uses domain types ([28 §2](./28-contract-evolution-and-changeability.md#2-architecture-an-anti-corruption-layer)).
 
 ## 6. Build outputs (CDN)
 
@@ -172,7 +175,7 @@ Also enforced:
 /v1/hyper.js                      evergreen within major (short cache)
 /v1.4.2/hyper.js                  pinned, immutable, SRI published
 /v1.4.2/{controller,element,overlay}.html
-/v1.4.2/assets/[name].[hash].{js,css}
+/v1.4.2/assets/[name]-[hash].{js,css}
 /v1.4.2/locales/[lang].[hash].json
 /v1.4.2/tokens/[theme].[hash].json
 /v1.4.2/manifest.json             file list + sha384

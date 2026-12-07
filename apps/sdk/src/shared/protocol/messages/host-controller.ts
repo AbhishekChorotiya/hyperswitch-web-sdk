@@ -81,7 +81,3 @@ export const hostToControllerEvents = {
 export const controllerToHostEvents = {
   "session.snapshot": sessionSnapshotSchema,
 } satisfies EventMap;
-
-export type HostToControllerRequests = typeof hostToControllerRequests;
-export type HostToControllerEvents = typeof hostToControllerEvents;
-export type ControllerToHostEvents = typeof controllerToHostEvents;

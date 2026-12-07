@@ -179,7 +179,7 @@ interface PaymentSummary {
   id: string;
   status: PaymentStatus;
   amount: number;              // minor units, includes tax/shipping when the server returns them
-  currency: string;
+  currency?: string;           // ISO 4217; the backend may omit it
   merchantName?: string;
   kind: 'payment' | 'setup' | 'payment-and-save' | 'recurring';  // from payment_type / mandate
   returnUrl?: string;          // server default
@@ -189,7 +189,7 @@ interface PaymentSummary {
 
 `initPaymentSession` resolves when the required data is ready. It rejects:
 - with `IntegrationError` for a bad credential (`invalid_credential`, `credential_key_mismatch`, `invalid_publishable_key`);
-- with a **`HyperError`** (`network_error` / `api_error`, `retryable: true`) when the network or server failed after the built-in retries. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`).
+- with a **`HyperError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries. Its `retryable` flag says whether trying again can help. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`).
 
 An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`. A payment that is already terminal (for example `succeeded`) resolves with `state: 'completed'`.
 
@@ -197,7 +197,7 @@ An expired session **resolves** with `state: 'expired'` (it is an expected situa
 try {
   session = await hyper.initPaymentSession({ clientSecret });
 } catch (error) {
-  if (isHyperError(error)) showRetry(error.message);   // network / server, retryable
+  if (isHyperError(error)) showRetry(error.message);   // network / server failure
   else throw error;                                     // IntegrationError: fix the integration
 }
 ```
