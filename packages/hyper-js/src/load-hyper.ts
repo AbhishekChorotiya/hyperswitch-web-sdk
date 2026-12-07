@@ -58,10 +58,13 @@ function scriptUrl(
   if (integrity !== undefined && version === undefined) {
     throw new IntegrationError("invalid_option", "loadHyper(): `integrity` requires `version`.");
   }
-  if (!URL.canParse(sdkOrigin)) {
+  let url: URL;
+  try {
+    // Not `URL.canParse`: Safari 16 does not have it.
+    url = new URL(sdkOrigin);
+  } catch {
     throw new IntegrationError("invalid_option", "loadHyper(): `sdkOrigin` must be a URL.");
   }
-  const url = new URL(sdkOrigin);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
     throw new IntegrationError("invalid_option", "loadHyper(): `sdkOrigin` must be https.");
   }

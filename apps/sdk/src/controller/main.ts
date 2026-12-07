@@ -28,6 +28,7 @@ function startController(boot: FrameBootParams): void {
   const expectedFrames = new Set<string>();
   const siblings = new Map<string, ElementSiblingLink>();
   let engine: SessionEngine | undefined;
+  let isInitStarted = false;
 
   const reportRejection = ({ channel, type, reason }: RejectedMessage): void => {
     logger.log(
@@ -79,6 +80,11 @@ function startController(boot: FrameBootParams): void {
     const host = createHostLink(port, reportRejection);
 
     host.handle("session.init", async (request) => {
+      // One engine per frame: a second engine would leak and mix its snapshots with the first.
+      if (isInitStarted) {
+        throw new IntegrationError("invalid_option", "session.init was already called.");
+      }
+      isInitStarted = true;
       // SECURITY: the credential goes to this origin; never trust the loader's check alone.
       if (!isAllowedApiOrigin(request.apiBaseUrl)) {
         throw new IntegrationError("invalid_option", "Hyper(): `apiBaseUrl` must be https.");

@@ -8,6 +8,10 @@ const httpsUrl = z
   .url({ protocol: /^https?$/ })
   .refine((value) => value.startsWith("https:") || isLocalhost(new URL(value).origin), {
     message: "must be https (http is allowed only for localhost)",
+  })
+  // Build values ship in the public bundle; `fetch` also rejects URLs with credentials.
+  .refine((value) => !new URL(value).username && !new URL(value).password, {
+    message: "must not contain credentials",
   });
 const httpsOrigin = httpsUrl.transform((value) => new URL(value).origin);
 

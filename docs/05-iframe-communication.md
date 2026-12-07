@@ -101,6 +101,8 @@ A hello for a frame that has not been announced yet is refused (its port is clos
 
 ### 4.3 Foreign windows
 
+Added with redirect / 3DS (M1).
+
 ```ts
 // SECURITY: only the exact nested window and origin(s) are accepted.
 listenToForeignWindow({
@@ -127,6 +129,7 @@ interface Envelope<Type extends string, Payload> {
   type: Type;            // 'session.confirm'
   id: number;            // per-channel monotonic
   replyTo?: number;      // response correlation
+  isError?: true;        // the request failed; payload is ErrorPayload
   flowId?: string;
   payload: Payload;
 }
@@ -154,6 +157,8 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 - Sibling links are created with `AllowsSensitive = true`: both ends are on the SDK origin, so their payloads may contain `Sensitive` values. All link factories live in `shared/protocol/links.ts`, so both ends of a link always use the same message maps.
 
 ## 6. Message catalog (protocol v1)
+
+M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, `element.ready` and `session.view`. The other messages are added with their features. Today's `SessionSnapshot` has no saved methods yet.
 
 ### Loader ↔ Controller (host link)
 

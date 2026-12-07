@@ -22,7 +22,7 @@ Wire types live in `core/api/wire` (`*Wire` types, `snake_case`). They are hand-
 
 ### 1.2 Auth strategy per call
 
-The strategy is chosen **once per session** from the credential type (`Credential.type` in `core/api/credential.ts`; `clientSecret` means `publishableKeyV1`) and applied by the `authorization` interceptor:
+The strategy is chosen **once per session** from the credential type (`Credential.type` in `core/api/credential.ts`; `clientSecret` means `publishableKeyV1`) and applied by the `withAuthorization` interceptor:
 
 | Strategy | Request headers | Credential in request |
 |---|---|---|
@@ -288,7 +288,7 @@ function shouldSendCustomerAcceptance(ctx): boolean {
   if (paymentType === 'setup_mandate' || paymentType === 'new_mandate' || mandatePayment) return true; // mandate: consent shown as terms
   if (ctx.method.kind === 'saved') return false;                         // reusing a token, no new consent
   if (isGuest) return false;                                             // nothing to save to
-  return ctx.saveConsentChecked && ctx.method.saveSupport !== 'no';          // customer ticked "save"
+  return ctx.saveConsentChecked && ctx.method.saveSupport !== 'no';      // customer ticked "save"
 }
 // value: { acceptance_type: 'online', accepted_at: <ISO 8601 now>, online: { user_agent: navigator.userAgent } }
 // (ip_address filled server-side; CustomerAcceptance has deny_unknown_fields)
@@ -370,7 +370,7 @@ The SDK reads only `error.code` (the `type` / `error_type` and `message` fields 
 ## 8. Network policy
 
 - **Timeouts:** list and config 10 s, confirm 30 s, others 15 s. Everything can be aborted.
-- **Retries:** only idempotent GETs (E1, E2, E5, E8, E12), after a network failure, timeout or 5xx: up to 2 extra attempts, 300 ms then 600 ms apart (`retry` interceptor).
+- **Retries:** only idempotent GETs (E1, E2, E5, E8, E12), after a network failure, timeout or 5xx: up to 2 extra attempts, 300 ms then 600 ms apart (`withRetry` interceptor).
   - POSTs are never retried automatically.
   - Confirm uses **reconciliation** through E5 after a network failure ([11](./11-payment-flow-and-next-actions.md)).
   - E3 (session tokens) may be retried once, because it is read-like on the server side.

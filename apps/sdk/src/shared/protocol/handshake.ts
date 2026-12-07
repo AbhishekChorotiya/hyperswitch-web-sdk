@@ -228,7 +228,7 @@ export function connectToController(
 /**
  * Controller side of the sibling link. Calls `onLink` for every sibling that says hello with
  * this controller's id and a frame id the loader announced through `frame.expect`.
- * Returns `forget(frameId)`, for a frame that is gone, and `stop()`.
+ * Returns `forget(frameId)`, for a frame that is gone. Listens until the frame is removed.
  *
  * A repeated hello with the same nonce is a retry and is ignored. A new nonce for a known frame
  * id means that frame reloaded, so it is linked again and the caller replaces the old link.
@@ -247,7 +247,7 @@ export function acceptSiblingLinks(
     isExpected: (frameId: string) => boolean;
     onLink: (link: { frameId: string; port: MessagePort }) => void;
   },
-): { forget: (frameId: string) => void; stop: () => void } {
+): { forget: (frameId: string) => void } {
   const nonceByFrame = new Map<string, string>();
 
   const onMessage = (event: MessageEvent): void => {
@@ -270,10 +270,5 @@ export function acceptSiblingLinks(
   };
 
   window.addEventListener("message", onMessage);
-  return {
-    forget: (frameId) => nonceByFrame.delete(frameId),
-    stop: () => {
-      window.removeEventListener("message", onMessage);
-    },
-  };
+  return { forget: (frameId) => nonceByFrame.delete(frameId) };
 }

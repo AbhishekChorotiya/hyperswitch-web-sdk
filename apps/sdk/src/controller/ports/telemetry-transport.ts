@@ -8,17 +8,18 @@ export const noTelemetry: TelemetryTransportPort = {
 
 /**
  * Sends batches as JSON to the build-time telemetry endpoint (doc 08 §7). `keepalive` lets a
- * send finish while the page unloads. `sendBeacon` is not used: it can only send `text/plain`
+ * send finish while the page unloads; it is used only then, because all keepalive requests in
+ * flight share a 64 KiB limit. `sendBeacon` is not used: it can only send `text/plain`
  * cross-origin, which OTLP/HTTP collectors reject.
  */
 export function createTelemetryTransport(endpoint: string): TelemetryTransportPort {
   return {
-    async send(batch: TelemetryBatch) {
+    async send(batch: TelemetryBatch, { isUnloading }) {
       await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(batch),
-        keepalive: true,
+        keepalive: isUnloading,
         credentials: "omit",
       });
     },

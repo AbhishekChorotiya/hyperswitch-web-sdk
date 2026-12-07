@@ -13,6 +13,8 @@
 
 The repository layout, package manager and build tools are decided in [29](./29-repository-build-and-toolchain.md). This doc shows the folders inside the packages and apps of both repos.
 
+The trees below are the target layout. Folders and files that do not exist yet are added with their features ([22](./22-roadmap.md)).
+
 ```
 packages/
 ├─ core/                                  @hyperswitch/core  (no DOM, no React; lib: ES2022)
@@ -96,7 +98,7 @@ apps/
 │     │  └─ workarounds/
 │     ├─ controller/                      SDK origin, hidden
 │     │  ├─ main.ts
-│     │  ├─ ports/                        browser-ports.ts (clock, random, device), fetch-http.ts, telemetry-transport.ts, session-storage.ts, page-visibility.ts
+│     │  ├─ ports/                        browser-ports.ts (clock, random, device), fetch-http.ts, telemetry-transport.ts (session-storage.ts, page-visibility.ts in M1)
 │     │  ├─ providers/                    element-secure-input.ts, overlay-presenter.ts, merchant-presenter.ts
 │     │  └─ workarounds/
 │     ├─ element/                         SDK origin, visible
@@ -110,7 +112,7 @@ apps/
 │     ├─ overlay/                         SDK origin, fullscreen
 │     │  ├─ main.ts
 │     │  └─ views/                        three-ds-challenge/, qr-code/, voucher/, bank-transfer/, wait/, app-redirect/, popup-gate/
-│     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/ and api-origin.ts)
+│     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/, random-hex.ts and api-origin.ts)
 │     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end),
 │     │  │                                handshake.ts (host + sibling), boot-params.ts, messages/*.ts (foreign-window.ts added with redirect / 3DS, M1)
 │     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (text-field, select, …)

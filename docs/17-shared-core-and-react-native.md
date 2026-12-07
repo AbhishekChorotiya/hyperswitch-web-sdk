@@ -12,7 +12,7 @@
 | Confirm / tokenize pipelines | ✓ | | |
 | Next-action resolvers + poll policies | ✓ | Overlay / merchant presenters | Native presenter (+ 3DS SDK) |
 | Wallet token parsing, sheet requests, `sdk_next_action` routing | ✓ | Apple Pay JS / Google Pay JS runtimes | PassKit / Google Pay native runtimes |
-| Telemetry (catalog, redaction, batching) | ✓ | fetch/beacon transport | native HTTP transport |
+| Telemetry (catalog, redaction, batching) | ✓ | fetch (keepalive) transport | native HTTP transport |
 | Locales, design tokens, subdivisions, icons | `@hyperswitch/assets` | | |
 | React hooks over core | `@hyperswitch/core-react` | used by frames | used by RN screens |
 | UI components | ✗ | React DOM + React Aria + Tailwind | RN components |
@@ -21,6 +21,7 @@
 ## 2. What a platform implements
 
 ```ts
+// Target shape; M0 has only http, clock, random, device and telemetryTransport (see below).
 interface PlatformPorts {
   http: HttpPort;
   clock: ClockPort;                    // also implements XState's Clock (setTimeout / clearTimeout)

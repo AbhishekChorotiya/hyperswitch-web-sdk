@@ -122,7 +122,7 @@ interface TelemetryCatalog {
 
 ```
 logger ─► scrub ─► batcher ─► OTLP/HTTP JSON
-                                         flush: 20 records | 5 s idle | severity ≥ ERROR | visibilitychange=hidden | pagehide | before navigation
+                   flush: 20 records | 5 s idle | severity ≥ ERROR | visibilitychange=hidden | pagehide | before navigation
 ```
 
 - **Aggregation.** Elements and the overlay forward records to their controller over sibling links, and the controller sends one batch. The loader logs only integration and lifecycle events, and forwards them to the controller once it is linked.

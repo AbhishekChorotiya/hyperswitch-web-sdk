@@ -55,7 +55,6 @@ export class IntegrationError extends Error {
     });
     readonly code: IntegrationErrorCode;
     readonly docsUrl: string;
-    // (undocumented)
     readonly name = "IntegrationError";
 }
 

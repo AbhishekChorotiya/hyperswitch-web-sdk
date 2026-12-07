@@ -89,7 +89,8 @@ export async function initPaymentSession(
 
 /**
  * `initPaymentSession` rejects with `IntegrationError`, a `HyperError` or the abort reason
- * (doc 14 §1). A frame that does not answer is a retryable `internal_error`.
+ * (doc 14 §1). Frame failures become `internal_error`; only a frame that did not answer is
+ * worth retrying, not one that rejected the message.
  */
 function toPublicError(error: unknown): unknown {
   if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
@@ -97,6 +98,9 @@ function toPublicError(error: unknown): unknown {
     type: "api_error",
     code: "internal_error",
     message: "Something went wrong. Try again.",
-    isRetryable: true,
+    isRetryable:
+      error instanceof HandshakeError ||
+      error.code === "rpc_timeout" ||
+      error.code === "rpc_closed",
   } satisfies HyperError;
 }

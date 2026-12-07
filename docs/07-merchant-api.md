@@ -2,6 +2,7 @@
 
 The public API is a **contract**. This doc is the source for the `@hyperswitch/hyper-js` types.
 It is designed from first principles: **put each input where the data is owned.** It does not copy the ReScript SDK or any other SDK.
+This doc describes the target API. Items are added with their features ([22](./22-roadmap.md)); the code in `@hyperswitch/core/public` shows what exists today.
 
 ---
 

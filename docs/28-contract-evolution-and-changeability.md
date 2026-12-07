@@ -105,9 +105,9 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 ```ts
 type CapabilityName =
   | 'clientPaymentMethodList'      // GET /payments/{id}/client
-  | 'superpositionSdkConfig'       // GET /v1/sdk/configs/{platform}/sdk_config.json
-  | 'resolvedSdkConfig'            // resolved_configs filled (ask B8)
-  | 'routedConnectorBeforeConfirm' // ask B7
+  | 'superpositionSdkConfig'       // planned: GET /v1/sdk/configs/{platform}/sdk_config.json
+  | 'resolvedSdkConfig'            // planned: resolved_configs filled (ask B8)
+  | 'routedConnectorBeforeConfirm' // planned: ask B7
   | …;
 
 interface CapabilityDefinition {
@@ -163,7 +163,7 @@ const client = createApiClient({
   baseUrl,
   http: ports.http,
   interceptors: [
-    withCapabilityProbe(capabilities, onCapabilityMissing), // sees final responses (§5)
+    withCapabilityProbe(capabilities, onCapabilityMissing),  // sees final responses (§5)
     withClientHeaders(client),                               // version, platform, locale, browser
     withAuthorization(credential, publishableKey),
     withRetry(clock),                                        // GETs only
@@ -182,7 +182,7 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 - Use them to:
   - roll out a new flow variant gradually (e.g. `confirmEligibilityPreflight`)
   - switch off a broken resolver or wallet without a release (kill switch)
-- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags(today)` lists flags past `removeBy`; a CI check fails on them.
+- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags(today)` lists flags past `removeBy`; a CI check fails on them (both added with the registry).
 
 ### 6.5 Internal contracts are free to change
 

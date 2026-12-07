@@ -73,7 +73,7 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 | Backend code | Result |
 |---|---|
 | `IR_01` | `IntegrationError('invalid_publishable_key')` |
-| `IR_04`, `IR_05`, `IR_06`, `IR_07` | `internal_error` (`api_error`; an SDK bug); logged as `exception` |
+| `IR_04`, `IR_05`, `IR_06`, `IR_07` | `internal_error` (`api_error`; an SDK bug) |
 | `IR_08`, `IR_52` | `session_expired` |
 | `IR_09` | `IntegrationError('invalid_credential')` |
 | `IR_14` | reconcile: retrieve and return the current state |
