@@ -45,8 +45,8 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript for the spec check (ADR-024, ADR-025); FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
 - **Consequences:** Larger frame bundles (tracked, not capped; doc 15). Shared React hooks with the RN team. Each new runtime dependency must pass the doc 26 §1 checklist. Supersedes the earlier "Preact + in-house store + Valibot" proposal.
 
-### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`) — accepted
-- Built in the `hyperswitch-sdk-core` repo (ADR-023). The web SDK and React Native consume them from npm instead of a git submodule. `@hyperswitch/wire` lives there too but is private (ADR-025).
+### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`) — superseded by ADR-026
+- Built in the `hyperswitch-sdk-core` repo (ADR-023). Now included as a git submodule instead of npm packages (ADR-026).
 
 ### ADR-017 · Headless wallet sheets run in the merchant page via the loader bridge; tokens forwarded sealed — accepted
 - **Context:** User activation for Apple Pay and Google Pay sheets lives in the frame that received the click. Headless merchants own their buttons.
@@ -71,9 +71,9 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Consequences:** Most backend changes touch one or two files, found by the compiler. Each SDK release supports backends from the last 12 months.
 
 ### ADR-023 · Two repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`); pnpm + Turborepo + Vite + Changesets — accepted
-- **Context:** Core and web change together (contract changes, refactors). RN has native toolchains. We publish several npm packages and one CDN artifact. Supply-chain safety is required.
-- **Decision:** `hyperswitch-sdk-core` holds the platform-neutral packages; `hyperswitch-web-sdk` holds the web SDK, bindings, examples and the design docs. Both use pnpm (catalogs, release-age delay, build allowlist), Turborepo (cached, affected-only tasks), Vite 8, TypeScript 6 with project references and API Extractor, Vitest, Changesets, npm trusted publishing, Lefthook, Renovate and GitHub Actions. Web and RN consume core as versioned packages (doc 29).
-- **Consequences:** Core changes reach web through local linking, per-PR preview packages and canaries (doc 29 §3.2). If coordinated cross-repo PRs become a weekly burden, merge core into the web repo; package names stay the same. Move to TypeScript 7 when typescript-eslint and API Extractor support it.
+- **Context:** Core and web change together (contract changes, refactors). RN has native toolchains. We publish merchant npm packages and one CDN artifact. Supply-chain safety is required.
+- **Decision:** `hyperswitch-sdk-core` holds the platform-neutral packages; `hyperswitch-web-sdk` holds the web SDK, bindings, examples and the design docs. Both use pnpm (catalogs, release-age delay, build allowlist), Turborepo (cached, affected-only tasks), Vite 8, TypeScript 6 with project references and API Extractor, Vitest, Lefthook, Renovate and GitHub Actions; the web repo adds Changesets and npm trusted publishing for the merchant packages (doc 29).
+- **Consequences:** Core reaches web and RN as a git submodule (ADR-026, doc 29 §3.2). If coordinated cross-repo PRs become a weekly burden, merge core into the web repo. Move to TypeScript 7 when typescript-eslint and API Extractor support it.
 
 ### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
 - **Context:** Core must run unchanged on web and React Native, with no DOM types (doc 17 §3). openapi-fetch builds `Request` / `Response` / `Headers` objects and calls the global `fetch`.
@@ -84,3 +84,9 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Context:** Wire types were generated from the pinned backend spec, and readers were bound to them. The SDK also needs fields that the spec does not have yet: backend changes developed in parallel, and endpoints the spec misses (SDK config, `calculate_tax`). Generated files cannot be edited, and pinning an unreleased spec blocks wire-sync.
 - **Decision:** Wire types are hand-written in `core/api/wire`, with only the fields the SDK uses. The private `@hyperswitch/wire` package generates types from the pinned spec and checks every wire type and endpoint against them in `pnpm check` (doc 28 §3.1). A field or endpoint the spec does not have is optional and listed in a `…NotInSpec` type with its backend PR; the check fails when an unlisted one appears, a listed one lands in the spec, or a type differs.
 - **Consequences:** Working ahead of the backend is one optional field plus one list entry. Drift is still a compile error, named by field. `@hyperswitch/wire` is no longer published and core has no dependency on it. Considered: spec overlays (more ceremony), pinning to a backend commit (blocks wire-sync), and hand-written types without a check (drift found only at runtime).
+
+### ADR-026 · Core as a git submodule, not npm packages — accepted
+- **Context:** Publishing core to npm means a release (or a preview/canary pipeline) before every core change reaches the SDKs. Core has only two consumers, web and React Native, both owned by us.
+- **Decision:** `hyperswitch-sdk-core` is included in the web and RN repos as a git submodule at `core/`. Its packages are private and never published. In the web repo, `core/packages/*` and `core/tooling/*` are pnpm workspace packages, so core resolves as `workspace:*` and the shared presets are used in place. After each push to core `main`, the `bump-consumers` workflow opens a PR in each consumer that moves the pointer. Published merchant packages bundle the core code they use (`hyper-js`: error classes and a `.d.ts` roll-up).
+- **Consequences:** A core change reaches web in one bump PR, with no release. Each SDK pins an exact, reviewed core commit. Contributors clone with `--recurse-submodules` and commit core before the pointer. Core no longer has semver or a changelog; its git history is the record. Supersedes ADR-016 and the npm parts of ADR-023.
+

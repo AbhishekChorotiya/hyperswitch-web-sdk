@@ -140,13 +140,14 @@ There is one build. The engine picks `V1Gateway` or `V2Gateway` from the credent
 ## 8. Repository strategy
 
 ```
-hyperswitch-sdk-core     (new; pnpm + Turborepo workspace, doc 29)
+hyperswitch-sdk-core     (new; pnpm + Turborepo workspace, doc 29; a git submodule of the SDK repos)
   packages/core            @hyperswitch/core        engine, domain, forms, api, telemetry (TS, no DOM, no React)
   packages/core-react      @hyperswitch/core-react  React hooks over core (web frames and React Native)
   packages/assets          @hyperswitch/assets      locales (ICU), design tokens (DTCG), ISO 3166-2 subdivisions, icons
   packages/wire            @hyperswitch/wire        private: checks core's wire types against the OpenAPI spec
 
 hyperswitch-web-sdk      (new; pnpm + Turborepo workspace, doc 29)
+  core/                    git submodule → hyperswitch-sdk-core
   apps/sdk                 loader + controller + elements + overlay (CDN artifact)
   apps/playground          demo merchant + scripted mock backend
   packages/hyper-js        @hyperswitch/hyper-js    loadHyper() + public types (SSR-safe)
@@ -157,8 +158,8 @@ hyperswitch-web-sdk      (new; pnpm + Turborepo workspace, doc 29)
 hyperswitch-client-core  (React Native, existing repo)
 ```
 
-- Web and React Native both consume core as versioned npm packages, not git submodules: semver, a changelog, and their own upgrade schedules.
-- Cross-repo changes stay fast: local linking (`pnpm link:core`), and from M1 preview packages per core PR, canaries on every merge and Renovate upgrade PRs ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
+- Web and React Native both include core as a **git submodule** at `core/`, pinned to a reviewed commit (ADR-026). Core is not published.
+- Cross-repo changes stay fast: edit core inside `core/`, and every core merge opens a bump PR in each SDK repo ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
 
 ## 9. Architectural style decisions
 
@@ -168,7 +169,7 @@ hyperswitch-client-core  (React Native, existing repo)
 | BFF / microservice for the SDK | Rejected | The backend already exposes client endpoints. A BFF adds latency and PCI scope. |
 | Single bundle | Rejected | Every merchant would pay for every method |
 | **Modular monolith per runtime + lazy chunks** | Chosen | One version, one build, payment methods and screens on demand |
-| **Two repos: shared core + web SDK; RN in its own repo; core consumed as npm packages** | Chosen | Core is a product with two equal consumers; each repo stays focused ([29](./29-repository-build-and-toolchain.md)) |
+| **Two repos: shared core + web SDK; RN in its own repo; core included as a git submodule** | Chosen | Core has two equal consumers; each repo stays focused; core changes need no release ([29](./29-repository-build-and-toolchain.md)) |
 
 ## 10. Extensibility (all registries)
 

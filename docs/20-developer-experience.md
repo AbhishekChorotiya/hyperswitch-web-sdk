@@ -5,15 +5,17 @@
 Requirements: Node.js 26 (pnpm installs it from `devEngines.runtime`) and pnpm (pinned in `package.json`).
 
 ```bash
+git clone --recurse-submodules …   # core is a git submodule at core/ (doc 29 §3.2)
 pnpm i
-pnpm link:core  # use the sibling ../hyperswitch-sdk-core checkout until core is on npm (doc 29 §3.2)
 pnpm dev        # SDK runtimes on http://localhost:9050 (SDK origin)
                 # playground on http://localhost:5252 (merchant origin; different origin on purpose)
                 # scripted mock backend on http://localhost:9060 (apps/playground/mock-server)
 pnpm check      # typecheck + lint + tests + package checks (publint, attw, API report) + size limits
 pnpm ssr:smoke  # import every built package in plain Node (after pnpm build)
 
-# core repo
+git submodule update --remote core   # move core/ to the latest core main, then commit `core`
+
+# inside core/ (the core repo)
 pnpm --filter @hyperswitch/wire generate   # regenerate the spec types the wire check uses; wire-sync runs it nightly
 pnpm contract   # rebuild contract-manifest.json (pnpm contract:check in CI)
 

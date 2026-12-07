@@ -3,10 +3,10 @@
 There are no dates yet. We estimate after M0. Each milestone ends with playground scenarios and an updated coverage matrix ([23](./23-feature-coverage.md)).
 
 ## M0 · Foundations
-- [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`), `pnpm link:core`.
-- [ ] Repos, remaining (moved to M1, needs accounts and infrastructure): self-hosted Turborepo remote cache, `preview` (pkg.pr.new) and `canary` workflows, npm scope + trusted publishing (enable `NPM_PUBLISH_ENABLED`).
+- [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`). Core is a git submodule of the web repo (ADR-026), with a `bump-consumers` PR per core merge.
+- [ ] Repos, remaining (moved to M1, needs accounts and infrastructure): self-hosted Turborepo remote cache, npm scope + trusted publishing for the merchant packages (enable `NPM_PUBLISH_ENABLED`), `CONSUMERS_TOKEN` secret for `bump-consumers`.
 - [x] Tooling: tsconfig presets, ESLint + naming-convention + platform-neutral core rules, size-limit, knip, publint + Are The Types Wrong, Renovate, `AGENTS.md`.
-- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in `tooling/eslint-config`), custom security rules (`tooling/eslint-plugin`), API Extractor (committed `hyper-js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
+- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in core's `tooling/eslint-config`), custom security rules (core's `tooling/eslint-plugin`), API Extractor (committed `hyper-js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
 - [x] Core lib: result, async (abort/timeout/retry/poll), ids.
 - [x] Core lib, part 2: session lifecycle as an XState machine on `ClockPort` (`startSessionMachine`), snapshot store on `zustand/vanilla` (engine is the only writer), Zod readers typed by the wire types.
 - [x] Contract layer, part 1: hand-written wire types checked against the pinned backend spec (`@hyperswitch/wire`, ADR-025), `HttpPort`, API client + interceptor chain (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), request composer, v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
@@ -24,7 +24,7 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `hyper.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
 
 ## M1 · Session engine + cards (v1)
-- [ ] Carried over from M0: Storybook (React + Vite, a11y and interactions addons, in `apps/sdk`); self-hosted Turborepo remote cache; `preview` and `canary` workflows; npm scope + trusted publishing.
+- [ ] Carried over from M0: Storybook (React + Vite, a11y and interactions addons, in `apps/sdk`); self-hosted Turborepo remote cache; npm scope + trusted publishing for the merchant packages.
 - [ ] E2/E4/E5 wire types, readers and contributors (E1, auth, headers and error mapping are done in M0).
 - [ ] Session machine, part 2: `busy` (flows), `refresh`, `retrievePayment`, saved methods; providers in the engine config.
 - [ ] Card brands, validation, masking.

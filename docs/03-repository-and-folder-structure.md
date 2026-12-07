@@ -75,7 +75,7 @@ fixtures/                                 anonymized backend responses, CAC conf
 AGENTS.md · CONTRIBUTING.md · SECURITY.md
 ```
 
-The web SDK imports these as npm packages (`@hyperswitch/core`, …), pinned through the pnpm catalog.
+The SDK repos include this repo as a git submodule at `core/` (ADR-026); its packages are workspace packages there, imported as `@hyperswitch/core/…`.
 
 `exports` subpaths: `@hyperswitch/core/{public,errors,lib,ports,domain,api,session,telemetry,flags,providers}` today; `forms`, `validation` and `next-action` are added with those features. `sideEffects: false`.
 

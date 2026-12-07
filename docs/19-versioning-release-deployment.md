@@ -8,7 +8,7 @@
   - `/v1.4.2/hyper.js`: pinned and immutable, with a published SRI (`sha384`) hash. For merchants who need script integrity (PCI DSS 6.4.3).
 - All runtimes load from the loader's **exact** version path, so they never skew.
 - Protocol version (`protocol: 1` in the envelope): within one deploy everything matches. Messages with another major are dropped ([05 §5](./05-iframe-communication.md#5-message-envelope)), so a mismatched frame never completes the handshake and the loader reports `frame_handshake_timeout`.
-- npm packages are versioned with Changesets and published with provenance (from M1).
+- The merchant npm packages (`@hyperswitch/hyper-js`, bindings) are versioned with Changesets and published with provenance (from M1). Core is not published; the SDK repos pin it as a git submodule (ADR-026).
 
 ## 2. Release process
 

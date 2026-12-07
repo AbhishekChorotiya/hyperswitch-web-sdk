@@ -8,7 +8,7 @@ This doc decides how the code is organized into repositories and packages, and w
 |---|---|---|
 | R1 | A change that spans core and the web SDK (for example a backend contract change) is quick: both sides can be developed, tested and released together without manual publishing | [28](./28-contract-evolution-and-changeability.md) |
 | R2 | React Native reuses core without copying code | [17](./17-shared-core-and-react-native.md) |
-| R3 | Several npm packages (core, bindings) **and** a CDN artifact, each with its own release rules | [19](./19-versioning-release-deployment.md), [27](./27-frameworks-ssr-ssg.md) |
+| R3 | Merchant npm packages (`hyper-js`, bindings) **and** a CDN artifact, each with its own release rules; core shared by two SDK repos | [19](./19-versioning-release-deployment.md), [27](./27-frameworks-ssr-ssg.md) |
 | R4 | Supply-chain safety: pinned, reviewed, delayed dependency updates; provenance | [09](./09-security-and-privacy.md) |
 | R5 | Fast feedback: only affected packages are rebuilt and tested; one command runs every check | [20](./20-developer-experience.md) |
 | R6 | Mainstream, maintained tools that contributors and AI assistants know | [26 §1](./26-tech-stack.md#1-how-we-choose) |
@@ -18,7 +18,7 @@ This doc decides how the code is organized into repositories and packages, and w
 
 | Concern | Choice | Main reason |
 |---|---|---|
-| Repository layout | **Two repos.** `hyperswitch-sdk-core`: the platform-neutral packages shared by web and React Native. `hyperswitch-web-sdk`: the web SDK, merchant bindings and examples. React Native stays in its own repo. All three consume core as versioned npm packages | Core is owned and versioned as a product of its own, used equally by web and RN (R2); each repo stays small and focused |
+| Repository layout | **Two repos.** `hyperswitch-sdk-core`: the platform-neutral code shared by web and React Native. `hyperswitch-web-sdk`: the web SDK, merchant bindings and examples. React Native stays in its own repo. Web and RN include core as a **git submodule** at `core/` (ADR-026) | Core is shared equally by web and RN (R2); a change to core reaches each SDK without a package release |
 | Package manager | **pnpm** (v12), pinned | Strict dependency isolation, workspaces + catalogs, the strongest supply-chain defaults |
 | Runtime | **Node.js 26 LTS** for development and CI; published packages support Node ≥ 22.12 | Current Active LTS; 22.12 is the first 22.x with stable `require()` of ES modules |
 | Task orchestration | **Turborepo** | Simple config, task graph, local + remote caching, `--affected` |
@@ -26,7 +26,7 @@ This doc decides how the code is organized into repositories and packages, and w
 | Type checking and declarations | **TypeScript 6.0** (`tsc -b`, project references, `isolatedDeclarations`) + **API Extractor** for the public API report (§8) | The compiler API that typescript-eslint and API Extractor need; TS 7-ready configs |
 | Tests | **Vitest** (shares the Vite config) + **Playwright** | Same transforms in tests and builds |
 | Lint / format | **ESLint** (flat) + **typescript-eslint** + **Prettier** | Type-aware rules and our custom security plugin |
-| Versioning and publishing | **Changesets** + npm **trusted publishing** (OIDC, provenance) | Standard for multi-package repos; no long-lived npm tokens |
+| Versioning and publishing | **Changesets** + npm **trusted publishing** (OIDC, provenance) for the merchant packages in the web repo. Core is not published | Standard for multi-package repos; no long-lived npm tokens |
 | Git hooks | **Lefthook** | Single binary, parallel hooks; already used by the RN repo |
 | Dependency updates | **Renovate** (understands pnpm catalogs) | Grouped, delayed, auto-merged patches |
 | CI | **GitHub Actions** | Same as the backend; free for open source |
@@ -37,34 +37,37 @@ This doc decides how the code is organized into repositories and packages, and w
 
 | Repo | Contents | Published as |
 |---|---|---|
-| **`hyperswitch-sdk-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@hyperswitch/wire`, private) | npm: `@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets` |
+| **`hyperswitch-sdk-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@hyperswitch/wire`); shared tooling presets | Not published: a git submodule (`core/`) of the web and RN repos. All packages are `private` |
 | **`hyperswitch-web-sdk`** | Web runtimes (loader, controller, elements, overlay), merchant packages and bindings, playground, examples, **and the design docs** | CDN artifact `hyper.js` + npm: `@hyperswitch/hyper-js`, `@hyperswitch/react`, `@hyperswitch/vue`, … |
 | `hyperswitch-client-core` (existing) | React Native SDK | – |
 
 ```
-hyperswitch-sdk-core/                       hyperswitch-web-sdk/
-├─ packages/                                ├─ apps/
-│  ├─ core/        @hyperswitch/core         │  ├─ sdk/          CDN artifact: loader, controller, elements, overlay (+ Storybook, M1)
-│  ├─ core-react/  @hyperswitch/core-react   │  └─ playground/   demo merchant + mock backend
-│  ├─ assets/      @hyperswitch/assets       ├─ packages/
-│  └─ wire/        @hyperswitch/wire (private)│  ├─ hyper-js/     @hyperswitch/hyper-js
-├─ tooling/        tsconfig, eslint presets  │  ├─ react/        @hyperswitch/react
-├─ scripts/        contract manifest         │  └─ vue/ · angular/ · svelte/
-├─ fixtures/       shared backend fixtures,  ├─ examples/       next-app-router, react-router, vite-spa, nuxt, …
-│                  CAC conformance cases     ├─ tooling/        tsconfig, eslint config + plugin, vite presets
-├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md ├─ docs/           design docs (this folder)
-└─ pnpm-workspace.yaml · turbo.json · …      ├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md
-                                             └─ pnpm-workspace.yaml · turbo.json · …
+hyperswitch-sdk-core/                        hyperswitch-web-sdk/
+├─ packages/                                 ├─ core/        git submodule → hyperswitch-sdk-core
+│  ├─ core/        @hyperswitch/core          ├─ apps/
+│  ├─ core-react/  @hyperswitch/core-react    │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
+│  ├─ assets/      @hyperswitch/assets        │  └─ playground/ demo merchant + mock backend
+│  └─ wire/        backend spec check         ├─ packages/
+├─ tooling/        tsconfig, ESLint config    │  ├─ hyper-js/   @hyperswitch/hyper-js (npm)
+│                  + plugin, Vite presets     │  ├─ react/      @hyperswitch/react (npm)
+├─ scripts/        contract manifest          │  └─ vue/ · angular/ · svelte/
+├─ fixtures/       shared backend fixtures,   ├─ examples/     next-app-router, react-router, vite-spa, nuxt, …
+│                  CAC conformance cases      ├─ scripts/      ssr-smoke.js, size-report.js
+├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md  ├─ docs/         design docs (this folder)
+└─ pnpm-workspace.yaml · turbo.json · …       └─ pnpm-workspace.yaml (includes core/packages/*, core/tooling/*) · …
 ```
 
 **Why two repos:**
-- `@hyperswitch/core` is a product of its own with **two equal consumers** (web and React Native). A separate repo makes its public surface, versioning and changelog explicit, and neither platform's tooling leaks into it.
-- The web repo can move fast on UI, frames and bindings without core reviewers on every PR; the core repo gets focused review from both platform teams.
-- React Native consumes core the same way the web SDK does, so neither platform is "first class".
+- Core has **two equal consumers** (web and React Native). A separate repo keeps its surface explicit, and neither platform's tooling leaks into it.
+- The web repo can move fast on UI, frames and bindings; the core repo gets focused review from both platform teams.
+- React Native uses core the same way the web SDK does, so neither platform is "first class".
 
-**Both repos use the same toolchain** (§4–§9): pnpm, Turborepo, Vite, TypeScript, Vitest, Changesets, Lefthook, Renovate and GitHub Actions. Shared presets (tsconfig, ESLint, Vite) are copied from the core repo's `tooling/` and kept in sync by Renovate-style PRs; they are small and change rarely.
+**Why a submodule, not npm packages** (ADR-026): a core change must reach the SDKs without a release for every small change. The submodule pins an exact core commit in each SDK repo, the pointer change shows up in review, and both SDKs build core from source with the same toolchain.
+- Web's pnpm workspace includes `core/packages/*` and `core/tooling/*`, so `@hyperswitch/core` resolves as `workspace:*`, and the shared presets (tsconfig, ESLint, Vite) come from `core/tooling`. There is no copy to keep in sync.
+- Core keeps its own CI (lint, typecheck, knip, spec check). The web repo does not lint or format `core/`.
+- Merchant packages must not depend on core, since it is not on npm: `@hyperswitch/hyper-js` bundles the core code it uses (the error classes, about 3 kB) and ships one `.d.ts` roll-up with the core types inlined (§8).
 
-**Why not git submodules:** submodules hide which version is used, make changes hard to review, and caused drift in the old `shared-code` setup. Core is consumed only as versioned npm packages.
+**Both repos use the same toolchain** (§4–§9): pnpm, Turborepo, Vite, TypeScript, Vitest, Lefthook, Renovate and GitHub Actions. Changesets runs only in the web repo.
 
 ### 3.2 Making cross-repo changes easy
 
@@ -72,34 +75,32 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 
 | Step | How |
 |---|---|
-| **Develop together** | Clone both repos side by side. `pnpm link:core` in the web repo points `@hyperswitch/*` to `../hyperswitch-sdk-core/packages/*` (pnpm `overrides` with `link:`), and Vite watches the linked sources, so changes in core hot-reload in the playground. `pnpm unlink:core` restores the published versions |
-| **Test a core PR in web CI** (M1) | Every core PR publishes **preview packages** (pkg.pr.new: installable URLs per commit, nothing written to the npm registry). A bot comments the URLs; a web PR can pin them in its catalog to run its full CI against the unreleased core |
-| **Release** (M1) | Merging core publishes a **canary** (`x.y.z-canary.<sha>`, `canary` dist-tag) and, through Changesets, the next stable version. Renovate in the web and RN repos opens the upgrade PR automatically |
-| **Breaking core change** | Marked `major` in the changeset; the PR description links the matching web and RN PRs. Core keeps the previous major's deprecated API for one minor release where practical |
+| **Develop together** | Work in the web repo's `core/` folder: it is a normal checkout of `hyperswitch-sdk-core`, and pnpm uses it directly, so core edits hot-reload in the playground. Run `pnpm check` in `core/` and in web |
+| **Land the change** | Push core on a branch and merge it through a core PR. Then commit the new `core` pointer in the web PR. A submodule starts on a detached commit: create a branch in `core/` before committing |
+| **Pick up others' core changes** | Every push to core `main` runs `bump-consumers`, which opens or updates a `chore(core): bump to <sha>` PR in each consumer repo (needs the `CONSUMERS_TOKEN` secret in core). That repo's CI tests it before merge. To update earlier: `git submodule update --remote core` and commit |
+| **Breaking core change** | The core PR links the matching web and RN PRs. Merge core first, then each consumer's bump PR together with its fix |
 
-**Until core is first published** (M0–M1), the web repo always runs linked: `pnpm-workspace.yaml` holds the `link:core` overrides, and web CI checks out and builds `hyperswitch-sdk-core` `main` next to it. The overrides are removed (`pnpm unlink:core`) with the first core release.
-
-**Revisit trigger:** if most changes need coordinated PRs in both repos every week, merge them into one monorepo (core packages move into `hyperswitch-web-sdk/packages/`). The package names stay the same, so consumers are not affected.
+**Revisit trigger:** if most changes need coordinated PRs in both repos every week, move core into the web repo (`packages/`) and let React Native keep the submodule pointing at that repo's `core` folder, or publish core to npm.
 
 ### 3.3 Package rules
 
 | Rule | How it is enforced |
 |---|---|
 | Dependencies between workspace packages use `workspace:*` | pnpm |
-| Every third-party version is defined once per repo, in the **catalog**; `@hyperswitch/core*` versions in the web repo are also catalog entries | `catalog:` in each `package.json`; `catalogMode: strict` makes pnpm refuse a raw version |
+| Every third-party version is defined once per repo, in the **catalog**. The web catalog also covers everything core's packages use (they are workspace packages there) | `catalog:` in each `package.json`; `catalogMode: strict` makes pnpm refuse a raw version |
 | Packages depend on each other only in the allowed direction (`core` ← `core-react`; core packages ← `apps/sdk`; `hyper-js` ← bindings) | `eslint-plugin-boundaries` + TS project references |
 | Published packages: ESM + CJS, `exports` map, `sideEffects: false`, `types` first in each condition | publint + Are The Types Wrong in CI |
-| Private packages have `"private": true` | Changesets ignores them |
+| Private packages have `"private": true`: every core package, and the web apps | Changesets versions only the published web packages |
 
 ### 3.4 Release streams
 
 | Repo | Packages | Consumers | Cadence |
 |---|---|---|---|
-| `hyperswitch-sdk-core` | `core`, `core-react`, `assets` (one `fixed` group, same version); `wire` is private and never published | web SDK, React Native | When shared code changes; from M1, canary on every merge and preview per PR |
+| `hyperswitch-sdk-core` | None (all private). Consumers pin a commit through the submodule | web SDK, React Native | Every merge to `main` opens a bump PR in each consumer |
 | `hyperswitch-web-sdk` | `hyper-js`, `react`, `vue`, `angular`, `svelte` + the CDN artifact `apps/sdk` (one `fixed` group) | Merchants | Per release ([19](./19-versioning-release-deployment.md)) |
 
 - Merchants see one version for the script and the npm packages (`hyper.js` 1.4.2 ↔ `@hyperswitch/react` 1.4.2).
-- The web SDK and RN each pin a core version and upgrade through Renovate PRs. The core version used by a web build is recorded in its `manifest.json` and in telemetry resource attributes.
+- The web SDK and RN each pin a core commit and upgrade through bump PRs. The core commit used by a web build is recorded in its `manifest.json` and in telemetry resource attributes.
 
 ## 4. Package manager: pnpm
 
@@ -228,10 +229,10 @@ Generated files are committed when they are reviewed as part of a change (spec t
 - `tsc -b` with **project references** checks the whole repo incrementally and emits declarations. `isolatedDeclarations: true` in packages keeps declarations fast to produce and readable.
 - **API Extractor** writes the committed API report of each public package (`hyper-js`, `react`, …) to `etc/<name>.api.md` ([07 §11](./07-merchant-api.md#11-governance)):
   - `hyper-js` reads the built `dist/index.d.ts` with `bundledPackages: ["@hyperswitch/core"]`, so the report shows the real shapes of the core types, not re-export lines.
+  - The same run writes the `.d.ts` roll-up `dist/hyper-js.d.ts` (and a `.d.cts` copy) with those types inlined. `exports` points at it, because core is not on npm (§3.1).
   - After changing a public type, run `pnpm --filter @hyperswitch/hyper-js api:update` and commit the report. `api:check` (part of `check:package`) fails when the report differs, so CI fails on drift.
   - `ae-forgotten-export` is an error: every type merchants see must be exported (fix it in `@hyperswitch/core/public`). Release tags (`@public`, `@beta`) are not used yet.
   - Every public symbol has TSDoc; `(undocumented)` in the report is a review finding.
-  - No `.d.ts` roll-up yet: `exports` points at the per-file `dist/index.d.ts` and `index.d.cts`.
 - Shared presets live in `tooling/tsconfig` (`base`, `library`, `dom`, `core` with `lib: ["ES2022"]` and no DOM, [17 §3](./17-shared-core-and-react-native.md#3-rules-for-core-compatibility)).
 - **Moving to TypeScript 7** (native, ~10× faster type checking): our configs avoid options that TS 7 removed, so the move is a catalog change once typescript-eslint and API Extractor support 7.x. Until then, contributors may use the native preview in their editor.
 
@@ -254,13 +255,12 @@ Generated files are committed when they are reviewed as part of a change (spec t
 
 | Workflow | Repo | Trigger | Runs |
 |---|---|---|---|
-| `ci` | both | every PR | `pnpm install --frozen-lockfile` → Prettier, ESLint, typecheck, tests, package checks and knip. Core: `turbo … --affected` + `pnpm contract:check`. Web: builds core from source first (until it is published), then `pnpm check`, the size table (`scripts/size-report.js`) and the SSR import smoke test on Node 26 and 22.12. Later: Playwright for affected apps (web) |
-| `preview` (M1) | core | every PR | Publish preview packages (pkg.pr.new) and comment the install URLs |
-| `canary` (M1) | core | every merge to `main` | Publish `canary` packages for web and RN |
+| `ci` | both | every PR | `pnpm install --frozen-lockfile` → Prettier, ESLint, typecheck, tests, package checks and knip. Core: `turbo … --affected` + `pnpm contract:check`. Web: checks out the `core` submodule at the pinned commit, then `pnpm check`, the size table (`scripts/size-report.js`) and the SSR import smoke test on Node 26 and 22.12. Later: Playwright for affected apps (web) |
+| `bump-consumers` | core | every push to `main` | Open or update a PR in each consumer repo that moves its `core` submodule to the new commit. Skipped until the `CONSUMERS_TOKEN` secret is set |
 | `wire-sync` | core | nightly + backend release tags | Pin the latest backend release, regenerate the spec types, open a PR with the check result ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
-| `release` | both | merge of the Changesets release PR (publishing is off until `NPM_PUBLISH_ENABLED`, M1) | Core: publish npm packages. Web: build per environment, verify reproducibility, publish npm packages, upload the CDN artifact, start the staged rollout. Both use OIDC trusted publishing with provenance |
+| `release` | web | merge of the Changesets release PR (publishing is off until `NPM_PUBLISH_ENABLED`, M1) | Build per environment, verify reproducibility, publish the merchant npm packages with OIDC trusted publishing and provenance, upload the CDN artifact, start the staged rollout |
 | `examples` | web | PR touching `packages/**` or `apps/sdk/**`; nightly | Build and test every example app ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)) |
-| `compat` | web | nightly | Compatibility matrix against supported backend versions, with the latest core canary |
+| `compat` | web | nightly | Compatibility matrix against supported backend versions, with core `main` |
 
 All third-party GitHub Actions are pinned by commit SHA (Renovate updates them).
 
@@ -268,8 +268,8 @@ All third-party GitHub Actions are pinned by commit SHA (Renovate updates them).
 
 | Today (ReScript repos) | New |
 |---|---|
-| npm (`package-lock.json`) in the web repo, Yarn 1 in the RN repo | pnpm in both new repos; RN keeps its own manager and consumes npm packages |
-| Shared code through a git submodule (`hyperswitch-sdk-utils`) | Versioned npm packages (`@hyperswitch/core`, `core-react`, `assets`) |
+| npm (`package-lock.json`) in the web repo, Yarn 1 in the RN repo | pnpm in both new repos; RN keeps its own manager |
+| Shared code through a git submodule (`hyperswitch-sdk-utils`) | Still a git submodule (`hyperswitch-sdk-core` at `core/`), now with its own CI, a bump PR per core merge, and no copied tooling |
 | webpack, one config with many `build:*` env scripts | Vite; environments come from one validated config input |
 | Separate v1 / v2 bundles | One build; the gateway is chosen at runtime |
 | Husky (web) / Lefthook (RN) | Lefthook |

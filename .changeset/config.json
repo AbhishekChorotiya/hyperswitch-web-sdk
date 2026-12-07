@@ -7,7 +7,7 @@
     }
   ],
   "commit": false,
-  "fixed": [],
+  "fixed": [["@hyperswitch/*"]],
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
