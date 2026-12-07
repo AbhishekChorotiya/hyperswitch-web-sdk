@@ -4,7 +4,9 @@ The demo merchant page for SDK development, on its own origin (`http://localhost
 from the SDK origin (`http://localhost:9050`) on purpose.
 
 ```sh
-pnpm dev   # from the repo root: SDK origin, playground, mock backend (port 9060)
+pnpm dev                                  # from the repo root: SDK origin, playground, mock backend (9060)
+pnpm --filter @repo/playground build      # then, for the built page:
+pnpm --filter @repo/playground start      # Express serves dist/ (start the mock separately: `mock`)
 ```
 
 ## Backends
@@ -37,8 +39,10 @@ disabled and the page says why; the mock still works.
 
 ## Merchant server
 
-`server/merchant-api.js` is a Vite plugin, so it runs in the same process as the page server
-(`pnpm dev` and `vite preview`).
+`server/server.js` is an Express app, like the ReScript demo's `server.js`: the page and the merchant
+API on one origin (`http://localhost:5252`, loopback only). In development it serves the page through
+Vite in middleware mode (HMR); with `--prod` (`pnpm start`) it serves the built `dist/`. The API is
+an Express router in `server/merchant-api.js`, rate limited to 300 requests a minute.
 
 - `GET /api/backends`: which backends work, with their publishable keys and API base URLs.
 - `POST /api/payments`: `{ backend, amount, currency, authenticationType?, customerId?,

@@ -7,6 +7,7 @@
   "scripts": {
     "build": "vite build",
     "dev": "node scripts/dev.js",
+    "start": "node server/server.js --prod",
     "mock": "node mock-server/server.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint ."
@@ -17,7 +18,10 @@
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
+    "@types/express": "catalog:",
     "eslint": "catalog:",
+    "express": "catalog:",
+    "express-rate-limit": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:"
   }
