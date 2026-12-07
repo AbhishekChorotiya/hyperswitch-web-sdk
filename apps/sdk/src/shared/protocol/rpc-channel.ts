@@ -19,17 +19,16 @@ export interface RejectedMessage {
   readonly reason: "envelope" | "unknown_type" | "schema" | "too_large" | "unexpected_reply";
 }
 
-export interface RpcChannelOptions {
+interface RpcChannelOptions {
   /** Channel name for diagnostics, for example `host-controller`. */
   readonly name: string;
   /** What the peer sends: requests this side answers, and events it accepts. */
   readonly incoming: Messages;
   /** What this side sends; its response schemas check the peer's answers. */
   readonly outgoing: Messages;
-  readonly timeoutMs?: number;
   /** Higher size limits for specific inbound types, for example `session.view` (doc 05 §5). */
   readonly maxBytesByType?: Readonly<Record<string, number>>;
-  readonly onReject?: (rejection: RejectedMessage) => void;
+  readonly onReject?: ((rejection: RejectedMessage) => void) | undefined;
 }
 
 type Input<S> = S extends z.ZodMiniType ? z.input<S> : never;
@@ -57,7 +56,7 @@ export interface RpcChannel<
   request<T extends keyof Out["requests"] & string>(
     type: T,
     payload: Payload<Input<Out["requests"][T]["request"]>, AllowsSensitive>,
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal | undefined; timeoutMs?: number },
   ): Promise<Output<Out["requests"][T]["response"]>>;
   emit<T extends keyof Out["events"] & string>(
     type: T,
@@ -80,7 +79,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  * Raised by `request()` for transport failures (`rpc_timeout`, `rpc_closed`,
  * `rpc_invalid_response`) and for remote errors other than `IntegrationError`.
  */
-class RpcError extends Error {
+export class RpcError extends Error {
   override readonly name = "RpcError";
 
   constructor(
@@ -105,14 +104,7 @@ export function createRpcChannel<
   Out extends Messages,
   AllowsSensitive extends boolean = false,
 >(port: MessagePort, options: RpcChannelOptions): RpcChannel<In, Out, AllowsSensitive> {
-  const {
-    name,
-    incoming,
-    outgoing,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
-    maxBytesByType = {},
-    onReject,
-  } = options;
+  const { name, incoming, outgoing, maxBytesByType = {}, onReject } = options;
   const handlers = new Map<string, (payload: unknown) => unknown>();
   const listeners = new Map<string, Set<(payload: unknown) => void>>();
   const pending = new Map<
@@ -122,7 +114,7 @@ export function createRpcChannel<
   let nextId = 1;
   let isClosed = false;
 
-  const reject = (type: string, reason: RejectedMessage["reason"]): void => {
+  const report = (type: string, reason: RejectedMessage["reason"]): void => {
     onReject?.({ channel: name, type, reason });
   };
 
@@ -133,19 +125,24 @@ export function createRpcChannel<
   const handleReply = (envelope: Envelope, replyTo: number): void => {
     const call = pending.get(replyTo);
     if (!call) {
-      reject(envelope.type, "unexpected_reply");
+      report(envelope.type, "unexpected_reply");
       return;
     }
     pending.delete(replyTo);
 
-    const failure = errorPayloadSchema.safeParse(envelope.payload);
-    if (failure.success) {
-      call.reject(toError(failure.data));
+    if (envelope.isError) {
+      const failure = errorPayloadSchema.safeParse(envelope.payload);
+      if (!failure.success) report(envelope.type, "schema");
+      call.reject(
+        failure.success
+          ? toError(failure.data)
+          : new RpcError("rpc_invalid_response", `Invalid error for ${call.type}`),
+      );
       return;
     }
     const response = lookup(outgoing.requests, call.type)?.response.safeParse(envelope.payload);
     if (!response?.success) {
-      reject(envelope.type, "schema");
+      report(envelope.type, "schema");
       call.reject(new RpcError("rpc_invalid_response", `Invalid response to ${call.type}`));
       return;
     }
@@ -156,7 +153,7 @@ export function createRpcChannel<
     const handler = handlers.get(envelope.type);
     if (!handler) {
       post(
-        reply(envelope, {
+        replyError(envelope, {
           error: { code: "unsupported", message: `No handler for ${envelope.type}` },
         }),
       );
@@ -164,9 +161,9 @@ export function createRpcChannel<
     }
     const parsed = spec.request.safeParse(envelope.payload);
     if (!parsed.success) {
-      reject(envelope.type, "schema");
+      report(envelope.type, "schema");
       post(
-        reply(envelope, {
+        replyError(envelope, {
           error: { code: "invalid_request", message: `Invalid ${envelope.type}` },
         }),
       );
@@ -179,7 +176,7 @@ export function createRpcChannel<
           post(reply(envelope, result));
         },
         (error: unknown) => {
-          post(reply(envelope, toErrorPayload(error)));
+          post(replyError(envelope, toErrorPayload(error)));
         },
       );
   };
@@ -187,7 +184,7 @@ export function createRpcChannel<
   const handleEvent = (envelope: Envelope, schema: z.ZodMiniType): void => {
     const parsed = schema.safeParse(envelope.payload);
     if (!parsed.success) {
-      reject(envelope.type, "schema");
+      report(envelope.type, "schema");
       return;
     }
     for (const listener of listeners.get(envelope.type) ?? []) listener(parsed.data);
@@ -196,12 +193,12 @@ export function createRpcChannel<
   const onMessage = (event: MessageEvent): void => {
     const type = typeOf(event.data);
     if (isTooLarge(event.data, lookup(maxBytesByType, type) ?? MAX_MESSAGE_BYTES)) {
-      reject(type, "too_large");
+      report(type, "too_large");
       return;
     }
     const envelope = envelopeSchema.safeParse(event.data);
     if (!envelope.success) {
-      reject("", "envelope");
+      report("", "envelope");
       return;
     }
     const message = envelope.data as Envelope;
@@ -213,14 +210,14 @@ export function createRpcChannel<
     const schema = lookup(incoming.events, message.type);
     if (spec) handleRequest(message, spec);
     else if (schema) handleEvent(message, schema);
-    else reject(message.type, "unknown_type");
+    else report(message.type, "unknown_type");
   };
 
   port.addEventListener("message", onMessage);
   port.start();
 
   return {
-    request(type, payload, { signal } = {}) {
+    request(type, payload, { signal, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
       return new Promise((resolve, rejectRequest) => {
         if (isClosed) {
           rejectRequest(new RpcError("rpc_closed", `Channel ${name} is closed`));
@@ -300,6 +297,10 @@ export function createRpcChannel<
       payload,
     };
   }
+
+  function replyError(request: Envelope, payload: ErrorPayload): Envelope {
+    return { ...reply(request, payload), isError: true };
+  }
 }
 
 /** Own-property lookup, so message types such as `constructor` never match `Object.prototype`. */
@@ -340,7 +341,8 @@ function typeOf(data: unknown): string {
 function isTooLarge(data: unknown, maxBytes: number): boolean {
   // Structured clone has no size API; the JSON length is a close, cheap upper-bound proxy.
   try {
-    return JSON.stringify(data).length > maxBytes;
+    // `JSON.stringify(undefined)` is `undefined`, although typed as a string.
+    return ((JSON.stringify(data) as string | undefined) ?? "").length > maxBytes;
   } catch {
     return true;
   }

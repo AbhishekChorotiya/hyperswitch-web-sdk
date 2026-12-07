@@ -2,6 +2,7 @@ import type { SessionSnapshot } from "@hyperswitch/core/session";
 import * as z from "zod/mini";
 
 import type { Messages } from "./maps.js";
+import { sessionStateSchema } from "./session-state.js";
 
 // Loader ↔ controller host link, protocol v1 (doc 05 §6). This file is the only place that
 // defines these messages: add the type, its schema and its sensitivity here (doc 05 §10).
@@ -24,7 +25,7 @@ const paymentMethodSchema = z.object({
   category: z.string(),
   cardNetworks: z.exactOptional(z.array(z.string())),
   banks: z.exactOptional(z.array(z.string())),
-  canSave: z.enum(["yes", "some-connectors", "no"]),
+  saveSupport: z.enum(["yes", "some-connectors", "no"]),
   experience: z.array(z.enum(["redirect", "sdk", "qr", "one-click", "wait-screen", "payment-app"])),
 });
 
@@ -32,7 +33,7 @@ const paymentMethodSchema = z.object({
 // match the core types; the schema still checks shape and bounds before the loader stores them.
 const sessionSnapshotSchema = z.object({
   id: z.string(),
-  state: z.enum(["ready", "busy", "completed", "expired", "destroyed"]),
+  state: sessionStateSchema,
   payment: paymentSummarySchema,
   paymentMethods: z.array(paymentMethodSchema).check(z.maxLength(200)),
 }) as unknown as z.ZodMiniType<SessionSnapshot>;
@@ -53,7 +54,6 @@ export const hostToController = {
         publishableKey: z.string(),
         clientSecret: optionalString,
         sdkAuthorization: optionalString,
-        nextActionUi: z.enum(["sdk", "merchant"]),
         /** Validated by the loader and checked again by the controller. */
         apiBaseUrl: z.string(),
         locale: z.string().check(z.maxLength(35)),
@@ -70,8 +70,6 @@ export const hostToController = {
     },
   },
   events: {
-    /** The merchant destroyed the session. The loader removes the frame right after sending it. */
-    "session.destroy": z.object({}),
     /** A frame was removed; its sibling link is closed and flows waiting on it fail. */
     "frame.gone": frameRefSchema,
   },

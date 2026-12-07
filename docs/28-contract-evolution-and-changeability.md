@@ -51,7 +51,7 @@ We follow the **Tolerant Reader** pattern (Fowler) and Postel's robustness princ
 | `IntentStatus` | e.g. a new status | Read as `processing` (class `pending`); the engine reconciles with bounded polling |
 | `next_action.type` | new action | Reconcile once; if still `requires_customer_action` → `next_action_unsupported` ([11 §3](./11-payment-flow-and-next-actions.md#3-next-action-catalog)) |
 | `payment_method_type` in the list | new method | Hidden from the payment element; still listed in `session.paymentMethods` with its backend `type` |
-| `payment_experience`, `customer_acceptance_support` | new value | Experience dropped; save support read as `canSave: 'no'` |
+| `payment_experience`, `customer_acceptance_support` | new value | Experience dropped; save support read as `saveSupport: 'no'` |
 | `SessionToken.wallet_name` | new wallet | Ignored |
 | `sdk_next_action` | new value | Treated as `confirm` (the backend's default path) and logged |
 | Superposition attribute / field kind / rule | new | Ignored / `text` / `required + max_length` ([24](./24-form-builder.md)) |
@@ -98,6 +98,7 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 - **Conflicts fail loudly.** Two contributors writing the same key throws in development and logs `contract.request_conflict` in production.
 - **The allowlist is the list.** The set of keys contributors can write is the "fields the SDK sends" table in doc 10. A test compares them, so the doc cannot drift from the code.
 - The same pattern is used for `session_tokens`, `3ds/authentication`, `complete_authorize`, `calculate_tax` and the v2 requests.
+- `composeRequest` and `RequestContributor` are added with the first request body (confirm, M1).
 
 ## 5. Backend capabilities: one SDK, many backend versions
 
@@ -110,16 +111,13 @@ type CapabilityName =
   | …;
 
 interface CapabilityDefinition {
-  sinceVersion?: string;                                  // backend git tag where it shipped
   detect: (probe: ResponseProbe) => boolean | undefined;  // undefined: this response says nothing
-  fallback: 'variant' | 'disable';                        // use an older variant, or switch the feature off
-  assumed: boolean;                                       // value until a response decides
 }
 ```
 
-- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The registry has `has(name)` and `observe(probe)`; `observe` returns the capabilities that a response proved missing for the first time.
-- The gateway's outermost interceptor, `capabilityProbe(registry, onMissing)`, shows every final response to the registry. It calls `onMissing(name, backendVersion)` for each newly missing capability, and the engine logs `contract.capability_fallback`.
-- M0 ships `clientPaymentMethodList` and `resolvedSdkConfig`; the others arrive with the features that need them.
+- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The registry has `observe(probe)`, which returns the capabilities that a response proved missing for the first time.
+- The gateway's outermost interceptor, `withCapabilityProbe(registry, onMissing)`, shows every final response to the registry. It calls `onMissing(name, backendVersion)` for each newly missing capability, and the engine logs `contract.capability_fallback`.
+- M0 ships only `clientPaymentMethodList`. It is missing when E1 answers 404 **without** the backend error envelope (an unknown route); a 404 with `HE_02` (payment not found) does not count. The others arrive with the features that need them, together with any extra fields a feature needs (for example a default value until a response decides).
 - **Feature detection only.** Each capability is detected from responses we already make (a field is present, an endpoint does not return 404). The `x-hyperswitch-version` response header (set by the backend when built with `vergen`; CORS exposes it) is only reported in telemetry, because self-built backends may not send it.
 - **Variants, not branches.** When a contract changed in a breaking way, the gateway holds both implementations behind the capability, for example `readers/payment-method-list.client.ts` and `readers/payment-method-list.account.ts`. Flow code never checks versions.
 - **Removal is planned.** Each variant has a `@remarks Remove when` note with the backend version, like the `with*` workarounds ([04 §10](./04-naming-conventions.md#10-exceptions-quirks-and-workarounds)). `contract.capability_fallback { name }` telemetry shows when the old variant is no longer used.
@@ -165,26 +163,26 @@ const client = createApiClient({
   baseUrl,
   http: ports.http,
   interceptors: [
-    capabilityProbe(capabilities, onCapabilityMissing), // sees final responses (§5)
-    clientHeaders(client),                               // version, platform, locale, browser
-    authorization(credential, publishableKey),
-    retry(clock),                                        // GETs only
-    timeout(clock),
-    requestId(nextId),
+    withCapabilityProbe(capabilities, onCapabilityMissing), // sees final responses (§5)
+    withClientHeaders(client),                               // version, platform, locale, browser
+    withAuthorization(credential, publishableKey),
+    withRetry(clock),                                        // GETs only
+    withTimeout(clock),
+    withRequestId(nextId),
   ],
 });
 ```
 
-An interceptor is `(call, next) => Promise<response>` over plain data, sent through `HttpPort` (doc 26 §9). Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line. Order matters: `retry` wraps `timeout` and `requestId`, so every attempt has its own timeout and its own `X-Request-Id`.
+An interceptor is `(call, next) => Promise<response>` over plain data, sent through `HttpPort` (doc 26 §9). Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line. Order matters: `withRetry` wraps `withTimeout` and `withRequestId`, so every attempt has its own timeout and its own `X-Request-Id`.
 
 ### 6.4 Remote flags for safe rollout
 
-- On/off flags in `core/flags/registry.ts` (`FLAGS`): `{ key, isOnByDefault, owner, removeBy }`. `readFlags(remote, reportInvalid)` reads the SDK config values and returns `(name) => boolean`; a missing or non-boolean value falls back to `isOnByDefault`, and a non-boolean one is passed to `reportInvalid`. M0 ships the registry empty.
+- On/off flags in `core/flags/registry.ts` (`FLAGS`): `{ key, isOnByDefault, owner, removeBy }`. `readFlags(remote, reportInvalid)` reads the SDK config values and returns `(name) => boolean`; a missing or non-boolean value falls back to `isOnByDefault`, and a non-boolean one is passed to `reportInvalid`. The registry is added with the first flag (M1); M0 has none.
 - Values come from the Superposition `checkout_sdk.*` keys per profile ([19 §3](./19-versioning-release-deployment.md#3-configuration)). They are **read only from the backend**, never from merchant options.
 - Use them to:
   - roll out a new flow variant gradually (e.g. `confirmEligibilityPreflight`)
   - switch off a broken resolver or wallet without a release (kill switch)
-- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags(today)` lists flags past `removeBy`; a CI check fails on them once the first flag ships (M1).
+- Flags only choose between code that is already shipped. Every flag has an owner and a removal date. `expiredFlags(today)` lists flags past `removeBy`; a CI check fails on them.
 
 ### 6.5 Internal contracts are free to change
 

@@ -44,9 +44,9 @@ if (!result.ok) throw result.error;            // HyperError: network or server 
 const engine = result.value;                   // { snapshot: ReadableStore<SessionSnapshot>, destroy() }
 ```
 
-- Port interfaces are exported from `@hyperswitch/core/ports`, provider interfaces from `@hyperswitch/core/providers`.
+- Port interfaces are exported from `@hyperswitch/core/ports`. Provider interfaces get their own subpath when they are added.
 - `createSessionEngine` resolves with `Result<SessionEngine>`. It rejects with `IntegrationError` for a bad credential.
-- In M0 the config takes the ports `http`, `clock` and `device`. The caller creates the telemetry logger and owns it. The other ports and the providers are added in M1, when confirm uses them.
+- In M0 the config takes the ports `http`, `clock` and `device`. The caller creates the telemetry logger and owns it. M0's `DevicePort` has only `browserName()` (for the client headers); `browser_info` data is added with confirm. The other ports (`storage`, `visibility`) and the providers are added in M1, when the features that use them land.
 
 On RN the public `PaymentSession` binds directly to the engine. On web the loader proxies it over the iframe protocol. The API is the same ([25 §3](./25-headless-architecture.md#3-where-the-engine-runs-web)).
 

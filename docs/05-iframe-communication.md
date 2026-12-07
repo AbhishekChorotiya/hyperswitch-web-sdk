@@ -159,7 +159,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 
 | Type | Dir | Payload / response |
 |---|---|---|
-| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, profileId? (v2), nextActionUi, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks it again. The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `HyperError` |
+| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks it again. The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `HyperError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `HyperError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
@@ -177,7 +177,6 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 | `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
 | `overlay.request` / `overlay.release` | C→L | `{ view }` |
 | `session.event` | C→L | `statuschange`, `paymentmethodschange`, `expire`, `error` |
-| `session.destroy` | L→C | – (event, not a request: the loader removes the controller frame right after sending it, so `destroy()` never waits on the frame) |
 
 ### Loader ↔ Element (host link)
 
@@ -237,7 +236,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 ## 9. Lifecycle
 
 - `element.destroy()` → teardown, ports closed, iframe removed, `frame.gone` sent to the controller. A flow that is waiting on that element fails with `element_destroyed`.
-- `session.destroy()` → the controller aborts flows, flushes telemetry and closes all ports. The loader removes every frame of the session.
+- `session.destroy()` → the loader closes the link and removes every frame of the session. No message is sent: removing the controller frame fires `pagehide` in it, which flushes telemetry, and its flows end with the frame.
 - Back-forward cache: frames re-hello on `pageshow` and links are rebuilt.
 - One window `message` listener per runtime, removed when idle.
 

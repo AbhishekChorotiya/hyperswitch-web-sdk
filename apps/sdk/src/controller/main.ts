@@ -14,7 +14,7 @@ import type { ElementSiblingLink } from "../shared/protocol/links.js";
 import type { RejectedMessage } from "../shared/protocol/rpc-channel.js";
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
-import { createBeaconTransport, noTelemetry } from "./ports/telemetry-transport.js";
+import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
 // Hidden controller frame: owns the credential and the session engine (doc 02 §3, doc 25 §3).
 const boot = parseBootParams(location.hash);
@@ -49,7 +49,7 @@ function startController(boot: FrameBootParams): void {
     logger.flush({ isUnloading: true });
   });
 
-  const stopAccepting = acceptSiblingLinks(boot, {
+  const siblingLinks = acceptSiblingLinks(boot, {
     sdkOrigin,
     isExpected: (frameId) => expectedFrames.has(frameId),
     onLink: ({ frameId, port }) => {
@@ -61,7 +61,21 @@ function startController(boot: FrameBootParams): void {
     },
   });
 
-  void acceptHostLink(boot).then((port) => {
+  acceptHostLink(boot).then(
+    (port) => {
+      linkToHost(port);
+    },
+    () => {
+      logger.log(
+        "security.host_origin_mismatch",
+        { "hyperswitch.runtime": safe("controller") },
+        "WARN",
+      );
+    },
+  );
+
+  // Removing this frame ends the session: `pagehide` above flushes telemetry (doc 05 §9).
+  function linkToHost(port: MessagePort): void {
     const host = createHostLink(port, reportRejection);
 
     host.handle("session.init", async (request) => {
@@ -69,7 +83,6 @@ function startController(boot: FrameBootParams): void {
       if (!isAllowedApiOrigin(request.apiBaseUrl)) {
         throw new IntegrationError("invalid_option", "Hyper(): `apiBaseUrl` must be https.");
       }
-      engine?.destroy();
       const result = await createSessionEngine({
         publishableKey: request.publishableKey,
         credential: {
@@ -101,19 +114,11 @@ function startController(boot: FrameBootParams): void {
 
     host.on("frame.gone", ({ frameId }) => {
       expectedFrames.delete(frameId);
+      siblingLinks.forget(frameId);
       siblings.get(frameId)?.close();
       siblings.delete(frameId);
     });
-
-    host.on("session.destroy", () => {
-      engine?.destroy();
-      logger.destroy();
-      stopAccepting();
-      for (const link of siblings.values()) link.close();
-      siblings.clear();
-      host.close();
-    });
-  });
+  }
 }
 
 function createControllerLogger(sessionId: string): Logger {
@@ -121,7 +126,7 @@ function createControllerLogger(sessionId: string): Logger {
     clock: browserClock,
     random: browserRandom,
     transport: __HS_TELEMETRY_ENDPOINT__
-      ? createBeaconTransport(__HS_TELEMETRY_ENDPOINT__)
+      ? createTelemetryTransport(__HS_TELEMETRY_ENDPOINT__)
       : noTelemetry,
     sessionId,
     level: "INFO",

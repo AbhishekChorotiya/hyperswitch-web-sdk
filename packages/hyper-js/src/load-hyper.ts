@@ -5,7 +5,7 @@ import { IntegrationError } from "@hyperswitch/core/public";
 export interface LoadHyperOptions extends HyperOptions {
   /** Exact SDK version (`1.4.2`). Default: the evergreen major (`v1`). */
   readonly version?: string;
-  /** Subresource Integrity hash (`sha384-…`) of the pinned `version`. */
+  /** Subresource Integrity hash (`sha384-…`) of the pinned `version`. Requires `version`. */
   readonly integrity?: string;
   /** CSP nonce for the script tag, for frameworks that set a per-request nonce. */
   readonly nonce?: string;
@@ -32,22 +32,34 @@ export function loadHyper(
   let instance = instances.get(key);
   if (!instance) {
     const { version, integrity, nonce, sdkOrigin, ...hyperOptions } = options;
-    const src = scriptUrl(sdkOrigin ?? __HS_DEFAULT_SDK_ORIGIN__, version);
-    instance = loadScript(src, { integrity, nonce }).then((factory) =>
-      factory(publishableKey, hyperOptions),
-    );
+    // Inside the promise, so option errors reject like every other failure.
+    instance = Promise.resolve()
+      .then(() => scriptUrl(sdkOrigin ?? __HS_DEFAULT_SDK_ORIGIN__, version, integrity))
+      .then((src) => loadScript(src, { integrity, nonce }))
+      .then((factory) => factory(publishableKey, hyperOptions));
     instance.catch(() => instances.delete(key));
     instances.set(key, instance);
   }
   return instance;
 }
 
-function scriptUrl(sdkOrigin: string, version: string | undefined): string {
+function scriptUrl(
+  sdkOrigin: string,
+  version: string | undefined,
+  integrity: string | undefined,
+): string {
   if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9a-z.-]+)?$/i.test(version)) {
     throw new IntegrationError(
       "invalid_option",
       `loadHyper(): \`version\` must be an exact version like 1.4.2.`,
     );
+  }
+  // The evergreen `v1` script changes with every release, so its hash would break.
+  if (integrity !== undefined && version === undefined) {
+    throw new IntegrationError("invalid_option", "loadHyper(): `integrity` requires `version`.");
+  }
+  if (!URL.canParse(sdkOrigin)) {
+    throw new IntegrationError("invalid_option", "loadHyper(): `sdkOrigin` must be a URL.");
   }
   const url = new URL(sdkOrigin);
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {

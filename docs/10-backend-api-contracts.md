@@ -288,7 +288,7 @@ function shouldSendCustomerAcceptance(ctx): boolean {
   if (paymentType === 'setup_mandate' || paymentType === 'new_mandate' || mandatePayment) return true; // mandate: consent shown as terms
   if (ctx.method.kind === 'saved') return false;                         // reusing a token, no new consent
   if (isGuest) return false;                                             // nothing to save to
-  return ctx.saveConsentChecked && ctx.method.canSave !== 'no';          // customer ticked "save"
+  return ctx.saveConsentChecked && ctx.method.saveSupport !== 'no';          // customer ticked "save"
 }
 // value: { acceptance_type: 'online', accepted_at: <ISO 8601 now>, online: { user_agent: navigator.userAgent } }
 // (ip_address filled server-side; CustomerAcceptance has deny_unknown_fields)
@@ -365,7 +365,7 @@ Each is checked by a schema that covers **only these fields** (unknown fields ar
 { "error": { "error_type": "invalid_request", "message": "…", "code": "IR_06" } }   // JSON body parse errors
 ```
 
-Parse with `type = error.type ?? error.error_type`. The mapping to `HyperError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
+The SDK reads only `error.code` (the `type` / `error_type` and `message` fields are not used). The mapping to `HyperError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
 
 ## 8. Network policy
 

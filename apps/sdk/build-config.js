@@ -4,12 +4,12 @@ import pkg from "./package.json" with { type: "json" };
 
 // Public, build-time configuration (doc 19 §3). One build per SDK origin, from the same commit.
 // A missing or invalid value fails the build.
-const httpsOrigin = z
+const httpsUrl = z
   .url({ protocol: /^https?$/ })
-  .transform((value) => new URL(value).origin)
-  .refine((origin) => origin.startsWith("https:") || isLocalhost(origin), {
+  .refine((value) => value.startsWith("https:") || isLocalhost(new URL(value).origin), {
     message: "must be https (http is allowed only for localhost)",
   });
+const httpsOrigin = httpsUrl.transform((value) => new URL(value).origin);
 
 const buildConfigSchema = z.object({
   HS_SDK_ORIGIN: httpsOrigin,
@@ -26,7 +26,8 @@ const buildConfigSchema = z.object({
     .pipe(
       z.strictObject({ dev: httpsOrigin, integ: httpsOrigin, snd: httpsOrigin, prd: httpsOrigin }),
     ),
-  HS_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsOrigin]).default(""),
+  // A full URL: OTLP collectors take logs on a path such as `/v1/logs`.
+  HS_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsUrl]).default(""),
 });
 
 /** Local development defaults: the SDK origin is the local preview server. */

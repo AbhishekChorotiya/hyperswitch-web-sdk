@@ -6,15 +6,17 @@ export const PROTOCOL_VERSION = 1;
 /** Messages above this size are dropped (doc 05 §5). */
 export const MAX_MESSAGE_BYTES = 256 * 1024;
 
-export interface Envelope<Type extends string = string, Payload = unknown> {
+export interface Envelope {
   readonly protocol: typeof PROTOCOL_VERSION;
-  readonly type: Type;
+  readonly type: string;
   /** Per-channel, monotonic. */
   readonly id: number;
   /** Set on responses: the `id` of the request. */
   readonly replyTo?: number;
+  /** Set on responses: the request failed and `payload` is an {@link ErrorPayload}. */
+  readonly isError?: true;
   readonly flowId?: string;
-  readonly payload: Payload;
+  readonly payload: unknown;
 }
 
 export const envelopeSchema = z.object({
@@ -22,6 +24,7 @@ export const envelopeSchema = z.object({
   type: z.string().check(z.maxLength(64)),
   id: z.int().check(z.nonnegative()),
   replyTo: z.optional(z.int().check(z.nonnegative())),
+  isError: z.optional(z.literal(true)),
   flowId: z.optional(z.string().check(z.maxLength(64))),
   payload: z.unknown(),
 });
@@ -37,7 +40,7 @@ const hyperErrorSchema = z.object({
   declineCode: optionalString,
   backendCode: optionalString,
   requestId: optionalString,
-  retryable: z.boolean(),
+  isRetryable: z.boolean(),
 });
 
 /**

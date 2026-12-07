@@ -13,52 +13,44 @@ import type { RejectedMessage, RpcChannel } from "./rpc-channel.js";
 
 type OnReject = (rejection: RejectedMessage) => void;
 
-/** Loader end of the loader ↔ controller link. */
-export type ControllerLink = RpcChannel<typeof controllerToHost, typeof hostToController>;
-/** Controller end of the loader ↔ controller link. */
-export type HostLink = RpcChannel<typeof hostToController, typeof controllerToHost>;
-/** Element end of the loader ↔ element link. The loader end comes with elements in M1. */
-type ElementHostLink = RpcChannel<typeof hostToElement, typeof elementToHost>;
 /** Controller end of the controller ↔ element sibling link. */
 export type ElementSiblingLink = RpcChannel<
   typeof elementToController,
   typeof controllerToElement,
   true
 >;
-/** Element end of the controller ↔ element sibling link. */
-type ControllerSiblingLink = RpcChannel<
-  typeof controllerToElement,
-  typeof elementToController,
-  true
->;
 
-export function createControllerLink(port: MessagePort, onReject?: OnReject): ControllerLink {
-  return createRpcChannel(port, {
+/** Loader end of the loader ↔ controller link. */
+export function createControllerLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof controllerToHost, typeof hostToController>(port, {
     name: "host-controller",
     incoming: controllerToHost,
     outgoing: hostToController,
-    ...(onReject && { onReject }),
+    onReject,
   });
 }
 
-export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink {
-  return createRpcChannel(port, {
+/** Controller end of the loader ↔ controller link. */
+export function createHostLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof hostToController, typeof controllerToHost>(port, {
     name: "host-controller",
     incoming: hostToController,
     outgoing: controllerToHost,
-    ...(onReject && { onReject }),
+    onReject,
   });
 }
 
-export function createElementHostLink(port: MessagePort, onReject?: OnReject): ElementHostLink {
-  return createRpcChannel(port, {
+/** Element end of the loader ↔ element link. The loader end comes with elements in M1. */
+export function createElementHostLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof hostToElement, typeof elementToHost>(port, {
     name: "host-element",
     incoming: hostToElement,
     outgoing: elementToHost,
-    ...(onReject && { onReject }),
+    onReject,
   });
 }
 
+/** Controller end of the controller ↔ element sibling link. */
 export function createElementSiblingLink(
   port: MessagePort,
   onReject?: OnReject,
@@ -67,19 +59,17 @@ export function createElementSiblingLink(
     name: "controller-element",
     incoming: elementToController,
     outgoing: controllerToElement,
-    ...(onReject && { onReject }),
+    onReject,
   });
 }
 
-export function createControllerSiblingLink(
-  port: MessagePort,
-  onReject?: OnReject,
-): ControllerSiblingLink {
-  return createRpcChannel(port, {
+/** Element end of the controller ↔ element sibling link. */
+export function createControllerSiblingLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof controllerToElement, typeof elementToController, true>(port, {
     name: "controller-element",
     incoming: controllerToElement,
     outgoing: elementToController,
     maxBytesByType: { "session.view": SESSION_VIEW_MAX_BYTES },
-    ...(onReject && { onReject }),
+    onReject,
   });
 }

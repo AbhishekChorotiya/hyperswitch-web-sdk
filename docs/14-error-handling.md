@@ -25,7 +25,7 @@ interface HyperError {
   declineCode?: string;       // unified_code
   backendCode?: string;       // IR_xx / CE_xx / HE_xx
   requestId?: string;
-  retryable: boolean;
+  isRetryable: boolean;
 }
 
 class IntegrationError extends Error {   // thrown / rejected
@@ -66,8 +66,8 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 
 ## 4. Mapping backend errors
 
-`mapApiFailure(responseOrTransportError, messages)` in `core/api/map-api-error.ts` returns an `ApiFailure`: a `HyperError`, an `IntegrationError`, or "reconcile".
-1. Envelope type is `body.error.type ?? body.error.error_type`.
+`mapApiFailure(responseOrTransportError, messages)` in `core/api/map-api-failure.ts` returns an `ApiFailure`: a `HyperError`, an `IntegrationError`, or "reconcile".
+1. Read only `body.error.code`; the envelope's `type` and `message` are not used.
 2. Map by code:
 
 | Backend code | Result |

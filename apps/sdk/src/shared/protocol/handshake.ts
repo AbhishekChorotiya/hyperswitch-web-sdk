@@ -1,7 +1,7 @@
 import * as z from "zod/mini";
 
+import { randomHex } from "../random-hex.js";
 import type { FrameBootParams } from "./boot-params.js";
-import { randomHex } from "./boot-params.js";
 import { PROTOCOL_VERSION } from "./envelope.js";
 
 // The two handshakes that hand out a `MessagePort` (doc 05 §4). After a handshake, all traffic
@@ -11,6 +11,8 @@ import { PROTOCOL_VERSION } from "./envelope.js";
 
 /** Time the peer has to answer: after the iframe `load` event (host link) or overall (sibling). */
 const HANDSHAKE_TIMEOUT_MS = 10_000;
+/** Upper bound for the host link when `load` never fires (blocked or stalled frame request). */
+const FRAME_LOAD_TIMEOUT_MS = 30_000;
 const RETRY_INITIAL_MS = 50;
 const RETRY_MAX_MS = 1000;
 
@@ -40,7 +42,7 @@ const linkReady = z.object({
 });
 
 /** The peer frame did not answer in time. */
-class HandshakeError extends Error {
+export class HandshakeError extends Error {
   override readonly name = "HandshakeError";
 
   constructor(readonly code: "frame_handshake_timeout" | "sibling_link_timeout") {
@@ -58,10 +60,19 @@ class HandshakeError extends Error {
  */
 export function connectFrame(
   iframe: HTMLIFrameElement,
-  { sdkOrigin, boot, signal }: { sdkOrigin: string; boot: FrameBootParams; signal?: AbortSignal },
+  {
+    sdkOrigin,
+    boot,
+    signal,
+  }: { sdkOrigin: string; boot: FrameBootParams; signal: AbortSignal | undefined },
 ): Promise<MessagePort> {
   return new Promise((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startTimer = (ms: number): ReturnType<typeof setTimeout> =>
+      setTimeout(() => {
+        cleanup();
+        reject(new HandshakeError("frame_handshake_timeout"));
+      }, ms);
+    let timer = startTimer(FRAME_LOAD_TIMEOUT_MS);
 
     const cleanup = (): void => {
       clearTimeout(timer);
@@ -71,10 +82,7 @@ export function connectFrame(
     };
     const onLoad = (): void => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        cleanup();
-        reject(new HandshakeError("frame_handshake_timeout"));
-      }, HANDSHAKE_TIMEOUT_MS);
+      timer = startTimer(HANDSHAKE_TIMEOUT_MS);
     };
     const onAbort = (): void => {
       cleanup();
@@ -220,7 +228,7 @@ export function connectToController(
 /**
  * Controller side of the sibling link. Calls `onLink` for every sibling that says hello with
  * this controller's id and a frame id the loader announced through `frame.expect`.
- * Returns a function that stops listening.
+ * Returns `forget(frameId)`, for a frame that is gone, and `stop()`.
  *
  * A repeated hello with the same nonce is a retry and is ignored. A new nonce for a known frame
  * id means that frame reloaded, so it is linked again and the caller replaces the old link.
@@ -239,7 +247,7 @@ export function acceptSiblingLinks(
     isExpected: (frameId: string) => boolean;
     onLink: (link: { frameId: string; port: MessagePort }) => void;
   },
-): () => void {
+): { forget: (frameId: string) => void; stop: () => void } {
   const nonceByFrame = new Map<string, string>();
 
   const onMessage = (event: MessageEvent): void => {
@@ -262,7 +270,10 @@ export function acceptSiblingLinks(
   };
 
   window.addEventListener("message", onMessage);
-  return () => {
-    window.removeEventListener("message", onMessage);
+  return {
+    forget: (frameId) => nonceByFrame.delete(frameId),
+    stop: () => {
+      window.removeEventListener("message", onMessage);
+    },
   };
 }

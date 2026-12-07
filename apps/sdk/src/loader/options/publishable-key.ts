@@ -1,7 +1,7 @@
 import { IntegrationError } from "@hyperswitch/core/public";
 
 /** Backend environment encoded in a publishable key (`prefix_for_env` in the router). */
-export type KeyEnvironment = "dev" | "integ" | "snd" | "prd";
+type KeyEnvironment = keyof typeof __HS_API_ORIGINS__;
 
 // The router creates keys as `pk_<env>_<uuid v4 without dashes>` (core/admin.rs).
 const PUBLISHABLE_KEY = /^pk_(dev|integ|snd|prd)_[0-9a-f]{32}$/;

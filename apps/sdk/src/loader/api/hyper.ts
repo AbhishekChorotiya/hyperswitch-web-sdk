@@ -15,8 +15,8 @@ export const createHyper: HyperFactory = (publishableKey, options) => {
   const { apiBaseUrl, locale } = parseHyperOptions(options);
   const apiOrigin = apiBaseUrl ? new URL(apiBaseUrl).origin : __HS_API_ORIGINS__[environment];
 
-  preconnect(__HS_SDK_ORIGIN__);
-  preconnect(apiOrigin);
+  preconnect(__HS_SDK_ORIGIN__, { isAnonymous: false });
+  preconnect(apiOrigin, { isAnonymous: true });
 
   const page = {
     publishableKey,

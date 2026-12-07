@@ -4,25 +4,13 @@ import * as z from "zod/mini";
 
 import { isAllowedApiOrigin } from "../../shared/api-origin.js";
 
-// https only, except http://localhost in development builds (the playground mock backend).
-const apiUrl = z.url().check(z.refine((value) => isAllowedApiOrigin(new URL(value).origin)));
+// An origin: https only, except http://localhost in development builds (the playground mock
+// backend). A path would be dropped, so it is rejected.
+const apiUrl = z.string().check(z.refine(isAllowedApiOrigin));
 
 const hyperOptionsSchema = z.strictObject({
-  profileId: z.optional(z.string().check(z.minLength(1))),
   locale: z.optional(z.string().check(z.minLength(2), z.maxLength(35))),
   apiBaseUrl: z.optional(apiUrl),
-  logLevel: z.optional(z.enum(["silent", "error", "warn", "info", "debug"])),
-  allowedAppSchemes: z.optional(
-    z.array(
-      // A custom scheme must not shadow a web or script scheme (doc 09 §7).
-      z.string().check(
-        z.regex(/^[a-z][a-z0-9+.-]*$/),
-        z.refine(
-          (scheme) => !["http", "https", "javascript", "data", "blob", "file"].includes(scheme),
-        ),
-      ),
-    ),
-  ),
 });
 
 // The schema must accept exactly the keys of the public `HyperOptions` type. When they drift,

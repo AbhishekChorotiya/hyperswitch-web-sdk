@@ -18,19 +18,8 @@ export const browserRandom: RandomPort = {
   },
 };
 
-/**
- * `DevicePort` for `browser_info` (doc 10 §4.2). The controller frame sees the same screen, user
- * agent and time zone as the host page.
- */
+/** `DevicePort` over the browser. The controller frame sees the same user agent as the host page. */
 export const browserDevice: DevicePort = {
-  info: () => ({
-    userAgent: navigator.userAgent,
-    language: navigator.language,
-    colorDepth: screen.colorDepth,
-    screenHeight: screen.height,
-    screenWidth: screen.width,
-    timeZoneOffsetMinutes: -new Date().getTimezoneOffset(),
-  }),
   // Coarse name for `x-browser-name`; the backend uses it to pick the Apple Pay flow.
   browserName: () => {
     const { userAgent } = navigator;

@@ -7,10 +7,10 @@
 // @public
 export interface AvailablePaymentMethod {
     readonly banks?: readonly string[];
-    readonly canSave: "yes" | "some-connectors" | "no";
     readonly cardNetworks?: readonly string[];
     readonly category: string;
     readonly experience: readonly PaymentExperience[];
+    readonly saveSupport: "yes" | "some-connectors" | "no";
     readonly type: string;
 }
 
@@ -26,9 +26,9 @@ export interface HyperError {
     readonly code: HyperErrorCode;
     readonly declineCode?: string;
     readonly field?: string;
+    readonly isRetryable: boolean;
     readonly message: string;
     readonly requestId?: string;
-    readonly retryable: boolean;
     readonly type: HyperErrorType;
 }
 
@@ -43,11 +43,8 @@ export type HyperFactory = (publishableKey: string, options?: HyperOptions) => H
 
 // @public
 export interface HyperOptions {
-    readonly allowedAppSchemes?: readonly string[];
     readonly apiBaseUrl?: string;
     readonly locale?: string;
-    readonly logLevel?: "silent" | "error" | "warn" | "info" | "debug";
-    readonly profileId?: string;
 }
 
 // @public
@@ -58,6 +55,7 @@ export class IntegrationError extends Error {
     });
     readonly code: IntegrationErrorCode;
     readonly docsUrl: string;
+    // (undocumented)
     readonly name = "IntegrationError";
 }
 
@@ -96,7 +94,6 @@ export interface PaymentSession {
 // @public
 export interface PaymentSessionOptions {
     readonly clientSecret?: string;
-    readonly nextActionUi?: "sdk" | "merchant";
     readonly sdkAuthorization?: string;
     readonly signal?: AbortSignal;
 }

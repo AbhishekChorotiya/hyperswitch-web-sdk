@@ -88,7 +88,7 @@ A **new** client-side payments SDK for Hyperswitch, written in TypeScript and de
 
 | # | Question | Blocks |
 |---|---|---|
-| B5 | Telemetry ingest endpoint (08 §7) | Remote telemetry (M5); the console transport works without it |
+| B5 | Telemetry ingest endpoint (08 §7) | Remote telemetry (M5); without it telemetry is discarded |
 | B7, B8 | Routed connector before confirm; server-resolved config (24 §4.3) | Nothing; they are improvements |
 | B10, B11 | SDK contract check in backend CI; missing endpoints in the OpenAPI spec (28 §7) | Nothing; they catch breaks earlier |
 | B2 | v2 client-auth status endpoint | v2 reconciliation (M4) |

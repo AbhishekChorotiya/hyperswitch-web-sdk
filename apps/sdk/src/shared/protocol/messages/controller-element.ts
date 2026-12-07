@@ -1,6 +1,7 @@
 import * as z from "zod/mini";
 
 import type { Messages } from "./maps.js";
+import { sessionStateSchema } from "./session-state.js";
 
 // Controller ↔ element sibling link, protocol v1 (doc 05 §6). Both ends are on the SDK origin,
 // so these messages may carry `Sensitive` data (doc 05 §2). The M1 secure-field messages
@@ -13,7 +14,7 @@ export const controllerToElement = {
     /** The projection of the session this element needs (doc 05 §6). */
     "session.view": z.object({
       sessionId: z.string(),
-      state: z.enum(["ready", "busy", "completed", "expired", "destroyed"]),
+      state: sessionStateSchema,
     }),
   },
 } satisfies Messages;

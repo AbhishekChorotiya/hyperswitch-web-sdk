@@ -36,15 +36,15 @@
     {
       "name": "controller (guardrail ~90 kB)",
       "path": [
-        "dist/v*/assets/controller-*.js",
-        "dist/v*/assets/sibling-handshake-*.js"
+        "dist/v*/assets/*.js",
+        "!dist/v*/assets/element-*.js"
       ]
     },
     {
       "name": "element runtime (guardrail ~120 kB)",
       "path": [
-        "dist/v*/assets/element-*.js",
-        "dist/v*/assets/sibling-handshake-*.js"
+        "dist/v*/assets/*.js",
+        "!dist/v*/assets/controller-*.js"
       ]
     }
   ]

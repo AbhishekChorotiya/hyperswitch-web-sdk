@@ -1,5 +1,6 @@
 import type {
   AvailablePaymentMethod,
+  HyperError,
   PaymentSession,
   PaymentSessionOptions,
   PaymentSummary,
@@ -8,8 +9,13 @@ import type {
 import { IntegrationError } from "@hyperswitch/core/public";
 import type { SessionSnapshot } from "@hyperswitch/core/session";
 
+import { HandshakeError } from "../../shared/protocol/handshake.js";
 import { createControllerLink } from "../../shared/protocol/links.js";
+import { RpcError } from "../../shared/protocol/rpc-channel.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
+
+/** Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff (doc 10 §8). */
+const SESSION_INIT_TIMEOUT_MS = 45_000;
 
 /**
  * Starts a session in a new controller frame and returns the merchant-facing proxy (doc 25 §3).
@@ -19,7 +25,8 @@ export async function initPaymentSession(
   page: { publishableKey: string; apiBaseUrl: string; locale: string },
   options: PaymentSessionOptions,
 ): Promise<PaymentSession> {
-  const { clientSecret, sdkAuthorization, nextActionUi = "sdk", signal } = options;
+  const { clientSecret, sdkAuthorization, signal } = options;
+  // Also checked by core; failing here saves creating a frame for an obvious mistake.
   if ((clientSecret === undefined) === (sdkAuthorization === undefined)) {
     throw new IntegrationError(
       "invalid_credential",
@@ -27,7 +34,12 @@ export async function initPaymentSession(
     );
   }
 
-  const frame = await createControllerFrame(signal ? { signal } : {});
+  let frame;
+  try {
+    frame = await createControllerFrame(signal);
+  } catch (error) {
+    throw toPublicError(error);
+  }
   const link = createControllerLink(frame.port);
   let snapshot: SessionSnapshot;
   try {
@@ -35,16 +47,15 @@ export async function initPaymentSession(
       "session.init",
       {
         ...page,
-        nextActionUi,
         ...(clientSecret !== undefined && { clientSecret }),
         ...(sdkAuthorization !== undefined && { sdkAuthorization }),
       },
-      signal ? { signal } : {},
+      { signal, timeoutMs: SESSION_INIT_TIMEOUT_MS },
     );
   } catch (error) {
     link.close();
     frame.remove();
-    throw error;
+    throw toPublicError(error);
   }
 
   link.on("session.snapshot", (next) => {
@@ -68,12 +79,24 @@ export async function initPaymentSession(
     destroy() {
       if (isDestroyed) return;
       isDestroyed = true;
-      // Tell the controller to abort flows and flush telemetry, then tear down without waiting:
-      // removing the iframe ends the controller in any case (doc 05 §9).
-      link.emit("session.destroy", {});
+      // Removing the iframe ends the controller; its `pagehide` handler flushes telemetry.
       link.close();
       frame.remove();
     },
   };
   return Object.freeze(session);
+}
+
+/**
+ * `initPaymentSession` rejects with `IntegrationError`, a `HyperError` or the abort reason
+ * (doc 14 §1). A frame that does not answer is a retryable `internal_error`.
+ */
+function toPublicError(error: unknown): unknown {
+  if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
+  return {
+    type: "api_error",
+    code: "internal_error",
+    message: "Something went wrong. Try again.",
+    isRetryable: true,
+  } satisfies HyperError;
 }

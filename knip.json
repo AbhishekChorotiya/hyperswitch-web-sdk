@@ -9,11 +9,7 @@
         "scripts/*.js",
         "*.config.js"
       ],
-      "vite": false,
-      "ignore": [
-        "src/shared/protocol/foreign-window.ts",
-        "src/shared/protocol/messages/backend-redirect.ts"
-      ]
+      "vite": false
     }
   },
   "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],

@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 
 import { OUT_DIR, VERSION, sdkDefines } from "./build-config.js";
 
-// SDK-origin runtimes (controller, later element and overlay): one HTML page each, with shared
+// SDK-origin runtimes (controller and element, later overlay): one HTML page each, with shared
 // hashed chunks, served next to `hyper.js` from the same version folder (doc 03 §6).
 export default defineConfig(({ mode }) => ({
   root: "src/html",

@@ -1,22 +1,16 @@
-import { randomHex, toFrameUrl } from "../../shared/protocol/boot-params.js";
+import { toFrameUrl } from "../../shared/protocol/boot-params.js";
 import type { FrameBootParams } from "../../shared/protocol/boot-params.js";
 import { PROTOCOL_VERSION } from "../../shared/protocol/envelope.js";
 import { connectFrame } from "../../shared/protocol/handshake.js";
-
-export interface ControllerFrame {
-  readonly port: MessagePort;
-  remove(): void;
-}
+import { randomHex } from "../../shared/random-hex.js";
 
 /**
  * Creates the hidden controller iframe for one session and links to it (doc 05 §4.1, §8).
  * Removes the iframe again when the handshake fails.
  */
-export async function createControllerFrame({
-  signal,
-}: {
-  signal?: AbortSignal;
-}): Promise<ControllerFrame> {
+export async function createControllerFrame(
+  signal: AbortSignal | undefined,
+): Promise<{ port: MessagePort; remove: () => void }> {
   const controllerId = `ctl_${randomHex(16)}`;
   const boot: FrameBootParams = {
     protocol: PROTOCOL_VERSION,
@@ -38,12 +32,10 @@ export async function createControllerFrame({
   iframe.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
   iframe.src = toFrameUrl(__HS_SDK_ORIGIN__, __HS_VERSION__, boot);
 
-  const connection = connectFrame(iframe, {
-    sdkOrigin: __HS_SDK_ORIGIN__,
-    boot,
-    ...(signal && { signal }),
-  });
-  document.body.append(iframe);
+  const connection = connectFrame(iframe, { sdkOrigin: __HS_SDK_ORIGIN__, boot, signal });
+  // `initPaymentSession` may run from a `<head>` script, before `<body>` exists; the DOM types
+  // say `body` is never null.
+  ((document.body as HTMLElement | null) ?? document.documentElement).append(iframe);
   try {
     const port = await connection;
     return {

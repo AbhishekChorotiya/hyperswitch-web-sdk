@@ -121,16 +121,16 @@ interface TelemetryCatalog {
 ## 7. Transport
 
 ```
-logger ─► scrub ─► ring buffer (200) ─► batcher ─► OTLP/HTTP JSON
+logger ─► scrub ─► batcher ─► OTLP/HTTP JSON
                                          flush: 20 records | 5 s idle | severity ≥ ERROR | visibilitychange=hidden | pagehide | before navigation
 ```
 
 - **Aggregation.** Elements and the overlay forward records to their controller over sibling links, and the controller sends one batch. The loader logs only integration and lifecycle events, and forwards them to the controller once it is linked.
-- **Sending:** `fetch(…, { keepalive: true })`. While the page unloads, `navigator.sendBeacon` is tried first (`controller/ports/telemetry-transport.ts`).
+- **Sending:** always `fetch(…, { keepalive: true })` with a JSON body, also while the page unloads (`controller/ports/telemetry-transport.ts`). `navigator.sendBeacon` is not used: it sends `text/plain`, which OTLP/HTTP collectors reject.
 - **Page lifecycle:** one `visibilitychange` / `pagehide` listener per runtime. There is no `beforeunload` listener (it breaks the back-forward cache).
-- **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow, and records pushed out of the ring buffer, are reported as one `telemetry.dropped` WARN record with counts in the next batch.
+- **Limits:** ≤ 50 records per event name per session, ≤ 500 per session. Overflow is reported as one `telemetry.dropped` WARN record with counts in the next batch.
 - **Failures:** a failed send is ignored and not retried (best-effort). `logger.destroy()` sends what is buffered first.
-- **Platform duties:** core has no page lifecycle. The platform calls `logger.flush({ isUnloading: true })` on `visibilitychange` / `pagehide` (web) or when the app goes to the background (RN), and its `TelemetryTransportPort` then uses `keepalive` / `sendBeacon`. Choosing `level: 'DEBUG'` (debug log level + test key) is also the caller's decision.
+- **Platform duties:** core has no page lifecycle. The platform calls `logger.flush({ isUnloading: true })` on `visibilitychange` / `pagehide` (web) or when the app goes to the background (RN), and its `TelemetryTransportPort` then sends with `keepalive`. Choosing `level: 'DEBUG'` (debug log level + test key) is also the caller's decision.
 - **Sampling:** DEBUG off in production unless the merchant enabled `logLevel: 'debug'` **and** uses a test key. INFO: funnel events 100%, `http.client.request` 25%. WARN/ERROR 100%.
 - **Endpoint:** `HS_TELEMETRY_ENDPOINT` is set at build time. If empty, nothing is sent (the default for self-hosters).
 - ❓ Backend ask B5: a stable ingest endpoint. The backend analytics today query `sdk_events` by `event_name` (SCREAMING_SNAKE, e.g. `PAYMENT_ATTEMPT`, `APP_RENDERED`). A collector-side mapping table can feed the existing dashboards until they move to the new schema. That mapping lives in the collector, never in the SDK.

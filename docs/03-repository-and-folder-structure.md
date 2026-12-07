@@ -18,8 +18,8 @@ packages/
 ├─ core/                                  @hyperswitch/core  (no DOM, no React; lib: ES2022)
 │  └─ src/
 │     ├─ public/                          public API types (PaymentSession, ConfirmParams, HyperError, NextActionView, …), re-exported by hyper-js
-│     ├─ ports/                           http.ts, clock.ts, random.ts, storage.ts, telemetry-transport.ts, visibility.ts, device.ts
-│     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet.ts (interfaces)
+│     ├─ ports/                           http.ts, clock.ts, random.ts, telemetry-transport.ts, device.ts (storage.ts, visibility.ts in M1)
+│     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet.ts (interfaces; added with their features, M1)
 │     ├─ domain/
 │     │  ├─ money.ts                      minor units, ISO 4217 exponents
 │     │  ├─ payment-status.ts             IntentStatus classification
@@ -34,9 +34,9 @@ packages/
 │     │  ├─ credential.ts                 clientSecret | sdkAuthorization → payment id + auth strategy
 │     │  ├─ capabilities.ts               which backend features exist (doc 28 §5)
 │     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
-│     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file)
+│     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file; added with confirm, M1)
 │     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain
-│     │  ├─ map-api-error.ts              error envelope / transport failure → HyperError
+│     │  ├─ map-api-failure.ts            error envelope / transport failure → HyperError
 │     │  └─ contract.ts                   readers + endpoints for contract-manifest.json
 │     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand)
 │     ├─ forms/                           (doc 24)
@@ -53,10 +53,10 @@ packages/
 │     ├─ tokenize/                        run-tokenize.ts
 │     ├─ next-action/                     resolve-next-action.ts, views.ts, resolvers/<type>.ts, poll-policy.ts
 │     ├─ wallets/                         session-token parsing, sdk-next-action routing, amount checks
-│     ├─ flags/                           registry.ts: on/off remote flags from checkout_sdk.* (doc 28 §6.4)
-│     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts, console-transport.ts
+│     ├─ flags/                           registry.ts: on/off remote flags from checkout_sdk.* (doc 28 §6.4; added with the first flag)
+│     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts
 │     ├─ errors/                          hyper-error.ts, integration-error.ts, codes.ts
-│     └─ lib/                             result.ts, async.ts (timeout, retry, poll with AbortSignal), ids.ts (uuid v7 via RandomPort), sensitive.ts
+│     └─ lib/                             result.ts, async.ts (timeout, retry with AbortSignal; poll added with polling), ids.ts (uuid v7 via RandomPort), sensitive.ts
 ├─ core-react/                            @hyperswitch/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native
 ├─ assets/                                @hyperswitch/assets
@@ -77,7 +77,7 @@ AGENTS.md · CONTRIBUTING.md · SECURITY.md
 
 The SDK repos include this repo as a git submodule at `core/` (ADR-026); its packages are workspace packages there, imported as `@hyperswitch/core/…`.
 
-`exports` subpaths: `@hyperswitch/core/{public,errors,lib,ports,domain,api,session,telemetry,flags,providers}` today; `forms`, `validation` and `next-action` are added with those features. `sideEffects: false`.
+`exports` subpaths: `@hyperswitch/core/{public,ports,lib,api,session,telemetry}` today; `providers`, `flags`, `forms`, `validation` and `next-action` are added with those features. Error and domain types reach other packages through `public`. `sideEffects: false`.
 
 ## 3. `hyperswitch-web-sdk`
 
@@ -112,13 +112,14 @@ apps/
 │     │  └─ views/                        three-ds-challenge/, qr-code/, voucher/, bank-transfer/, wait/, app-redirect/, popup-gate/
 │     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/ and api-origin.ts)
 │     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end),
-│     │  │                                handshake.ts (host + sibling), boot-params.ts, foreign-window.ts, messages/*.ts
+│     │  │                                handshake.ts (host + sibling), boot-params.ts, messages/*.ts (foreign-window.ts added with redirect / 3DS, M1)
 │     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (text-field, select, …)
 │     │  ├─ theme/                        token normalize/resolve, part compiler, sanitizer, cascade layers, adopted-stylesheets
 │     │  ├─ styles/                       tailwind entry (generated @theme from tokens, @layer order)
 │     │  ├─ i18n/                         locale resolver, react-intl provider (precompiled catalogs)
 │     │  ├─ a11y/                         live-region.ts, focus.ts
 │     │  ├─ dom/                          safe DOM helpers, script-loader.ts
+│     │  ├─ random-hex.ts                 randomHex() for nonces and frame ids (Web Crypto)
 │     │  └─ api-origin.ts                 allowed API origins (loader and controller both check)
 │     ├─ config/                          build-config.d.ts (build-time defines)
 │     ├─ types/                           ambient types for Apple Pay JS, Google Pay, PayPal, …

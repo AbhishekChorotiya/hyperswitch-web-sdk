@@ -88,7 +88,11 @@ interface HyperOptions {
   /** Custom URL schemes allowed as returnUrl (in-app webviews), e.g. ['myapp']. https is always allowed (doc 09 §7). */
   allowedAppSchemes?: string[];
 }
+```
 
+`profileId`, `logLevel` and `allowedAppSchemes` are the planned API; they are added with the features that use them (v2 sessions, merchant console logging, app-scheme return URLs).
+
+```ts
 interface Hyper {
   readonly version: string;
   initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
@@ -140,7 +144,7 @@ interface AvailablePaymentMethod {
   category: PaymentMethodCategory;           // 'card' | 'wallet' | 'bank_redirect' | …
   cardNetworks?: readonly CardBrand[];
   banks?: readonly { code: string; name: string }[];
-  canSave: 'yes' | 'some-connectors' | 'no'; // from customer_acceptance_support
+  saveSupport: 'yes' | 'some-connectors' | 'no'; // from customer_acceptance_support
   experience: readonly ('redirect' | 'sdk' | 'qr' | 'one-click' | 'wait-screen' | 'payment-app')[];
 }
 
@@ -167,7 +171,11 @@ interface PaymentSessionOptions {
   nextActionUi?: 'sdk' | 'merchant';   // default 'sdk'
   signal?: AbortSignal;
 }
+```
 
+`nextActionUi` is added with the next-action features (M1).
+
+```ts
 interface PaymentSession extends Session {
   readonly payment: PaymentSummary;   // read-only, from server
   confirm(params?: ConfirmParams): Promise<ConfirmResult>;
@@ -189,7 +197,8 @@ interface PaymentSummary {
 
 `initPaymentSession` resolves when the required data is ready. It rejects:
 - with `IntegrationError` for a bad credential (`invalid_credential`, `credential_key_mismatch`, `invalid_publishable_key`);
-- with a **`HyperError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries. Its `retryable` flag says whether trying again can help. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`).
+- with a **`HyperError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries, or when the SDK frames did not answer in time (handshake or request timeout: a retryable `internal_error`). Its `isRetryable` flag says whether trying again can help. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`);
+- with the signal's abort reason when `signal` is aborted.
 
 An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`. A payment that is already terminal (for example `succeeded`) resolves with `state: 'completed'`.
 
@@ -411,7 +420,7 @@ interface HyperError {
   declineCode?: string;         // unified_code
   backendCode?: string;         // IR_xx / CE_xx / HE_xx
   requestId?: string;           // X-Request-Id
-  retryable: boolean;
+  isRetryable: boolean;
 }
 /** Integration mistakes. Thrown (sync) or rejected (async). Never returned as `{ error }`. */
 class IntegrationError extends Error { readonly code: IntegrationErrorCode; readonly docsUrl: string }
