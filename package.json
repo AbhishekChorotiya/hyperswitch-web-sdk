@@ -9,11 +9,12 @@
     "typecheck": "turbo run typecheck --filter=./apps/* --filter=./packages/*",
     "lint": "turbo run lint --filter=./apps/* --filter=./packages/*",
     "test": "turbo run test --filter=./apps/* --filter=./packages/*",
-    "size": "turbo run size",
+    "size": "turbo run size --filter=./apps/* --filter=./packages/*",
     "check": "turbo run typecheck lint test check:package size --filter=./apps/* --filter=./packages/*",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knip": "knip",
+    "catalog:check": "node scripts/check-catalog-sync.js",
     "ssr:smoke": "node scripts/ssr-smoke.js",
     "changeset": "changeset",
     "prepare": "node scripts/setup-hooks.js"

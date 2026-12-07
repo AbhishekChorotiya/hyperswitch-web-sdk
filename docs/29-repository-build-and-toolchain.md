@@ -89,6 +89,7 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 |---|---|
 | Dependencies between workspace packages use `workspace:*` | pnpm |
 | Every third-party version is defined once per repo, in the **catalog**. The web catalog also covers everything core's packages use (they are workspace packages there) | `catalog:` in each `package.json`; `catalogMode: strict` makes pnpm refuse a raw version |
+| The two catalogs agree: core builds against the same versions standalone and as the submodule. Renovate updates each repo on its own, so a bump lands in both before it merges here | `pnpm catalog:check` (`scripts/check-catalog-sync.js`) in web CI compares shared catalog entries and supply-chain settings |
 | Packages depend on each other only in the allowed direction (`core` ← `core-react`; core packages ← `apps/sdk`; `hyper-js` ← bindings) | `eslint-plugin-boundaries` + TS project references |
 | Published packages: ESM + CJS, `exports` map, `sideEffects: false`, `types` first in each condition | publint + Are The Types Wrong in CI |
 | Private packages have `"private": true`: every core package, and the web apps | Changesets versions only the published web packages |
