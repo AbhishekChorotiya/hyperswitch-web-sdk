@@ -114,7 +114,8 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 **Configuration** (`pnpm-workspace.yaml`, abridged):
 
 ```yaml
-packages: ['packages/*', 'apps/*', 'examples/*', 'tooling/*']
+# web repo; core's own file lists packages/* and tooling/*
+packages: ['apps/*', 'packages/*', 'examples/*', 'core/packages/*', 'core/tooling/*']
 
 catalog:
   react: ^19.3.0

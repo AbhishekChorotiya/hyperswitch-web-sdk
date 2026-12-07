@@ -128,8 +128,8 @@ packages/
 ├─ hyper-js/                              @hyperswitch/hyper-js: loadHyper() + re-export of the public types from @hyperswitch/core/public (SSR-safe)
 ├─ react/                                 @hyperswitch/react: providers, element components, hooks ('use client')
 └─ vue/ · angular/ · svelte/              merchant bindings (P1/P2)
-tooling/                                  eslint-config, eslint-plugin (@repo/eslint-plugin, rules `hyperswitch/*`), tsconfig, vite-config
-scripts/                                  link-core.js, size-report.js, ssr-smoke.js
+core/                                     git submodule → hyperswitch-sdk-core (its tooling/ provides the ESLint, tsconfig and Vite presets)
+scripts/                                  size-report.js, ssr-smoke.js
 examples/                                 next-app-router, react-router, vite-spa, nuxt, sveltekit, angular-ssr, astro, html
 AGENTS.md                                 conventions for contributors and AI assistants (doc 26 §13)
 docs/                                     design docs
