@@ -38,7 +38,7 @@ const syncBackend = (): void => {
   const backend = selectedBackend();
   if (scenarioRow) scenarioRow.hidden = backend !== "mock";
   const target = backends?.[backend];
-  if (target !== undefined && "publishableKey" in target) {
+  if (target !== undefined) {
     setValue(sessionForm, "publishableKey", target.publishableKey);
     setValue(sessionForm, "apiBaseUrl", target.apiBaseUrl);
   }
@@ -49,9 +49,9 @@ void getBackends().then((result) => {
   const sandboxOption = input(createForm, "backend")?.querySelector<HTMLOptionElement>(
     "[value=sandbox]",
   );
-  if ("unavailable" in result.sandbox) {
+  if (result.sandbox === undefined) {
     if (sandboxOption) sandboxOption.disabled = true;
-    if (sandboxNote) sandboxNote.textContent = `sandbox off: ${result.sandbox.unavailable}`;
+    if (sandboxNote) sandboxNote.textContent = "sandbox off: fill in apps/playground/.env";
   }
   syncBackend();
 });

@@ -1,17 +1,14 @@
-// Client for the playground's merchant server (`server/merchant-api.js`).
+// Client for the playground's merchant server (`server/server.js`).
 
 export type BackendName = "mock" | "sandbox";
 
-interface AvailableBackend {
+interface Backend {
   readonly publishableKey: string;
-  /** Empty: the SDK uses the key environment's default API origin. */
   readonly apiBaseUrl: string;
 }
 
-export interface Backends {
-  readonly mock: AvailableBackend & { readonly scenarios: readonly string[] };
-  readonly sandbox: AvailableBackend | { readonly unavailable: string };
-}
+/** Only the backends the server can use; `sandbox` is missing without `.env`. */
+export type Backends = Partial<Record<BackendName, Backend>>;
 
 export interface CreatePaymentInput {
   readonly backend: BackendName;
@@ -24,15 +21,12 @@ export interface CreatePaymentInput {
   readonly scenario: string;
 }
 
-export interface CreatedPayment {
-  readonly backend: BackendName;
+export interface CreatedPayment extends Backend {
   readonly paymentId: string;
   readonly clientSecret: string;
   readonly status: string;
   readonly amount: number;
   readonly currency: string;
-  readonly publishableKey: string;
-  readonly apiBaseUrl: string;
 }
 
 export async function getBackends(): Promise<Backends> {
@@ -46,7 +40,7 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatedP
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  const body = (await response.json()) as CreatedPayment | { error: { message?: string } };
+  const body = (await response.json()) as CreatedPayment | { error: unknown };
   if ("error" in body) throw new Error(JSON.stringify(body.error));
   return body;
 }
