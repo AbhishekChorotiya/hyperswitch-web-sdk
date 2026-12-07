@@ -249,7 +249,7 @@ Generated files are committed when they are reviewed as part of a change (spec t
 | SSR import smoke test | `scripts/ssr-smoke.js` (`pnpm ssr:smoke`) | Imports each published package's built ESM and CJS entry in plain Node with throwing `window` / `document` / `navigator` / `location` getters; `loadHyper()` must resolve to `null` ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)) |
 | Size | size-limit | [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails) |
 | Dead code / unused dependencies | knip | Workspace-aware |
-| Git hooks | Lefthook | pre-commit: Prettier + ESLint on staged files; commit-msg: commitlint |
+| Git hooks | Lefthook | pre-commit: Prettier + ESLint on staged files; commit-msg: commitlint. In web, `pnpm install` runs `scripts/setup-hooks.js`, which installs them for web and for the `core/` submodule (setting `core.hooksPath` to each repo's git folder, because a submodule's `.git` is a file). Skipped in CI |
 | Secrets / supply chain | gitleaks, `pnpm audit`, Socket, `pnpm sbom` | CI and release |
 
 ## 10. CI (GitHub Actions)

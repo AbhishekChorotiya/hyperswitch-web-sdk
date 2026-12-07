@@ -2,7 +2,7 @@
 
 1. Install Node 26 and pnpm 12 (or let pnpm download them: both are pinned in `package.json`).
 2. Clone with submodules (`git clone --recurse-submodules …`, or `git submodule update --init` in an existing clone). Core lives at `core/`.
-3. `pnpm install`, then `pnpm build` and `pnpm check`.
+3. `pnpm install`, then `pnpm build` and `pnpm check`. Install also sets up the git hooks here and in `core/` (`scripts/setup-hooks.js`; run it again if hooks stop running).
 4. `pnpm dev` starts the SDK origin and the playground.
 5. Follow [AGENTS.md](./AGENTS.md) and the [design docs](./docs/README.md).
 6. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (checked by a git hook).

@@ -6,7 +6,7 @@ Requirements: Node.js 26 (pnpm installs it from `devEngines.runtime`) and pnpm (
 
 ```bash
 git clone --recurse-submodules …   # core is a git submodule at core/ (doc 29 §3.2)
-pnpm i
+pnpm i          # also installs the git hooks here and in core/ (scripts/setup-hooks.js)
 pnpm dev        # SDK runtimes on http://localhost:9050 (SDK origin)
                 # playground on http://localhost:5252 (merchant origin; different origin on purpose)
                 # scripted mock backend on http://localhost:9060 (apps/playground/mock-server)

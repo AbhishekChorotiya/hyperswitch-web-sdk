@@ -15,7 +15,8 @@
     "format:check": "prettier --check .",
     "knip": "knip",
     "ssr:smoke": "node scripts/ssr-smoke.js",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "prepare": "node scripts/setup-hooks.js"
   },
   "devDependencies": {
     "@changesets/changelog-github": "catalog:",
