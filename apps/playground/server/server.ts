@@ -1,8 +1,8 @@
 // The playground's merchant server, like the ReScript demo's server.js: serves the page and creates
 // payments with a secret key, on the mock backend or on the Hyperswitch sandbox.
 //
-//   node server/server.js          page through Vite (hot reload)
-//   node server/server.js --prod   page from dist/ (run `pnpm build` first)
+//   node server/server.ts          page through Vite (hot reload)
+//   node server/server.ts --prod   page from dist/ (run `pnpm build` first)
 //
 // Sandbox credentials come from apps/playground/.env (see .env.example).
 // SECURITY: secret keys stay in this process; the page only gets publishable keys.
@@ -11,12 +11,31 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { createServer } from "vite";
 
+import type { Body } from "../mock-server/server.ts";
 import {
   MOCK_PROFILE_ID,
   MOCK_PUBLISHABLE_KEY,
   MOCK_SECRET_KEY,
   startMockBackend,
-} from "../mock-server/server.js";
+} from "../mock-server/server.ts";
+
+interface Backend {
+  readonly serverUrl: string;
+  readonly publishableKey: string;
+  readonly secretKey: string;
+  readonly profileId: string;
+}
+
+/** What the page sends to create a payment (`src/merchant-api.ts`). */
+interface CreatePaymentRequest {
+  backend?: string;
+  scenario?: string;
+  amount?: number;
+  currency?: string;
+  authenticationType?: string;
+  customerId?: string;
+  sessionExpiry?: number;
+}
 
 const port = 5252;
 const mockUrl = "http://localhost:9060";
@@ -28,7 +47,7 @@ try {
   // No .env: the mock backend only.
 }
 
-const backends = new Map([
+const backends = new Map<string, Backend>([
   [
     "mock",
     {
@@ -39,20 +58,20 @@ const backends = new Map([
     },
   ],
 ]);
-const env = process.env;
-if (env.HYPERSWITCH_PUBLISHABLE_KEY && env.HYPERSWITCH_SECRET_KEY && env.PROFILE_ID) {
-  backends.set("sandbox", {
-    serverUrl: env.HYPERSWITCH_SERVER_URL ?? "https://sandbox.hyperswitch.io",
-    publishableKey: env.HYPERSWITCH_PUBLISHABLE_KEY,
-    secretKey: env.HYPERSWITCH_SECRET_KEY,
-    profileId: env.PROFILE_ID,
-  });
+const {
+  HYPERSWITCH_PUBLISHABLE_KEY: publishableKey,
+  HYPERSWITCH_SECRET_KEY: secretKey,
+  PROFILE_ID: profileId,
+  HYPERSWITCH_SERVER_URL: serverUrl = "https://sandbox.hyperswitch.io",
+} = process.env;
+if (publishableKey && secretKey && profileId) {
+  backends.set("sandbox", { serverUrl, publishableKey, secretKey, profileId });
 }
 
 const app = express();
 
 // Which backends work, with what the page needs for each.
-app.get("/api/backends", (_req, res) => {
+app.get("/api/backends", (req, res) => {
   const list = [...backends].map(([name, backend]) => [
     name,
     { publishableKey: backend.publishableKey, apiBaseUrl: backend.serverUrl },
@@ -62,15 +81,8 @@ app.get("/api/backends", (_req, res) => {
 
 // Creates a payment, as a merchant backend does before showing the checkout.
 app.post("/api/payments", express.json(), async (req, res) => {
-  const {
-    backend: name = "mock",
-    scenario,
-    amount,
-    currency,
-    authenticationType,
-    customerId,
-    sessionExpiry,
-  } = req.body ?? {};
+  const input = (req.body ?? {}) as CreatePaymentRequest;
+  const name = input.backend ?? "mock";
   const backend = backends.get(name);
   if (backend === undefined) {
     res.status(400).json({ error: { message: `backend not available: ${name}` } });
@@ -80,18 +92,18 @@ app.post("/api/payments", express.json(), async (req, res) => {
     method: "POST",
     headers: { "Content-Type": "application/json", "api-key": backend.secretKey },
     body: JSON.stringify({
-      amount,
-      currency,
+      amount: input.amount,
+      currency: input.currency,
       confirm: false,
       profile_id: backend.profileId,
-      authentication_type: authenticationType,
-      customer_id: customerId || undefined,
-      session_expiry: sessionExpiry,
-      metadata: name === "mock" ? { mock_scenario: scenario } : undefined,
+      authentication_type: input.authenticationType,
+      customer_id: input.customerId === "" ? undefined : input.customerId,
+      session_expiry: input.sessionExpiry,
+      metadata: name === "mock" ? { mock_scenario: input.scenario } : undefined,
       return_url: `http://localhost:${port}/`,
     }),
   });
-  const payment = await response.json();
+  const payment = (await response.json()) as Body;
   if (!response.ok) {
     res.status(response.status).json(payment);
     return;
@@ -116,7 +128,6 @@ if (process.argv.includes("--prod")) {
 
 startMockBackend();
 app.listen(port, "localhost", () => {
-  console.log(
-    `playground: http://localhost:${port} (backends: ${[...backends.keys()].join(", ")})`,
-  );
+  const names = [...backends.keys()].join(", ");
+  console.log(`playground: http://localhost:${port} (backends: ${names})`);
 });

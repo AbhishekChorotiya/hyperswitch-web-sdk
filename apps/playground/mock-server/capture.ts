@@ -1,7 +1,7 @@
 // Records real sandbox responses as the mock's fixtures, calling the API the way the SDK does from
 // Safari.
 //
-//   node mock-server/capture.js   (needs apps/playground/.env)
+//   pnpm --filter @repo/playground capture   (needs apps/playground/.env)
 //
 // For each scenario it creates a payment with the secret key, then makes the browser calls:
 //   session tokens  POST /payments/session_tokens
@@ -21,13 +21,16 @@ import {
   MOCK_ORGANIZATION_ID,
   MOCK_PROFILE_ID,
   MOCK_PUBLISHABLE_KEY,
-} from "./server.js";
+} from "./server.ts";
+import type { Recorded } from "./server.ts";
 
 process.loadEnvFile(new URL("../.env", import.meta.url));
-const { HYPERSWITCH_PUBLISHABLE_KEY: publishableKey, HYPERSWITCH_SECRET_KEY: secretKey } =
-  process.env;
-const profileId = process.env.PROFILE_ID;
-const serverUrl = process.env.HYPERSWITCH_SERVER_URL ?? "https://sandbox.hyperswitch.io";
+const {
+  HYPERSWITCH_PUBLISHABLE_KEY: publishableKey = "",
+  HYPERSWITCH_SECRET_KEY: secretKey = "",
+  PROFILE_ID: profileId = "",
+  HYPERSWITCH_SERVER_URL: serverUrl = "https://sandbox.hyperswitch.io",
+} = process.env;
 if (!publishableKey || !secretKey || !profileId) throw new Error("fill in apps/playground/.env");
 
 /** Safari 26 on macOS. */
@@ -60,7 +63,7 @@ const testCard = {
 const customerId = "playground_customer";
 
 /** Scenario name → payment create body. */
-const scenarios = {
+const scenarios: Record<string, Record<string, unknown>> = {
   cards: { amount: 6540, currency: "USD", authentication_type: "no_three_ds" },
   "three-ds": { amount: 6540, currency: "USD", authentication_type: "three_ds" },
   customer: {
@@ -112,17 +115,15 @@ const placeholderKeys = new Set([
   "client_token",
 ]);
 
-/** @param {string} path @param {RequestInit} [init] */
-async function call(path, init) {
+async function call(path: string, init?: RequestInit): Promise<Recorded> {
   const response = await fetch(`${serverUrl}${path}`, init);
-  return { status: response.status, body: await response.json() };
+  return { status: response.status, body: (await response.json()) as Recorded["body"] };
 }
 
-/** @param {Record<string, unknown>} request */
-async function createPayment(request) {
+async function createPayment(request: Record<string, unknown>): Promise<Recorded["body"]> {
   const { status, body } = await call("/payments", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": secretKey ?? "" },
+    headers: { "Content-Type": "application/json", "api-key": secretKey },
     body: JSON.stringify({
       confirm: false,
       profile_id: profileId,
@@ -132,12 +133,12 @@ async function createPayment(request) {
       ...request,
     }),
   });
-  if (status !== 200) throw new Error(`create failed: ${status} ${JSON.stringify(body.error)}`);
+  if (status !== 200) throw new Error(`create failed: ${status} ${JSON.stringify(body["error"])}`);
   return body;
 }
 
 /** The customer scenario needs a saved card: pay once with the card and save it. */
-async function ensureSavedCard() {
+async function ensureSavedCard(): Promise<void> {
   await createPayment({
     amount: 100,
     currency: "USD",
@@ -154,69 +155,71 @@ async function ensureSavedCard() {
   });
 }
 
-/** @param {unknown} value @param {Record<string, string>} replacements */
-function scrub(value, replacements) {
-  let text = JSON.stringify(value, (key, item) =>
+function scrub(value: unknown, replacements: Record<string, string>): unknown {
+  let text = JSON.stringify(value, (key, item: unknown) =>
     placeholderKeys.has(key) && typeof item === "string" ? `mock_${key}` : item,
   );
   for (const [real, mock] of Object.entries(replacements)) text = text.replaceAll(real, mock);
   return JSON.parse(text);
 }
 
-/** Sorts keys and arrays, so the same content always gives the same file. @param {unknown} value */
-function sortDeep(value) {
+/** Sorts keys and arrays, so the same content always gives the same file. */
+function sortDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sortDeep).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   }
   if (typeof value !== "object" || value === null) return value;
+  const object = value as Record<string, unknown>;
   return Object.fromEntries(
-    Object.keys(value)
+    Object.keys(object)
       .sort()
-      .map((key) => [key, sortDeep(/** @type {Record<string, unknown>} */ (value)[key])]),
+      .map((key) => [key, sortDeep(object[key])]),
   );
 }
 
-/** @param {URL} file @param {unknown} value */
-const write = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+const write = (file: URL, value: unknown): void => {
+  writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+};
 
 const fixtures = new URL("./fixtures/", import.meta.url);
 rmSync(fixtures, { recursive: true, force: true });
 await ensureSavedCard();
 
 /** Distinct SDK configs: content → file name. */
-const sdkConfigs = new Map();
+const sdkConfigs = new Map<string, string>();
 for (const [name, request] of Object.entries(scenarios)) {
   const payment = await createPayment(request);
-  const query = `?client_secret=${encodeURIComponent(payment.client_secret)}`;
+  const paymentId = payment.payment_id ?? "";
+  const clientSecret = payment.client_secret ?? "";
+  const query = `?client_secret=${encodeURIComponent(clientSecret)}`;
 
   const responses = {
     "session-tokens": await call("/payments/session_tokens", {
       method: "POST",
       headers: browserHeaders,
       body: JSON.stringify({
-        payment_id: payment.payment_id,
-        client_secret: payment.client_secret,
+        payment_id: paymentId,
+        client_secret: clientSecret,
         wallets: [],
         delayed_session_token: false,
       }),
     }),
-    "payment-methods": await call(`/payments/${payment.payment_id}/client${query}`, {
+    "payment-methods": await call(`/payments/${paymentId}/client${query}`, {
       headers: browserHeaders,
     }),
-    payment: await call(`/payments/${payment.payment_id}${query}`, { headers: browserHeaders }),
+    payment: await call(`/payments/${paymentId}${query}`, { headers: browserHeaders }),
   };
   const config = await call(`/v1/sdk/configs/web/sdk_config.json${query}`, {
     headers: browserHeaders,
   });
 
   const mockPaymentId = `pay_mock_${name.replaceAll("-", "_")}`;
-  /** @type {Record<string, string>} */
-  const replacements = {
-    [payment.client_secret]: `${mockPaymentId}_secret_MockSecret`,
-    [payment.payment_id]: mockPaymentId,
+  const replacements: Record<string, string> = {
+    [clientSecret]: `${mockPaymentId}_secret_MockSecret`,
+    [paymentId]: mockPaymentId,
     [publishableKey]: MOCK_PUBLISHABLE_KEY,
     [profileId]: MOCK_PROFILE_ID,
-    [payment.merchant_id]: MOCK_MERCHANT_ID,
+    [payment.merchant_id ?? MOCK_MERCHANT_ID]: MOCK_MERCHANT_ID,
     [config.body.context_used?.organization_id ?? MOCK_ORGANIZATION_ID]: MOCK_ORGANIZATION_ID,
   };
 

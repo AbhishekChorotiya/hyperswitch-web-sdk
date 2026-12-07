@@ -1,7 +1,7 @@
 # Mock Hyperswitch backend
 
-Just enough of the v1 backend for the SDK, on `http://localhost:9060`. `server/server.js` starts it.
-Payments are kept in memory. The responses are real sandbox responses, recorded by `capture.js`.
+Just enough of the v1 backend for the SDK, on `http://localhost:9060`. `server/server.ts` starts it.
+Payments are kept in memory. The responses are real sandbox responses, recorded by `capture.ts`.
 
 | Method + path                                                   | Auth                                         | Returns                 |
 | --------------------------------------------------------------- | -------------------------------------------- | ----------------------- |
@@ -11,7 +11,7 @@ Payments are kept in memory. The responses are real sandbox responses, recorded 
 | `GET /payments/{id}/client?client_secret=`                      | `api-key: <MOCK_PUBLISHABLE_KEY>`            | E1 payment methods list |
 | `GET /payments/{id}?client_secret=`                             | `api-key: <MOCK_PUBLISHABLE_KEY>`            | E5 payment              |
 
-The keys are exported from `server.js`. CORS allows the SDK origin `http://localhost:9050`.
+The keys are exported from `server.ts`. CORS allows the SDK origin `http://localhost:9050`.
 
 ## Scenarios
 
@@ -34,14 +34,14 @@ the client secret `pay_mock_<scenario>_secret_MockSecret`. `pay_mock_expired` is
 ## Recording the fixtures again
 
 ```sh
-node mock-server/capture.js   # from apps/playground; needs .env (sandbox credentials)
+pnpm --filter @repo/playground capture   # needs apps/playground/.env (sandbox credentials)
 ```
 
 For each scenario it creates a payment on the sandbox, then makes the browser calls with the headers
 the SDK sends from Safari 26 (`User-Agent`, `Origin`, `X-Client-*`, `X-Browser-*`), and writes
 `fixtures/<scenario>/*.json` as `{ status, body }`. The SDK config (~640 kB) is sorted and stored once
 per distinct content (`fixtures/sdk-config-<n>.json`); each scenario's `sdk-config.json` names its
-file. Add a scenario by adding an entry to `scenarios` in `capture.js`.
+file. Add a scenario by adding an entry to `scenarios` in `capture.ts`.
 
 Before writing, it replaces our keys, profile, merchant, organization, payment ids and client secrets
 with the mock's values, and connector, card and wallet session values (other accounts' keys,

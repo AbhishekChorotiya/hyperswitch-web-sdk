@@ -9,7 +9,7 @@ pnpm --filter @repo/playground build   # then `start` serves the built page
 pnpm --filter @repo/playground start
 ```
 
-`server/server.js` is a small Express server, like the ReScript demo's `server.js`. It serves the page
+`server/server.ts` is a small Express server, like the ReScript demo's `server.js`. It serves the page
 (through Vite, or from `dist/` with `--prod`), starts the mock backend, and has two routes:
 
 - `GET /api/backends`: the backends that work, with their publishable key and API URL.
@@ -32,3 +32,9 @@ The secret key stays on the server; the page only gets publishable keys and clie
 Start `pnpm dev` and open `http://localhost:5252/`. Submit `#create-form` (fills the key, client secret
 and API URL), then `#session-form`. The result is JSON in `#output`; `#destroy` ends the session. Do
 not print client secrets or keys in test output.
+
+## TypeScript without a build
+
+`server/` and `mock-server/` are TypeScript that Node 26 runs directly (type stripping), so there
+is no build step. That allows only erasable syntax (no `enum`, no parameter properties) and imports
+with the `.ts` extension; their `tsconfig.json` checks both (`erasableSyntaxOnly`).

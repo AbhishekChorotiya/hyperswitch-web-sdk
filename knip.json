@@ -14,9 +14,6 @@
         "src/shared/protocol/foreign-window.ts",
         "src/shared/protocol/messages/backend-redirect.ts"
       ]
-    },
-    "apps/playground": {
-      "entry": ["mock-server/capture.js"]
     }
   },
   "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],

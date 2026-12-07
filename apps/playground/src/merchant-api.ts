@@ -1,4 +1,4 @@
-// Client for the playground's merchant server (`server/server.js`).
+// Client for the playground's merchant server (`server/server.ts`).
 
 export type BackendName = "mock" | "sandbox";
 
