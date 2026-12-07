@@ -2,6 +2,8 @@
 
 Conventions for contributors and AI assistants. The design is in [`docs/`](./docs/README.md); read the doc for the area you touch before changing it.
 
+AI assistants: load the `pragmatic-implementation` skill before any coding work.
+
 ## Commands
 
 | Command                              | What it does                                                                    |
