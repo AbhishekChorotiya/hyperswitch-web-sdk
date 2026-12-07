@@ -64,6 +64,7 @@ On RN the public `PaymentSession` binds directly to the engine. On web the loade
 - Shared code lives in `hyperswitch-sdk-core`, included in the web and RN repos as a git submodule at `core/` ([29 §3](./29-repository-build-and-toolchain.md#3-repository-layout), ADR-026). Each SDK pins a core commit.
 - Every merge to core `main` opens a bump PR in each SDK repo; that repo's CI tests it. Breaking core changes are planned with both platform teams and land together with the consumers' fixes ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
 - RN builds core from the submodule with Metro: point Metro's `watchFolders` at `core/packages` and resolve `@hyperswitch/core` to `core/packages/core` (package `exports` enabled). Core's built ESM output also works.
+- **RN never imports from the web repo.** The iframe protocol (`apps/sdk/src/shared/protocol`) is web-only (§1); anything both platforms need moves into core behind a port first, never via a cross-repo source import.
 - Shared fixtures in core: anonymized backend responses, CAC conformance cases, golden form schemas.
 
 ## 5. Adoption path for the RN team

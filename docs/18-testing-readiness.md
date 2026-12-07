@@ -1,6 +1,6 @@
 # 18 · Testing Readiness
 
-Tests come later. This doc sets the rules that make them cheap to add, with no refactoring first.
+The unit layer is running in core (Vitest; `pnpm test` there, part of `pnpm check`), starting with `src/lib`. The other layers come later. This doc sets the rules that make them cheap to add, with no refactoring first.
 
 ## 1. Rules for code written now
 

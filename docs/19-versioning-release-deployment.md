@@ -7,6 +7,7 @@
   - `/v1/hyper.js`: evergreen within major 1, with a short cache (5 min) + ETag. Fixes reach merchants automatically.
   - `/v1.4.2/hyper.js`: pinned and immutable, with a published SRI (`sha384`) hash. For merchants who need script integrity (PCI DSS 6.4.3).
 - All runtimes load from the loader's **exact** version path, so they never skew.
+- The CDN version folder (`apps/sdk/dist/v<version>/`) is the `@hyperswitch/hyper-js` release version: `loadHyper()` builds `/v<version>/hyper.js` URLs from it, the npm packages version together (Changesets `fixed`), and `apps/sdk` itself is never published — its build reads the version from `@hyperswitch/hyper-js/package.json`.
 - Protocol version (`protocol: 1` in the envelope): within one deploy everything matches. Messages with another major are dropped ([05 §5](./05-iframe-communication.md#5-message-envelope)), so a mismatched frame never completes the handshake and the loader reports `frame_handshake_timeout`.
 - The merchant npm packages (`@hyperswitch/hyper-js`, bindings) are versioned with Changesets and published with provenance (from M1). Core is not published; the SDK repos pin it as a git submodule (ADR-026).
 

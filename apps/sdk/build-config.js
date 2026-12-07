@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import pkg from "./package.json" with { type: "json" };
+import hyperJsPkg from "@hyperswitch/hyper-js/package.json" with { type: "json" };
 
 // Public, build-time configuration (doc 19 §3). One build per SDK origin, from the same commit.
 // A missing or invalid value fails the build.
@@ -45,8 +45,12 @@ const DEVELOPMENT_DEFAULTS = {
   }),
 };
 
-/** Every runtime is served from its own version folder, so runtimes never mix versions. */
-export const VERSION = pkg.version;
+/**
+ * Every runtime is served from its own version folder, so runtimes never mix versions.
+ * The version is the `@hyperswitch/hyper-js` release version (doc 19 §1): `loadHyper()` builds
+ * `/v<version>/hyper.js` URLs from it, and this package itself is never published or bumped.
+ */
+export const VERSION = hyperJsPkg.version;
 export const OUT_DIR = `dist/v${VERSION}`;
 
 /**

@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "knip": "knip",
     "catalog:check": "node scripts/check-catalog-sync.js",
+    "workspaces:check": "node scripts/check-workspace-scripts.js",
     "ssr:smoke": "node scripts/ssr-smoke.js",
     "changeset": "changeset",
     "prepare": "node scripts/setup-hooks.js"

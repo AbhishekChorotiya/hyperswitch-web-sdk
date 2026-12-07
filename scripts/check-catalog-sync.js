@@ -2,6 +2,7 @@
 // Core resolves `catalog:` against its own pnpm-workspace.yaml when developed standalone and
 // against this repo's when built as the submodule (doc 29 §3.3). Renovate updates the two repos
 // independently, so shared entries can drift apart; this check fails CI when they disagree.
+// The pinned Node version (.node-version) must agree for the same reason.
 //   node scripts/check-catalog-sync.js
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -54,6 +55,9 @@ for (const key of SHARED_SETTINGS) {
   const coreValue = core.settings.get(key) ?? "(unset)";
   if (webValue !== coreValue) problems.push(`${key}: ${webValue} here but ${coreValue} in core`);
 }
+const webNode = readFileSync(resolve(root, ".node-version"), "utf8").trim();
+const coreNode = readFileSync(resolve(root, "core/.node-version"), "utf8").trim();
+if (webNode !== coreNode) problems.push(`.node-version: ${webNode} here but ${coreNode} in core`);
 
 if (problems.length > 0) {
   console.error("pnpm-workspace.yaml and core/pnpm-workspace.yaml disagree:");
