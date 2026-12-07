@@ -15,7 +15,7 @@
     "size:json": "size-limit --json"
   },
   "dependencies": {
-    "@hyperswitch/core": "catalog:",
+    "@hyperswitch/core": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

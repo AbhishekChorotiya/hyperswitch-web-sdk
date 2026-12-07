@@ -3,6 +3,6 @@
 import { createConfig } from "@repo/eslint-config";
 
 export default [
-  { ignores: ["apps/**", "packages/**", "docs/**"] },
+  { ignores: ["apps/**", "packages/**", "docs/**", "core/**"] },
   ...createConfig({ tsconfigRootDir: import.meta.dirname }),
 ];

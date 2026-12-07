@@ -18,5 +18,10 @@
     "apps/playground": {
       "entry": ["scripts/*.js"]
     }
+  },
+  "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],
+  "ignore": ["core/**"],
+  "ignoreIssues": {
+    "pnpm-workspace.yaml": ["catalog"]
   }
 }

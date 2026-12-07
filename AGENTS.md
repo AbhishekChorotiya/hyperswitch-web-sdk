@@ -4,15 +4,15 @@ Conventions for contributors and AI assistants. The design is in [`docs/`](./doc
 
 ## Commands
 
-| Command                               | What it does                                                                                                                           |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`                        | Install (Node 26, pnpm 12; both pinned in `package.json`)                                                                              |
-| `pnpm link:core` / `pnpm unlink:core` | Use the sibling `../hyperswitch-sdk-core` checkout instead of npm (set `HS_CORE_DIR` for another path). Needed until core is published |
-| `pnpm build`                          | Build every package and the SDK (development config)                                                                                   |
-| `pnpm dev`                            | SDK origin on http://localhost:9050 and playground on http://localhost:5252                                                            |
-| `pnpm check`                          | Typecheck, lint, tests, package checks and size limits                                                                                 |
-| `pnpm format`                         | Prettier                                                                                                                               |
-| `pnpm changeset`                      | Describe a change for the changelog and version bump                                                                                   |
+| Command                              | What it does                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| `pnpm install`                       | Install (Node 26, pnpm 12; both pinned in `package.json`)                       |
+| `pnpm build`                         | Build every package and the SDK (development config)                            |
+| `pnpm dev`                           | SDK origin on http://localhost:9050 and playground on http://localhost:5252     |
+| `pnpm check`                         | Typecheck, lint, tests, package checks and size limits                          |
+| `pnpm format`                        | Prettier                                                                        |
+| `pnpm changeset`                     | Describe a change to `@hyperswitch/hyper-js` for the changelog and version bump |
+| `git submodule update --remote core` | Move `core/` to the latest core `main` (commit the new pointer)                 |
 
 Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need `HS_SDK_ORIGIN` and `HS_API_ORIGINS` (doc 19 §3). A missing or invalid value fails the build.
 
@@ -25,6 +25,7 @@ Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need 
 - **Names** follow doc 04: kebab-case files, named exports only, no enums, `is/has/can…` booleans.
 - **Normal flow first.** Browser quirks go in a `with<Workaround>` wrapper in a `workarounds/` folder, with a JSDoc that says when to remove it (doc 04 §10).
 - **Security** (doc 09): exact `targetOrigin`, no HTML sinks, no PII in logs or errors. Mark security reasoning with `// SECURITY:`.
+- **Core is a git submodule** (`core/`). Change it in its own repo first, then commit the new pointer here (CONTRIBUTING.md). Shared tsconfig, ESLint and Vite presets come from `core/tooling`.
 - **Dependencies:** versions live in the catalog in `pnpm-workspace.yaml`; use `catalog:` in `package.json`. New versions must be at least 3 days old.
 
 ## Layout
@@ -33,7 +34,7 @@ Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need 
 apps/sdk/            CDN artifact; src/loader = hyper.js (merchant page)
 apps/playground/     demo merchant page (different origin from the SDK)
 packages/hyper-js/   @hyperswitch/hyper-js: loadHyper() + public types
-tooling/             shared tsconfig, ESLint and Vite presets (copied from hyperswitch-sdk-core)
-scripts/             link-core.js
+core/                git submodule: hyperswitch-sdk-core (core packages, wire check, shared tooling)
+scripts/             ssr-smoke.js, size-report.js
 docs/                design docs
 ```

@@ -19,48 +19,30 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: hyperswitch-web-sdk
           fetch-depth: 0
-      # Core is not on npm yet, so CI builds it from source next to this repo (`pnpm link:core`).
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: AbhishekChorotiya/hyperswitch-sdk-core
-          path: hyperswitch-sdk-core
+          # Core is a git submodule at the commit this repo pins (doc 29 §3.2).
+          submodules: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: hyperswitch-web-sdk/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: hyperswitch-web-sdk/.node-version
+          node-version-file: .node-version
           cache: pnpm
-          cache-dependency-path: |
-            hyperswitch-web-sdk/pnpm-lock.yaml
-            hyperswitch-sdk-core/pnpm-lock.yaml
-      - name: Build core
-        working-directory: hyperswitch-sdk-core
-        run: pnpm install --frozen-lockfile && pnpm build
-      - name: Install
-        working-directory: hyperswitch-web-sdk
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - name: Check
-        working-directory: hyperswitch-web-sdk
         run: |
           pnpm format:check
           pnpm exec eslint .
           pnpm check
           pnpm knip
       - name: Size report
-        working-directory: hyperswitch-web-sdk
         run: node scripts/size-report.js
       - name: SSR import smoke test
-        working-directory: hyperswitch-web-sdk
         run: pnpm ssr:smoke
       # Published packages declare `engines.node >=22.12`, so import them on the oldest supported Node too.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.12.0
       - name: SSR import smoke test (Node 22.12)
-        working-directory: hyperswitch-web-sdk
         run: node scripts/ssr-smoke.js
 
   secrets:

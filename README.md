@@ -17,9 +17,11 @@ A new client-side payments SDK for [Hyperswitch](https://github.com/juspay/hyper
 
 ## Development
 
-Clone [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core) next to this repo and build it, then:
+Core is a git submodule at `core/`, so clone with submodules:
 
 ```sh
+git clone --recurse-submodules https://github.com/AbhishekChorotiya/hyperswitch-web-sdk.git
+# or, in an existing clone: git submodule update --init
 pnpm install
 pnpm build
 pnpm dev     # SDK origin http://localhost:9050, playground http://localhost:5252
@@ -30,7 +32,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md).
 
 ## Related repositories
 
-- [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core): platform-neutral packages shared with React Native (`@hyperswitch/core`, `core-react`, `assets`, `wire`).
+- [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core): platform-neutral code shared with React Native. Included here as the `core/` submodule.
 - [`juspay/hyperswitch`](https://github.com/juspay/hyperswitch): the backend (fixed contract).
 - [`juspay/hyperswitch-web`](https://github.com/juspay/hyperswitch-web): the existing ReScript SDK (capability reference only).
 

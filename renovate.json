@@ -14,9 +14,12 @@
       "groupName": "GitHub Actions"
     },
     {
-      "description": "typescript-eslint and API Extractor need the TS 6 compiler API (doc 29 §8)",
+      "description": "typescript-eslint and API Extractor need the TS 6 compiler API (doc 29 \u00a78)",
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<6.1"
     }
-  ]
+  ],
+  "git-submodules": {
+    "enabled": false
+  }
 }

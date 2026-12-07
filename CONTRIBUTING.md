@@ -1,9 +1,19 @@
 # Contributing
 
 1. Install Node 26 and pnpm 12 (or let pnpm download them: both are pinned in `package.json`).
-2. Clone [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core) next to this repo and run `pnpm install && pnpm build` there.
-3. Here: `pnpm install`, then `pnpm build` and `pnpm check`. The workspace already links the sibling core checkout (`pnpm link:core`).
+2. Clone with submodules (`git clone --recurse-submodules …`, or `git submodule update --init` in an existing clone). Core lives at `core/`.
+3. `pnpm install`, then `pnpm build` and `pnpm check`.
 4. `pnpm dev` starts the SDK origin and the playground.
 5. Follow [AGENTS.md](./AGENTS.md) and the [design docs](./docs/README.md).
 6. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (checked by a git hook).
-7. If your change affects a published package, run `pnpm changeset` and commit the generated file.
+7. If your change affects `@hyperswitch/hyper-js`, run `pnpm changeset` and commit the generated file.
+
+## Changing core
+
+`core/` is a normal checkout of [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core), and pnpm uses it directly, so edits there show up here at once.
+
+1. Edit in `core/`, then run `pnpm check` both in `core/` and here.
+2. Commit and push in `core/` first (on a branch, with a PR in the core repo). `git -C core switch -c my-change` before committing, because a submodule starts on a detached commit.
+3. Commit the new `core` pointer here, in the same PR as the web change.
+
+Core changes merged by others arrive as a `chore(core): bump to …` PR, opened by core's `bump-consumers` workflow. To take them earlier: `git submodule update --remote core`, then commit `core`.

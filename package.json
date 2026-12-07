@@ -6,18 +6,16 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
-    "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint",
-    "test": "turbo run test",
+    "typecheck": "turbo run typecheck --filter=./apps/* --filter=./packages/*",
+    "lint": "turbo run lint --filter=./apps/* --filter=./packages/*",
+    "test": "turbo run test --filter=./apps/* --filter=./packages/*",
     "size": "turbo run size",
-    "check": "turbo run typecheck lint test check:package size",
+    "check": "turbo run typecheck lint test check:package size --filter=./apps/* --filter=./packages/*",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "knip": "knip",
     "ssr:smoke": "node scripts/ssr-smoke.js",
-    "changeset": "changeset",
-    "link:core": "node scripts/link-core.js link",
-    "unlink:core": "node scripts/link-core.js unlink"
+    "changeset": "changeset"
   },
   "devDependencies": {
     "@changesets/changelog-github": "catalog:",

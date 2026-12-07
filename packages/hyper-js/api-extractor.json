@@ -1,8 +1,8 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
   "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
-  // Public types are authored in core and re-exported here (doc 07 §11): inline them so the
-  // report shows their real shapes.
+  // Public types are authored in core and re-exported here (doc 07 §11): inline them in the
+  // report and in the `.d.ts` roll-up.
   "bundledPackages": ["@hyperswitch/core"],
   "apiReport": {
     "enabled": true,
@@ -10,8 +10,12 @@
     "reportFolder": "<projectFolder>/etc/",
     "reportTempFolder": "<projectFolder>/node_modules/.cache/api-extractor/"
   },
-  // No roll-up: `exports` points at dist/index.d.ts and dist/index.d.cts (doc 29 §8).
-  "dtsRollup": { "enabled": false },
+  // Core is not published (it is a git submodule), so merchants get one self-contained `.d.ts`
+  // with the core types inlined. `exports` points at it (doc 29 §8).
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "<projectFolder>/dist/hyper-js.d.ts"
+  },
   "docModel": { "enabled": false },
   "tsdocMetadata": { "enabled": false },
   "messages": {
