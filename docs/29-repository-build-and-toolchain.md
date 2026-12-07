@@ -64,6 +64,7 @@ hyperswitch-sdk-core/                        hyperswitch-web-sdk/
 
 **Why a submodule, not npm packages** (ADR-026): a core change must reach the SDKs without a release for every small change. The submodule pins an exact core commit in each SDK repo, the pointer change shows up in review, and both SDKs build core from source with the same toolchain.
 - Web's pnpm workspace includes `core/packages/*` and `core/tooling/*`, so `@hyperswitch/core` resolves as `workspace:*`, and the shared presets (tsconfig, ESLint, Vite) come from `core/tooling`. There is no copy to keep in sync.
+- Core is a source-only workspace package: its `exports` point at `src/<module>/index.ts`, so there is no core build or `dist/`. The SDK apps' Vite builds compile and tree-shake it; `@hyperswitch/hyper-js` emits core's declarations only for its `.d.ts` roll-up (§8).
 - Core keeps its own CI (lint, typecheck, knip, spec check). The web repo does not lint or format `core/`.
 - Merchant packages must not depend on core, since it is not on npm: `@hyperswitch/hyper-js` bundles the core code it uses (the error classes, about 3 kB) and ships one `.d.ts` roll-up with the core types inlined (§8).
 
@@ -177,7 +178,7 @@ allowBuilds:                       # the only packages allowed to run install sc
 }
 ```
 
-- `pnpm check` = `turbo run typecheck lint test check:package size` in the web repo, and the same without `size` in the core repo.
+- `pnpm check` = `turbo run typecheck lint test check:package size` in the web repo, and `turbo run typecheck lint test` in the core repo.
 - **Remote cache** (M1): self-hosted (an S3-backed cache server through `TURBO_API`), read-write for `main` and maintainers, read-only for forks. No dependency on a vendor account, which suits an open-source project.
 
 **Considered:** Nx. It is more powerful (generators, project graph rules, distributed execution), but has more configuration and plugin behaviour to learn. We get boundary rules from `eslint-plugin-boundaries` and do not need generators. **Revisit trigger:** CI time above ~15 minutes with caching, which is when distributed task execution would pay off.

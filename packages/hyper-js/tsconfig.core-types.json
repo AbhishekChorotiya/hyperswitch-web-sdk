@@ -1,0 +1,13 @@
+{
+  "extends": "@repo/tsconfig/core.json",
+  // Core ships as TypeScript source; API Extractor reads only `.d.ts`, so its declarations are
+  // emitted here for the roll-up (tsconfig.api.json).
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "../../core/packages/core/src",
+    "outDir": "dist/core-types"
+  },
+  "include": ["../../core/packages/core/src"]
+}

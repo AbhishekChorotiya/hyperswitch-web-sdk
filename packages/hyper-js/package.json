@@ -33,7 +33,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "vite build && tsc -b && node scripts/api-extractor.js",
+    "build": "vite build && tsc -b && tsc -p tsconfig.core-types.json && node scripts/api-extractor.js",
     "typecheck": "tsc -p tsconfig.json --noEmit --composite false",
     "lint": "eslint .",
     "check:package": "publint --strict && attw --pack --profile node16 && pnpm api:check",

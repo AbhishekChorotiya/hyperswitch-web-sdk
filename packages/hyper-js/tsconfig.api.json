@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  // API Extractor only: resolve core to the declarations from tsconfig.core-types.json.
+  "compilerOptions": {
+    "paths": { "@hyperswitch/core/*": ["./dist/core-types/*/index.d.ts"] }
+  }
+}
