@@ -10,7 +10,7 @@ import {
   PROTOCOL_VERSION,
 } from "./envelope.js";
 import type { Envelope, ErrorPayload } from "./envelope.js";
-import type { EventMap, RequestMap } from "./messages/maps.js";
+import type { Messages, RequestMap } from "./messages/maps.js";
 
 /** Why an inbound message was dropped. Reported as `security.message_rejected` (doc 08). */
 export interface RejectedMessage {
@@ -19,13 +19,13 @@ export interface RejectedMessage {
   readonly reason: "envelope" | "unknown_type" | "schema" | "too_large" | "unexpected_reply";
 }
 
-export interface RpcChannelOptions<Incoming extends RequestMap, IncomingEvents extends EventMap> {
+export interface RpcChannelOptions {
   /** Channel name for diagnostics, for example `host-controller`. */
   readonly name: string;
-  /** Requests this side answers. */
-  readonly handles: Incoming;
-  /** Events this side accepts. */
-  readonly accepts: IncomingEvents;
+  /** What the peer sends: requests this side answers, and events it accepts. */
+  readonly incoming: Messages;
+  /** What this side sends; its response schemas check the peer's answers. */
+  readonly outgoing: Messages;
   readonly timeoutMs?: number;
   /** Higher size limits for specific inbound types, for example `session.view` (doc 05 §5). */
   readonly maxBytesByType?: Readonly<Record<string, number>>;
@@ -48,30 +48,28 @@ type RequestHandler<Spec extends RequestMap[string]> = (
   payload: Output<Spec["request"]>,
 ) => Promise<Input<Spec["response"]>> | Input<Spec["response"]>;
 
-/**
- * Typed request/response + events over one `MessagePort` (doc 05 §5).
- * `Outgoing`/`OutgoingEvents` are the peer's `handles`/`accepts` maps.
- */
+/** Typed request/response + events over one `MessagePort` (doc 05 §5). */
 export interface RpcChannel<
-  Incoming extends RequestMap,
-  IncomingEvents extends EventMap,
-  Outgoing extends RequestMap,
-  OutgoingEvents extends EventMap,
+  In extends Messages,
+  Out extends Messages,
   AllowsSensitive extends boolean = false,
 > {
-  request<T extends keyof Outgoing & string>(
+  request<T extends keyof Out["requests"] & string>(
     type: T,
-    payload: Payload<Input<Outgoing[T]["request"]>, AllowsSensitive>,
+    payload: Payload<Input<Out["requests"][T]["request"]>, AllowsSensitive>,
     options?: { signal?: AbortSignal },
-  ): Promise<Output<Outgoing[T]["response"]>>;
-  emit<T extends keyof OutgoingEvents & string>(
+  ): Promise<Output<Out["requests"][T]["response"]>>;
+  emit<T extends keyof Out["events"] & string>(
     type: T,
-    payload: Payload<Input<OutgoingEvents[T]>, AllowsSensitive>,
+    payload: Payload<Input<Out["events"][T]>, AllowsSensitive>,
   ): void;
-  handle<T extends keyof Incoming & string>(type: T, handler: RequestHandler<Incoming[T]>): void;
-  on<T extends keyof IncomingEvents & string>(
+  handle<T extends keyof In["requests"] & string>(
     type: T,
-    listener: (payload: Output<IncomingEvents[T]>) => void,
+    handler: RequestHandler<In["requests"][T]>,
+  ): void;
+  on<T extends keyof In["events"] & string>(
+    type: T,
+    listener: (payload: Output<In["events"][T]>) => void,
   ): () => void;
   close(): void;
 }
@@ -103,23 +101,14 @@ class RpcError extends Error {
  * host page by mistake (doc 05 §2).
  */
 export function createRpcChannel<
-  Incoming extends RequestMap,
-  IncomingEvents extends EventMap,
-  Outgoing extends RequestMap,
-  OutgoingEvents extends EventMap,
+  In extends Messages,
+  Out extends Messages,
   AllowsSensitive extends boolean = false,
->(
-  port: MessagePort,
-  options: RpcChannelOptions<Incoming, IncomingEvents> & {
-    /** The peer's request map: used to validate responses to our requests. */
-    readonly peerHandles: Outgoing;
-  },
-): RpcChannel<Incoming, IncomingEvents, Outgoing, OutgoingEvents, AllowsSensitive> {
+>(port: MessagePort, options: RpcChannelOptions): RpcChannel<In, Out, AllowsSensitive> {
   const {
     name,
-    handles,
-    accepts,
-    peerHandles,
+    incoming,
+    outgoing,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     maxBytesByType = {},
     onReject,
@@ -154,7 +143,7 @@ export function createRpcChannel<
       call.reject(toError(failure.data));
       return;
     }
-    const response = lookup(peerHandles, call.type)?.response.safeParse(envelope.payload);
+    const response = lookup(outgoing.requests, call.type)?.response.safeParse(envelope.payload);
     if (!response?.success) {
       reject(envelope.type, "schema");
       call.reject(new RpcError("rpc_invalid_response", `Invalid response to ${call.type}`));
@@ -220,8 +209,8 @@ export function createRpcChannel<
       handleReply(message, message.replyTo);
       return;
     }
-    const spec = lookup(handles, message.type);
-    const schema = lookup(accepts, message.type);
+    const spec = lookup(incoming.requests, message.type);
+    const schema = lookup(incoming.events, message.type);
     if (spec) handleRequest(message, spec);
     else if (schema) handleEvent(message, schema);
     else reject(message.type, "unknown_type");
@@ -265,7 +254,7 @@ export function createRpcChannel<
           type,
           resolve: (value) => {
             settle(() => {
-              resolve(value as Output<Outgoing[typeof type]["response"]>);
+              resolve(value as Output<Out["requests"][typeof type]["response"]>);
             });
           },
           reject: (error) => {

@@ -5,8 +5,14 @@ interface RequestSpec {
   readonly response: z.ZodMiniType;
 }
 
-/** Message type → request and response schemas, for one direction of a channel. */
+/** Message type → request and response schemas. */
 export type RequestMap = Readonly<Record<string, RequestSpec>>;
 
-/** Message type → payload schema, for one direction of a channel. */
-export type EventMap = Readonly<Record<string, z.ZodMiniType>>;
+/** Message type → payload schema. */
+type EventMap = Readonly<Record<string, z.ZodMiniType>>;
+
+/** What one side of a link sends: requests the other side answers, and events. */
+export interface Messages {
+  readonly requests: RequestMap;
+  readonly events: EventMap;
+}

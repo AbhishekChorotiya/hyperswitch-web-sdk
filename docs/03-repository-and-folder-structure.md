@@ -111,8 +111,8 @@ apps/
 │     │  ├─ main.ts
 │     │  └─ views/                        three-ds-challenge/, qr-code/, voucher/, bank-transfer/, wait/, app-redirect/, popup-gate/
 │     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/ and api-origin.ts)
-│     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end), handshake.ts,
-│     │  │                                sibling-handshake.ts, boot-params.ts, foreign-window.ts, messages/*.ts
+│     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end),
+│     │  │                                handshake.ts (host + sibling), boot-params.ts, foreign-window.ts, messages/*.ts
 │     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (text-field, select, …)
 │     │  ├─ theme/                        token normalize/resolve, part compiler, sanitizer, cascade layers, adopted-stylesheets
 │     │  ├─ styles/                       tailwind entry (generated @theme from tokens, @layer order)

@@ -133,7 +133,7 @@ interface Envelope<Type extends string, Payload> {
 interface ErrorPayload { error: { code: string; message: string; name?: string; hyperError?: HyperError } }
 ```
 
-- `createRpcChannel(port, { name, handles, accepts, peerHandles, timeoutMs?, maxBytesByType?, onReject? })` (`shared/protocol/rpc-channel.ts`) gives typed `request(type, payload, { signal })`, `emit(type, payload)`, `handle(type, handler)`, `on(type, listener)` and `close()`. `handles` / `accepts` are this side's schema maps; `peerHandles` checks responses.
+- `createRpcChannel(port, { name, incoming, outgoing, timeoutMs?, maxBytesByType?, onReject? })` (`shared/protocol/rpc-channel.ts`) gives typed `request(type, payload, { signal })`, `emit(type, payload)`, `handle(type, handler)`, `on(type, listener)` and `close()`. `incoming` and `outgoing` are `{ requests, events }` message sets (`messages/*.ts`, one per direction, for example `hostToController`): this side answers and accepts `incoming`, sends `outgoing`, and checks the peer's responses against `outgoing.requests`.
 - **Sensitivity in the type system** (`Sensitive` / `NoSensitive` live in `@hyperswitch/core/lib`):
 
 ```ts
@@ -243,8 +243,8 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 
 ## 10. Checklist: adding a message
 
-1. Add the type to the right channel map in `shared/protocol/messages/*.ts`.
-2. Add its Zod schema in the same map (request and response schemas for a request).
+1. Add the type to the sending direction's `requests` or `events` in `shared/protocol/messages/*.ts` (for example `hostToController.requests`).
+2. Add its Zod schema there (request and response schemas for a request).
 3. Decide sensitivity. Host-link messages must type-check as `NoSensitive`. Exceptions need an ADR.
 4. One handler (`link.handle(…)` or `link.on(…)`) in the runtime that receives it. The factories in `shared/protocol/links.ts` pick up the new map entry.
 5. Add a telemetry event if the message changes flow state.
