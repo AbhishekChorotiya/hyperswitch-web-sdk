@@ -1,8 +1,9 @@
-// The playground's merchant server, like the ReScript demo's server.js: serves the page and creates
-// payments with a secret key, on the mock backend or on the Hyperswitch sandbox.
+// The playground server, like the ReScript demo's server.js. One origin, three parts:
+//   /api/...              merchant API: creates payments with a secret key (mock or sandbox)
+//   /payments, /v1/...    mock Hyperswitch backend (mock-backend.ts)
+//   everything else       the page, through Vite (hot reload), or from dist/ with --prod
 //
-//   node server/server.ts          page through Vite (hot reload)
-//   node server/server.ts --prod   page from dist/ (run `pnpm build` first)
+//   node server/server.ts [--prod]
 //
 // Sandbox credentials come from apps/playground/.env (see .env.example).
 // SECURITY: secret keys stay in this process; the page only gets publishable keys.
@@ -11,13 +12,13 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { createServer } from "vite";
 
-import type { Body } from "../mock-server/server.ts";
+import type { Body } from "./mock-backend.ts";
 import {
   MOCK_PROFILE_ID,
   MOCK_PUBLISHABLE_KEY,
   MOCK_SECRET_KEY,
-  startMockBackend,
-} from "../mock-server/server.ts";
+  mockBackend,
+} from "./mock-backend.ts";
 
 interface Backend {
   readonly serverUrl: string;
@@ -38,7 +39,7 @@ interface CreatePaymentRequest {
 }
 
 const port = 5252;
-const mockUrl = "http://localhost:9060";
+const origin = `http://localhost:${port}`;
 const root = fileURLToPath(new URL("..", import.meta.url));
 
 try {
@@ -51,7 +52,7 @@ const backends = new Map<string, Backend>([
   [
     "mock",
     {
-      serverUrl: mockUrl,
+      serverUrl: origin,
       publishableKey: MOCK_PUBLISHABLE_KEY,
       secretKey: MOCK_SECRET_KEY,
       profileId: MOCK_PROFILE_ID,
@@ -100,7 +101,7 @@ app.post("/api/payments", express.json(), async (req, res) => {
       customer_id: input.customerId === "" ? undefined : input.customerId,
       session_expiry: input.sessionExpiry,
       metadata: name === "mock" ? { mock_scenario: input.scenario } : undefined,
-      return_url: `http://localhost:${port}/`,
+      return_url: `${origin}/`,
     }),
   });
   const payment = (await response.json()) as Body;
@@ -119,6 +120,8 @@ app.post("/api/payments", express.json(), async (req, res) => {
   });
 });
 
+app.use(mockBackend());
+
 if (process.argv.includes("--prod")) {
   app.use(express.static(fileURLToPath(new URL("../dist", import.meta.url))));
 } else {
@@ -126,8 +129,7 @@ if (process.argv.includes("--prod")) {
   app.use(vite.middlewares);
 }
 
-startMockBackend();
 app.listen(port, "localhost", () => {
   const names = [...backends.keys()].join(", ");
-  console.log(`playground: http://localhost:${port} (backends: ${names})`);
+  console.log(`playground: ${origin} (backends: ${names})`);
 });

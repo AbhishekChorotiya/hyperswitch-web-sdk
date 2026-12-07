@@ -1,5 +1,6 @@
 // Mock Hyperswitch backend: just enough of the v1 API for the SDK, with payments kept in memory.
-// Responses are real sandbox responses recorded by capture.ts (fixtures/). See README.md.
+// Responses are real sandbox responses recorded by capture.ts (fixtures/). server.ts mounts it at
+// the root of the playground origin, which is the mock's API base URL. See ../README.md.
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -70,7 +71,7 @@ const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(new URL(path, fixtures), "utf8"));
 const readRecorded = (path: string): Recorded => readJson(path) as Recorded;
 
-/** Recorded scenarios by name, loaded by `startMockBackend`. */
+/** Recorded scenarios by name, loaded by `mockBackend`. */
 const scenarios = new Map<string, Scenario>();
 const payments = new Map<string, Payment>();
 
@@ -192,10 +193,12 @@ function send(res: Response, payment: Payment | undefined, call: keyof Scenario)
   res.status(status).json(body);
 }
 
-const app = express();
+const router = express.Router();
+/** The backend paths the mock answers; everything else is the page or `/api`. */
+const backendPaths = ["/payments", "/v1"];
 
 // CORS for the SDK's controller frame, which makes the API calls.
-app.use((req, res, next) => {
+router.use(backendPaths, (req, res, next) => {
   if (req.get("origin") === sdkOrigin) res.set("Access-Control-Allow-Origin", sdkOrigin);
   if (req.method !== "OPTIONS") {
     next();
@@ -207,7 +210,7 @@ app.use((req, res, next) => {
   });
   res.sendStatus(204);
 });
-app.use(express.json());
+router.use(backendPaths, express.json());
 
 interface CreatePaymentBody {
   amount?: number;
@@ -218,7 +221,7 @@ interface CreatePaymentBody {
 }
 
 // Server-to-server create (the merchant server calls this with the secret key).
-app.post("/payments", (req, res) => {
+router.post("/payments", (req, res) => {
   if (req.get("api-key") !== MOCK_SECRET_KEY) {
     fail(res, 401, "IR_01", "API key not provided or invalid API key used");
     return;
@@ -266,14 +269,14 @@ interface SessionTokensBody {
 }
 
 // Wallet session tokens (Apple Pay, Google Pay, PayPal).
-app.post("/payments/session_tokens", (req, res) => {
+router.post("/payments/session_tokens", (req, res) => {
   const { payment_id: paymentId = "", client_secret: clientSecret } = (req.body ??
     {}) as SessionTokensBody;
   send(res, findPayment(req, res, paymentId, clientSecret), "sessionTokens");
 });
 
 // E2: SDK config. The payment comes from the client secret.
-app.get("/v1/sdk/configs/:platform/sdk_config.json", (req, res) => {
+router.get("/v1/sdk/configs/:platform/sdk_config.json", (req, res) => {
   const clientSecret = req.query["client_secret"];
   if (typeof clientSecret !== "string") {
     fail(res, 400, "IR_04", "Missing required param: client_secret");
@@ -284,23 +287,21 @@ app.get("/v1/sdk/configs/:platform/sdk_config.json", (req, res) => {
 });
 
 // E1: payment methods for the payment.
-app.get("/payments/:id/client", (req, res) => {
+router.get("/payments/:id/client", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "paymentMethods");
 });
 
 // E5: retrieve the payment.
-app.get("/payments/:id", (req, res) => {
+router.get("/payments/:id", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "payment");
 });
 
-app.use((req, res) => {
+router.use(backendPaths, (req, res) => {
   fail(res, 404, "IR_02", "Unrecognized request URL");
 });
 
-/** Starts the mock on loopback. */
-export function startMockBackend(port = 9060): void {
+/** The mock's routes, with the recorded scenarios loaded. */
+export function mockBackend(): express.Router {
   loadScenarios();
-  app.listen(port, "localhost", () => {
-    console.log(`mock backend: http://localhost:${port}`);
-  });
+  return router;
 }

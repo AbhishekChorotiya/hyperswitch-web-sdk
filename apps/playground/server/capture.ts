@@ -21,8 +21,8 @@ import {
   MOCK_ORGANIZATION_ID,
   MOCK_PROFILE_ID,
   MOCK_PUBLISHABLE_KEY,
-} from "./server.ts";
-import type { Recorded } from "./server.ts";
+} from "./mock-backend.ts";
+import type { Recorded } from "./mock-backend.ts";
 
 process.loadEnvFile(new URL("../.env", import.meta.url));
 const {

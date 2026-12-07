@@ -8,8 +8,8 @@
     "build": "vite build",
     "dev": "node server/server.ts",
     "start": "node server/server.ts --prod",
-    "capture": "node mock-server/capture.ts",
-    "typecheck": "tsc -p tsconfig.json && tsc -p server && tsc -p mock-server",
+    "capture": "node server/capture.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p server",
     "lint": "eslint ."
   },
   "dependencies": {

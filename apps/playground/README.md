@@ -4,28 +4,85 @@ The demo merchant page for SDK development, on `http://localhost:5252` (a differ
 SDK at `http://localhost:9050`, on purpose).
 
 ```sh
-pnpm dev                               # repo root: SDK, playground and mock backend
+pnpm dev                               # repo root: the SDK and the playground
 pnpm --filter @repo/playground build   # then `start` serves the built page
 pnpm --filter @repo/playground start
 ```
 
-`server/server.ts` is a small Express server, like the ReScript demo's `server.js`. It serves the page
-(through Vite, or from `dist/` with `--prod`), starts the mock backend, and has two routes:
-
-- `GET /api/backends`: the backends that work, with their publishable key and API URL.
-- `POST /api/payments`: creates a payment with the secret key and returns its client secret.
-
 The page has two steps: **create a payment**, then **start the SDK session** with it.
+
+## Server
+
+`server/server.ts` is one small Express server, like the ReScript demo's `server.js`. Everything is on
+`http://localhost:5252`:
+
+| Path                   | What                                                                        |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `/api/backends`        | the backends that work, with their publishable key and API URL              |
+| `/api/payments`        | creates a payment with the secret key (mock or sandbox), returns its secret |
+| `/payments`, `/v1/...` | the mock Hyperswitch backend (`server/mock-backend.ts`)                     |
+| everything else        | the page: through Vite (hot reload), or from `dist/` with `--prod`          |
+
+The secret key stays on the server; the page only gets publishable keys and client secrets.
 
 ## Backends
 
-- `mock`: `mock-server/` on `http://localhost:9060`. Pick a scenario on the page
-  ([mock-server/README.md](./mock-server/README.md)).
+- `mock`: the mock backend on this server. Its API base URL is `http://localhost:5252`.
 - `sandbox`: the real Hyperswitch sandbox. Copy `.env.example` to `.env` (git-ignored) and fill it in.
   The names match the ReScript demo app's `.env`, so its values can be copied as they are. Without
   them the sandbox option is greyed out.
 
-The secret key stays on the server; the page only gets publishable keys and client secrets.
+## Mock backend
+
+Just enough of the v1 backend for the SDK, with payments kept in memory. The responses are real
+sandbox responses, recorded by `server/capture.ts`.
+
+| Method + path                                                   | Auth                              | Returns               |
+| --------------------------------------------------------------- | --------------------------------- | --------------------- |
+| `POST /payments`                                                | `api-key: <MOCK_SECRET_KEY>`      | new payment           |
+| `POST /payments/session_tokens` (`payment_id`, `client_secret`) | `api-key: <MOCK_PUBLISHABLE_KEY>` | wallet session tokens |
+| `GET /v1/sdk/configs/{platform}/sdk_config.json?client_secret=` | `api-key: <MOCK_PUBLISHABLE_KEY>` | E2 SDK config         |
+| `GET /payments/{id}/client?client_secret=`                      | `api-key: <MOCK_PUBLISHABLE_KEY>` | E1 payment methods    |
+| `GET /payments/{id}?client_secret=`                             | `api-key: <MOCK_PUBLISHABLE_KEY>` | E5 payment            |
+
+The keys are exported from `mock-backend.ts`. CORS allows the SDK origin `http://localhost:9050`.
+
+`POST /payments` takes `amount`, `currency`, `customer_id`, `session_expiry` (seconds, default 900)
+and `metadata.mock_scenario`. The scenario picks the recorded responses; the new payment's id,
+amount, currency and customer replace the recorded ones (top level and `intent_data`).
+
+| Scenario          | Recorded from                   | Notes                                              |
+| ----------------- | ------------------------------- | -------------------------------------------------- |
+| `cards` (default) | USD, `no_three_ds`              | 26 methods; Google Pay, Apple Pay, PayPal sessions |
+| `three-ds`        | USD, `three_ds`                 | same methods, `authentication_type: three_ds`      |
+| `customer`        | USD, customer with a saved card | one saved Visa 4242                                |
+| `eur`             | EUR                             | 40 methods; its own SDK config                     |
+| `succeeded`       | confirmed with a test card      | status `succeeded`; session tokens → `IR_16`       |
+| `expired`         | `cards`, client secret expired  | every call → `IR_08`                               |
+
+A fixed payment exists per scenario: `pay_mock_<scenario>` (dashes become `_`), client secret
+`pay_mock_<scenario>_secret_MockSecret`. `pay_mock_expired` is the expired one.
+
+Errors use the backend's envelope `{"error":{"type","message","code"}}`: wrong key `IR_01` (401),
+unknown path `IR_02` (404), missing param `IR_04` (400), unknown scenario `IR_06` (422), expired
+`IR_08` (400), wrong client secret `IR_09` (400), session tokens after success `IR_16` (400), unknown
+payment `HE_02` (404).
+
+## Recording the fixtures again
+
+```sh
+pnpm --filter @repo/playground capture   # needs .env (sandbox credentials)
+```
+
+For each scenario it creates a payment on the sandbox, then makes the browser calls with the headers
+the SDK sends from Safari 26 (`User-Agent`, `Origin`, `X-Client-*`, `X-Browser-*`), and writes
+`server/fixtures/<scenario>/*.json` as `{ status, body }`. The SDK config (~640 kB) is sorted and
+stored once per distinct content (`fixtures/sdk-config-<n>.json`); each scenario's `sdk-config.json`
+names its file. Add a scenario with one entry in `scenarios` in `capture.ts`.
+
+Before writing, it replaces our keys, profile, merchant, organization, payment ids and client secrets
+with the mock's values, and connector, card and wallet session values (other accounts' keys,
+signatures, tokens) with `mock_<field>`. Run `gitleaks dir server/fixtures` before committing.
 
 ## Browser testing (Playwright MCP)
 
@@ -35,6 +92,6 @@ not print client secrets or keys in test output.
 
 ## TypeScript without a build
 
-`server/` and `mock-server/` are TypeScript that Node 26 runs directly (type stripping), so there
-is no build step. That allows only erasable syntax (no `enum`, no parameter properties) and imports
-with the `.ts` extension; their `tsconfig.json` checks both (`erasableSyntaxOnly`).
+`server/` is TypeScript that Node 26 runs directly (type stripping), so there is no build step. That
+allows only erasable syntax (no `enum`, no parameter properties) and imports with the `.ts`
+extension; `server/tsconfig.json` checks both (`erasableSyntaxOnly`).
