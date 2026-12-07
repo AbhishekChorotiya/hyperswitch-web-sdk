@@ -10,3 +10,5 @@ core/
 **/etc/*.api.md
 # Design docs keep their hand-written table layout.
 docs/
+# Recorded sandbox responses (mock-server/capture.js); written as captured.
+apps/playground/mock-server/fixtures/

@@ -30,7 +30,9 @@
             Mock scenario
             <select name="scenario">
               <option value="cards">cards</option>
-              <option value="full">full</option>
+              <option value="three-ds">three-ds</option>
+              <option value="customer">customer (saved card)</option>
+              <option value="eur">eur</option>
               <option value="succeeded">succeeded</option>
               <option value="expired">expired</option>
             </select>
@@ -66,11 +68,13 @@
             Fixed mock payment
             <select name="preset">
               <option value="">(use the created payment)</option>
-              <option value="pay_mock_cards_secret_Ab12Cd34Ef56Gh78Ij90">cards</option>
-              <option value="pay_mock_full_secret_Zz9Yy8Xx7Ww6Vv5Uu4Tt">full</option>
-              <option value="pay_mock_succeeded_secret_Qq1Ww2Ee3Rr4Tt5Yy6">succeeded</option>
-              <option value="pay_mock_expired_secret_Pp0Oo9Ii8Uu7Yy6Tt5">expired</option>
-              <option value="pay_mock_unknown_secret_Aa1Ss2Dd3Ff4">unknown payment</option>
+              <option value="pay_mock_cards_secret_MockSecret">cards</option>
+              <option value="pay_mock_three_ds_secret_MockSecret">three-ds</option>
+              <option value="pay_mock_customer_secret_MockSecret">customer (saved card)</option>
+              <option value="pay_mock_eur_secret_MockSecret">eur</option>
+              <option value="pay_mock_succeeded_secret_MockSecret">succeeded</option>
+              <option value="pay_mock_expired_secret_MockSecret">expired</option>
+              <option value="pay_mock_unknown_secret_MockSecret">unknown payment</option>
             </select>
           </label>
         </p>

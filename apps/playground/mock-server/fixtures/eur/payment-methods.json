@@ -1,0 +1,524 @@
+{
+  "status": 200,
+  "body": {
+    "payment_methods_enabled": [
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "bluecode",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "ali_pay",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "google_pay",
+        "payment_experience": [
+          "invoke_sdk_client"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "apple_pay",
+        "payment_experience": [
+          "invoke_sdk_client"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "mifinity",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "mb_way",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "skrill",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "mobile_pay",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "paypal",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "wallet",
+        "payment_method_type": "we_chat_pay",
+        "payment_experience": [
+          "display_qr_code",
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "crypto",
+        "payment_method_type": "crypto_currency",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "card_redirect",
+        "payment_method_type": "benefit",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "card_redirect",
+        "payment_method_type": "knet",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_transfer",
+        "payment_method_type": "multibanco",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_transfer",
+        "payment_method_type": "sepa_bank_transfer",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_transfer",
+        "payment_method_type": "sepa",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_transfer",
+        "payment_method_type": "instant_bank_transfer",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_transfer",
+        "payment_method_type": "instant_bank_transfer_finland",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_debit",
+        "payment_method_type": "sepa",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "pay_later",
+        "payment_method_type": "walley",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "pay_later",
+        "payment_method_type": "klarna",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "pay_later",
+        "payment_method_type": "alma",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": false,
+        "collect_billing_details_from_wallets": false,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "reward",
+        "payment_method_type": "evoucher",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "reward",
+        "payment_method_type": "classic",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "open_banking",
+        "payment_method_type": "open_banking_pis",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "gift_card",
+        "payment_method_type": "pay_safe_card",
+        "payment_experience": [
+          "redirect_to_url"
+        ],
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "card",
+        "payment_method_type": "debit",
+        "card_networks": [
+          "JCB",
+          "Pulse",
+          "Discover",
+          "Star",
+          "Visa",
+          "Accel",
+          "CartesBancaires",
+          "UnionPay",
+          "Interac",
+          "AmericanExpress",
+          "Mastercard",
+          "DinersClub",
+          "Nyce"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "supported"
+      },
+      {
+        "payment_method": "card",
+        "payment_method_type": "credit",
+        "card_networks": [
+          "JCB",
+          "Discover",
+          "Mastercard",
+          "AmericanExpress",
+          "CartesBancaires",
+          "Visa",
+          "UnionPay",
+          "Interac",
+          "DinersClub"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "supported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "eps",
+        "bank_names": [
+          "austrian_anadi_bank_ag",
+          "brull_kallmus_bank_ag",
+          "marchfelder_bank",
+          "raiffeisen_bankengruppe_osterreich",
+          "hypo_bank_burgenland_aktiengesellschaft",
+          "volksbank_gruppe",
+          "hypo_tirol_bank_ag",
+          "hypo_oberosterreich_salzburg_steiermark",
+          "volkskreditbank_ag",
+          "hypo_alpeadriabank_international_ag",
+          "bankhaus_carl_spangler",
+          "dolomitenbank",
+          "bks_bank_ag",
+          "erste_bank_und_sparkassen",
+          "arzte_und_apotheker_bank",
+          "hypo_noe_lb_fur_niederosterreich_u_wien",
+          "hypo_vorarlberg_bank_ag",
+          "oberbank_ag",
+          "easybank_ag",
+          "bawag_psk_ag",
+          "capital_bank_grawe_gruppe_ag",
+          "schoellerbank_ag",
+          "sparda_bank_wien",
+          "bank_austria",
+          "bankhaus_schelhammer_und_schattera_ag",
+          "vr_bank_braunau",
+          "btv_vier_lander_bank"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "online_banking_czech_republic",
+        "bank_names": [
+          "platnosc_online_karta_platnicza",
+          "ceska_sporitelna",
+          "komercni_banka"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "online_banking_finland",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "przelewy24",
+        "bank_names": [
+          "banki_spbdzielcze",
+          "boz",
+          "credit_agricole",
+          "santander_przelew24",
+          "alior_bank",
+          "plus_bank",
+          "pbac_z_ipko",
+          "inteligo",
+          "citi",
+          "getin_bank",
+          "idea_bank",
+          "mbank_mtransfer",
+          "nest_przelew",
+          "toyota_bank",
+          "bank_nowy_bfg_sa",
+          "bnp_paribas",
+          "blik",
+          "bank_millennium",
+          "bank_pekao_sa",
+          "e_transfer_pocztowy24",
+          "noble_pay",
+          "volkswagen_bank"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "ideal",
+        "bank_names": [
+          "abn_amro",
+          "bunq",
+          "handelsbanken",
+          "ing",
+          "rabobank",
+          "sns_bank",
+          "triodos_bank",
+          "van_lanschot",
+          "moneyou",
+          "knab",
+          "regiobank",
+          "asn_bank",
+          "revolut"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "sofort",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "giropay",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "trustly",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "partially_supported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "online_banking_slovakia",
+        "bank_names": [
+          "viamo",
+          "sporo_pay",
+          "postova_banka",
+          "e_platby_v_u_b",
+          "tatra_pay"
+        ],
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "bizum",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "bancontact_card",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      },
+      {
+        "payment_method": "bank_redirect",
+        "payment_method_type": "interac",
+        "payment_experience": null,
+        "collect_shipping_details_from_wallets": null,
+        "collect_billing_details_from_wallets": null,
+        "customer_acceptance_support": "unsupported"
+      }
+    ],
+    "customer_payment_methods": [],
+    "sdk_next_action": {
+      "next_action": "confirm",
+      "should_block_confirm": false
+    },
+    "intent_data": {
+      "payment_id": "pay_mock_eur",
+      "status": "requires_payment_method",
+      "amount": 1000,
+      "currency": "EUR",
+      "client_secret": "pay_mock_eur_secret_MockSecret",
+      "description": "Hyperswitch playground",
+      "customer_id": null,
+      "return_url": "http://localhost:5252/",
+      "setup_future_usage": null,
+      "billing": {
+        "address": null,
+        "phone": null,
+        "email": null
+      },
+      "shipping": null,
+      "email": null,
+      "metadata": null,
+      "order_details": null,
+      "created": "2026-12-07 14:40:35.141012",
+      "expires_on": "2026-12-07 14:55:35.141006",
+      "profile_id": "pro_mockPlayground0001",
+      "merchant_order_reference_id": null,
+      "attempt_count": 1,
+      "installment_options": null,
+      "capture_method": "automatic",
+      "merchant_name": "sandboxtesterjp",
+      "mandate_payment": null,
+      "payment_type": "normal",
+      "request_external_three_ds_authentication": false,
+      "is_tax_calculation_enabled": true,
+      "is_guest_customer": true
+    }
+  }
+}
