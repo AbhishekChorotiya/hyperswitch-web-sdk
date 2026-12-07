@@ -9,25 +9,63 @@
     <main>
       <h1>Hyperswitch playground</h1>
       <p>
-        Merchant page on its own origin. It loads <code>hyper.js</code> from the SDK origin and
-        talks to the mock backend (<code>pnpm --filter @repo/playground mock</code>).
+        Merchant page on its own origin. It loads <code>hyper.js</code> from the SDK origin. Its
+        merchant server creates payments on the mock backend or on the Hyperswitch sandbox.
       </p>
-      <form id="session-form">
+
+      <form id="create-form">
+        <h2>1. Create a payment (merchant server)</h2>
         <p>
           <label>
-            Publishable key
-            <input
-              name="publishableKey"
-              value="pk_snd_0123456789abcdef0123456789abcdef"
-              size="48"
-              required
-            />
+            Backend
+            <select name="backend">
+              <option value="mock">mock (localhost:9060)</option>
+              <option value="sandbox">sandbox</option>
+            </select>
+          </label>
+          <span id="sandbox-note"></span>
+        </p>
+        <p id="scenario-row">
+          <label>
+            Mock scenario
+            <select name="scenario">
+              <option value="cards">cards</option>
+              <option value="full">full</option>
+              <option value="succeeded">succeeded</option>
+              <option value="expired">expired</option>
+            </select>
           </label>
         </p>
         <p>
+          <label
+            >Amount (minor units) <input name="amount" type="number" value="6540" min="0"
+          /></label>
+          <label>Currency <input name="currency" value="USD" size="4" maxlength="3" /></label>
+        </p>
+        <p>
           <label>
-            Client secret
-            <select name="clientSecret">
+            Authentication
+            <select name="authenticationType">
+              <option value="no_three_ds">no_three_ds</option>
+              <option value="three_ds">three_ds</option>
+            </select>
+          </label>
+          <label>Customer id <input name="customerId" placeholder="guest" size="24" /></label>
+          <label>
+            Session expiry (s)
+            <input name="sessionExpiry" type="number" min="60" placeholder="900" />
+          </label>
+        </p>
+        <button type="submit" id="create">Create payment</button>
+      </form>
+
+      <form id="session-form">
+        <h2>2. Start the SDK session</h2>
+        <p>
+          <label>
+            Fixed mock payment
+            <select name="preset">
+              <option value="">(use the created payment)</option>
               <option value="pay_mock_cards_secret_Ab12Cd34Ef56Gh78Ij90">cards</option>
               <option value="pay_mock_full_secret_Zz9Yy8Xx7Ww6Vv5Uu4Tt">full</option>
               <option value="pay_mock_succeeded_secret_Qq1Ww2Ee3Rr4Tt5Yy6">succeeded</option>
@@ -38,8 +76,20 @@
         </p>
         <p>
           <label>
+            Publishable key
+            <input name="publishableKey" size="48" required />
+          </label>
+        </p>
+        <p>
+          <label>
+            Client secret
+            <input name="clientSecret" size="64" required autocomplete="off" />
+          </label>
+        </p>
+        <p>
+          <label>
             API base URL
-            <input name="apiBaseUrl" size="48" />
+            <input name="apiBaseUrl" size="48" placeholder="(the key's default: sandbox)" />
           </label>
         </p>
         <button type="submit">initPaymentSession()</button>

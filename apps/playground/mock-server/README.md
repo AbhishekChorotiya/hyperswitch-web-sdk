@@ -18,11 +18,33 @@ MOCK_PORT=9070 node apps/playground/mock-server/server.js
 
 | #   | Method + path                                           | Auth (same order as the backend)                                                                           |
 | --- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| —   | `POST /payments` (server-to-server create)              | `api-key: snd_mockPlaygroundSecretKey0001` (`credentials.js`); anything else → `IR_01`                     |
 | E1  | `GET /payments/{payment_id}/client`                     | `Authorization: <sdk authorization>`, else `api-key: pk_…` + query `client_secret` (secret keys → `IR_01`) |
 | E2  | `GET /v1/sdk/configs/{platform}/sdk_config.json`        | payment id from the token's `payment_id`, else from query `client_secret`; then the same auth as E5        |
 | E5  | `GET /payments/{payment_id}?client_secret=&force_sync=` | `Authorization`, else `api-key: pk_…` + `client_secret`                                                    |
 
 Other paths → `IR_02` (404). A wrong method on a known path → `IR_03` (405).
+
+## Creating payments
+
+`POST /payments` works like the backend's create with `confirm: false`: it returns the full payment
+(E5 shape) with a new `pay_<20 alnum>` id and a `<payment_id>_secret_<20 alnum>` client secret. Only
+that exact secret is accepted for the created payment. The playground's merchant server
+(`../server/merchant-api.js`) calls it, so the page normally does not.
+
+- Fields read: `amount`, `currency`, `profile_id`, `customer_id`, `email`, `description`,
+  `return_url`, `authentication_type`, `capture_method`, `setup_future_usage`, `session_expiry`,
+  `metadata`, `confirm`. Any other field is a `deny_unknown_fields` error (400 `IR_06`, with
+  `error_type` in the envelope, as the backend sends it).
+- `metadata.mock_scenario` picks the template: `cards` (default), `full`, `succeeded` or `expired`.
+  The template supplies the payment methods and the SDK config. The request supplies the amount,
+  currency, customer and the other fields above.
+- A customer other than the template's has no saved payment methods.
+- `session_expiry` (60 to 7 890 000 s, else 422 `IR_06`) sets `expires_on`. After it passes,
+  E1 and E5 return `IR_08`.
+- `confirm: true` → 422: the mock does not confirm payments yet.
+- Missing `amount` or `currency` → 400 `IR_04`. Wrong `profile_id` → 404 `HE_02`.
+- The mock keeps the newest 1000 created payments in memory; a restart forgets them.
 
 ## Credentials
 

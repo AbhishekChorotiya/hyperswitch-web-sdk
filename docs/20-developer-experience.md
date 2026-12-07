@@ -10,6 +10,7 @@ pnpm i          # also installs the git hooks here and in core/ (scripts/setup-h
 pnpm dev        # SDK runtimes on http://localhost:9050 (SDK origin)
                 # playground on http://localhost:5252 (merchant origin; different origin on purpose)
                 # scripted mock backend on http://localhost:9060 (apps/playground/mock-server)
+                # sandbox payments: copy apps/playground/.env.example to .env (apps/playground/README.md)
 pnpm check      # typecheck + lint + tests + package checks (publint, attw, API report) + size limits
 pnpm ssr:smoke  # import every built package in plain Node (after pnpm build)
 

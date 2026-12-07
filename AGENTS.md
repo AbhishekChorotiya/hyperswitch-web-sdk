@@ -27,13 +27,14 @@ Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need 
 - **Normal flow first.** Browser quirks go in a `with<Workaround>` wrapper in a `workarounds/` folder, with a JSDoc that says when to remove it (doc 04 §10).
 - **Security** (doc 09): exact `targetOrigin`, no HTML sinks, no PII in logs or errors. Mark security reasoning with `// SECURITY:`.
 - **Core is a git submodule** (`core/`). Change it in its own repo first, then commit the new pointer here (CONTRIBUTING.md). Shared tsconfig, ESLint and Vite presets come from `core/tooling`.
+- **Browser testing:** `pnpm dev`, then the playground at http://localhost:5252 (`apps/playground/README.md`): mock backend, or the Hyperswitch sandbox when `apps/playground/.env` is filled in. Never print or commit `.env` values, client secrets or keys.
 - **Dependencies:** versions live in the catalog in `pnpm-workspace.yaml`; use `catalog:` in `package.json`. New versions must be at least 3 days old.
 
 ## Layout
 
 ```
 apps/sdk/            CDN artifact; src/loader = hyper.js (merchant page)
-apps/playground/     demo merchant page (different origin from the SDK)
+apps/playground/     demo merchant page (different origin from the SDK) + merchant server (mock or sandbox, .env)
 packages/hyper-js/   @hyperswitch/hyper-js: loadHyper() + public types
 core/                git submodule: hyperswitch-sdk-core (core packages, wire check, shared tooling)
 scripts/             ssr-smoke.js, size-report.js

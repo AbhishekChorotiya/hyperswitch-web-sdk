@@ -4,14 +4,23 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
+import {
+  MOCK_MERCHANT_ID,
+  MOCK_PROFILE_ID,
+  MOCK_PUBLISHABLE_KEY,
+  MOCK_SECRET_KEY,
+} from "./credentials.js";
+
 const port = Number(process.env.MOCK_PORT ?? 9060);
 const allowedOrigins = new Set(["http://localhost:9050"]);
 const allowedMethods = ["GET", "POST"];
 const corsMaxAgeSeconds = 30;
 const sessionExpirySeconds = 15 * 60;
+const maxCreatedPayments = 1000;
+const maxBodyBytes = 1024 * 1024;
 
-const merchantId = "merchant_mock_0001";
-const profileId = "pro_mockPlayground0001";
+const merchantId = MOCK_MERCHANT_ID;
+const profileId = MOCK_PROFILE_ID;
 const wrongPublishableKey = "pk_snd_00000000000000000000000000000000";
 const publishableKeyPattern = /^pk_(dev|integ|snd|prd)_[0-9a-f]{32}$/;
 const idPattern = /^[A-Za-z0-9_-]{1,64}$/;
@@ -33,6 +42,9 @@ const errors = loadFixture("errors.json");
  * @property {unknown} [payment] E5 response, absent when the client secret has expired
  * @property {unknown} sdkConfig E2 response
  * @property {boolean} isExpired
+ * @property {string} [clientSecret] set for created payments: the only secret accepted
+ * @property {number} [createdAt] set for created payments; fixed scenarios use "now"
+ * @property {number} [expiresAt] set for created payments; fixed scenarios use now + 15 min
  */
 
 /** @type {Map<string, Scenario>} */
@@ -69,12 +81,19 @@ const scenarios = new Map([
 
 /** Thrown by handlers; turned into the backend's error envelope. */
 class ApiError extends Error {
-  /** @param {keyof typeof errors} key */
-  constructor(key) {
+  /** @param {keyof typeof errors} key @param {string} [message] replaces the fixture message */
+  constructor(key, message) {
     super(key);
     this.key = key;
+    this.detail = message;
   }
 }
+
+/**
+ * A JSON body the backend cannot deserialize (`custom_json_error_handler`, router/src/utils.rs):
+ * 400 `IR_06`, with `error_type` instead of `type` in the envelope.
+ */
+class JsonBodyError extends Error {}
 
 /** A non-JSON error, like actix-web's query or CORS extractor errors. */
 class PlainError extends Error {
@@ -197,8 +216,9 @@ function authenticateClientOrMerchant(headers, clientSecret) {
 }
 
 /**
- * `helpers::authenticate_client_secret`: the mock's intent secret is `<payment_id>_secret_<alnum>`
- * for any alnum suffix. Mismatch → IR_09, then expiry → IR_08.
+ * `helpers::authenticate_client_secret`. A created payment accepts only its own secret; a fixed
+ * scenario accepts `<payment_id>_secret_<alnum>` for any alnum suffix. Mismatch → IR_09, then
+ * expiry → IR_08.
  * @param {string} paymentId
  * @param {Scenario} scenario
  * @param {string | undefined} clientSecret
@@ -207,10 +227,13 @@ function authenticateClientSecret(paymentId, scenario, clientSecret) {
   if (clientSecret === undefined) return;
   const prefix = `${paymentId}_secret_`;
   const isMatch =
-    clientSecret.startsWith(prefix) &&
-    clientSecretSuffixPattern.test(clientSecret.slice(prefix.length));
+    scenario.clientSecret === undefined
+      ? clientSecret.startsWith(prefix) &&
+        clientSecretSuffixPattern.test(clientSecret.slice(prefix.length))
+      : clientSecret === scenario.clientSecret;
   if (!isMatch) throw new ApiError("client_secret_invalid");
-  if (scenario.isExpired) throw new ApiError("client_secret_expired");
+  const isPastExpiry = scenario.expiresAt !== undefined && Date.now() > scenario.expiresAt;
+  if (scenario.isExpired || isPastExpiry) throw new ApiError("client_secret_expired");
 }
 
 /**
@@ -232,6 +255,16 @@ function findScenario(paymentId) {
   return scenario;
 }
 
+/** @param {Scenario} scenario */
+function sessionTimes(scenario) {
+  const now = Date.now();
+  return {
+    now,
+    createdAt: scenario.createdAt ?? now,
+    expiresAt: scenario.expiresAt ?? now + sessionExpirySeconds * 1000,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Endpoints
 // ---------------------------------------------------------------------------
@@ -250,10 +283,10 @@ function listPaymentMethodsForClient(paymentId, query, headers) {
   authenticateClientSecret(paymentId, scenario, clientSecret);
 
   const body = /** @type {any} */ (structuredClone(scenario.paymentMethods));
-  const now = Date.now();
+  const { createdAt, expiresAt } = sessionTimes(scenario);
   body.intent_data.client_secret = clientSecret;
-  body.intent_data.created = formatPrimitiveDateTime(now);
-  body.intent_data.expires_on = formatPrimitiveDateTime(now + sessionExpirySeconds * 1000);
+  body.intent_data.created = formatPrimitiveDateTime(createdAt);
+  body.intent_data.expires_on = formatPrimitiveDateTime(expiresAt);
   return body;
 }
 
@@ -315,21 +348,229 @@ function retrievePayment(paymentId, query, headers) {
   const scenario = findScenario(paymentId);
   authenticateClientSecret(paymentId, scenario, clientSecret);
 
+  return paymentResponse(scenario, clientSecret, auth.publishableKey);
+}
+
+/**
+ * The E5 body of a scenario, with the per-request values filled in.
+ * @param {Scenario} scenario
+ * @param {string | undefined} clientSecret
+ * @param {string} publishableKey
+ */
+function paymentResponse(scenario, clientSecret, publishableKey) {
   const body = /** @type {any} */ (structuredClone(scenario.payment));
-  const now = Date.now();
+  const { now, createdAt, expiresAt } = sessionTimes(scenario);
   body.client_secret = clientSecret;
   body.sdk_authorization = encodeSdkAuthorization({
     profile_id: body.profile_id,
-    publishable_key: auth.publishableKey,
+    publishable_key: publishableKey,
     client_secret: clientSecret,
     customer_id: body.customer_id ?? undefined,
-    payment_id: paymentId,
+    payment_id: body.payment_id,
   });
-  body.created = formatIso8601(now);
+  body.created = formatIso8601(createdAt);
   body.modified_at = formatIso8601(now);
   body.updated = formatIso8601(now);
-  body.expires_on = formatIso8601(now + sessionExpirySeconds * 1000);
+  body.expires_on = formatIso8601(expiresAt);
   return body;
+}
+
+// ---------------------------------------------------------------------------
+// Payment creation (server-to-server)
+// ---------------------------------------------------------------------------
+
+/** Templates for created payments, chosen by `metadata.mock_scenario` (default `cards`). */
+const templates = {
+  cards: { from: "pay_mock_cards", isExpired: false },
+  full: { from: "pay_mock_full", isExpired: false },
+  succeeded: { from: "pay_mock_succeeded", isExpired: false },
+  expired: { from: "pay_mock_cards", isExpired: true },
+};
+
+/** Request fields the mock reads. The backend has many more; the mock rejects them as unknown. */
+const createFields = new Set([
+  "amount",
+  "currency",
+  "profile_id",
+  "customer_id",
+  "email",
+  "description",
+  "return_url",
+  "authentication_type",
+  "capture_method",
+  "setup_future_usage",
+  "session_expiry",
+  "metadata",
+  "confirm",
+]);
+
+/** @type {Record<string, readonly string[]>} */
+const enumFields = {
+  authentication_type: ["three_ds", "no_three_ds"],
+  capture_method: ["automatic", "manual", "manual_multiple", "scheduled", "sequential_automatic"],
+  setup_future_usage: ["off_session", "on_session"],
+};
+const currencies = new Set(Intl.supportedValuesOf("currency"));
+const alphanumeric = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+/** `common_utils::generate_id` alphabet. @param {number} length */
+function randomAlphanumeric(length) {
+  return Array.from(randomBytes(length), (byte) => alphanumeric[byte % alphanumeric.length]).join(
+    "",
+  );
+}
+
+/**
+ * Deserializes the create request like serde with `deny_unknown_fields` would, for the fields
+ * the mock supports.
+ * @param {string} rawBody
+ */
+function readCreateRequest(rawBody) {
+  let request;
+  try {
+    request = JSON.parse(rawBody);
+  } catch (error) {
+    throw new JsonBodyError(/** @type {Error} */ (error).message);
+  }
+  if (typeof request !== "object" || request === null || Array.isArray(request)) {
+    throw new JsonBodyError("invalid type: expected struct PaymentsRequest");
+  }
+  for (const [field, value] of Object.entries(request)) {
+    if (!createFields.has(field)) throw new JsonBodyError(`unknown field \`${field}\``);
+    const variants = enumFields[field];
+    if (variants !== undefined && value !== null && !variants.includes(value)) {
+      throw new JsonBodyError(`unknown variant \`${String(value)}\` for \`${field}\``);
+    }
+  }
+  const { amount, currency, session_expiry: sessionExpiry, metadata } = request;
+  if (amount != null && (!Number.isSafeInteger(amount) || amount < 0)) {
+    throw new JsonBodyError(`invalid value for \`amount\`: expected a non-negative integer`);
+  }
+  if (currency != null && !currencies.has(currency)) {
+    throw new JsonBodyError(`unknown variant \`${String(currency)}\` for \`currency\``);
+  }
+  if (sessionExpiry != null && !Number.isSafeInteger(sessionExpiry)) {
+    throw new JsonBodyError("invalid type for `session_expiry`: expected u32");
+  }
+  if (metadata != null && (typeof metadata !== "object" || Array.isArray(metadata))) {
+    throw new JsonBodyError("invalid type for `metadata`: expected a map");
+  }
+  for (const field of ["customer_id", "email", "description", "return_url", "profile_id"]) {
+    if (request[field] != null && typeof request[field] !== "string") {
+      throw new JsonBodyError(`invalid type for \`${field}\`: expected a string`);
+    }
+  }
+  return request;
+}
+
+/**
+ * POST /payments (routes/payments.rs `payments_create`, operations/payment_create.rs): creates a
+ * payment from a template and stores it like the fixed scenarios. Secret key auth only.
+ * @param {import("node:http").IncomingHttpHeaders} headers
+ * @param {string} rawBody
+ */
+function createPayment(headers, rawBody) {
+  const apiKey = headerValue(headers, "api-key");
+  if (apiKey === undefined) throw new ApiError("missing_api_key");
+  if (apiKey !== MOCK_SECRET_KEY) throw new ApiError("unauthorized");
+
+  const request = readCreateRequest(rawBody);
+  if (request.session_expiry != null) {
+    const seconds = request.session_expiry;
+    if (seconds < 60 || seconds > 7_890_000) throw new ApiError("session_expiry_out_of_range");
+  }
+  if (request.confirm === true) throw new ApiError("confirm_not_supported");
+  if (request.profile_id != null && request.profile_id !== profileId) {
+    throw new ApiError(
+      "profile_not_found",
+      `Business profile with the given id ${request.profile_id} does not exist`,
+    );
+  }
+  if (request.amount == null) throw new ApiError("missing_amount");
+  if (request.currency == null) throw new ApiError("missing_currency");
+  if (request.customer_id != null && !idPattern.test(request.customer_id)) {
+    throw new ApiError("invalid_customer_id");
+  }
+
+  const scenarioName = request.metadata?.mock_scenario ?? "cards";
+  const template = Object.hasOwn(templates, scenarioName)
+    ? templates[/** @type {keyof typeof templates} */ (scenarioName)]
+    : undefined;
+  if (template === undefined) {
+    throw new ApiError(
+      "invalid_mock_scenario",
+      `metadata.mock_scenario must be one of: ${Object.keys(templates).join(", ")}`,
+    );
+  }
+  const base = findScenario(template.from);
+
+  const paymentId = `pay_${randomAlphanumeric(20)}`;
+  const clientSecret = `${paymentId}_secret_${randomAlphanumeric(20)}`;
+  const createdAt = Date.now();
+  const expiresAt = createdAt + (request.session_expiry ?? sessionExpirySeconds) * 1000;
+
+  const payment = /** @type {any} */ (structuredClone(base.payment));
+  const paymentMethods = /** @type {any} */ (structuredClone(base.paymentMethods));
+  const intent = paymentMethods.intent_data;
+  const templateCustomerId = payment.customer_id;
+  const customerId = request.customer_id ?? templateCustomerId;
+  const isTemplateCustomer = customerId !== null && customerId === templateCustomerId;
+
+  const shared = {
+    payment_id: paymentId,
+    amount: request.amount,
+    currency: request.currency,
+    customer_id: customerId,
+    email: request.email ?? payment.email,
+    description: request.description ?? payment.description,
+    return_url: request.return_url ?? payment.return_url,
+    capture_method: request.capture_method ?? payment.capture_method,
+    setup_future_usage: request.setup_future_usage ?? payment.setup_future_usage,
+    metadata: request.metadata ?? null,
+    profile_id: profileId,
+  };
+  Object.assign(payment, shared, {
+    net_amount: request.amount,
+    amount_received: payment.amount_received === null ? null : request.amount,
+    authentication_type: request.authentication_type ?? payment.authentication_type,
+    customer: isTemplateCustomer
+      ? payment.customer
+      : customerId === null
+        ? null
+        : {
+            id: customerId,
+            name: null,
+            email: request.email ?? null,
+            phone: null,
+            phone_country_code: null,
+            customer_document_details: null,
+          },
+  });
+  Object.assign(intent, shared, { is_guest_customer: customerId === null });
+  if (!isTemplateCustomer) paymentMethods.customer_payment_methods = [];
+
+  /** @type {Scenario} */
+  const scenario = {
+    payment,
+    paymentMethods,
+    sdkConfig: base.sdkConfig,
+    isExpired: template.isExpired,
+    clientSecret,
+    createdAt,
+    expiresAt,
+  };
+  scenarios.set(paymentId, scenario);
+  dropOldestCreatedPayment();
+  return paymentResponse(scenario, clientSecret, MOCK_PUBLISHABLE_KEY);
+}
+
+const fixedScenarioCount = scenarios.size;
+
+/** Keeps memory bounded: the map keeps insertion order, fixed scenarios first. */
+function dropOldestCreatedPayment() {
+  if (scenarios.size - fixedScenarioCount <= maxCreatedPayments) return;
+  const oldest = [...scenarios.keys()][fixedScenarioCount];
+  if (oldest !== undefined) scenarios.delete(oldest);
 }
 
 /**
@@ -353,11 +594,15 @@ function encodeSdkAuthorization(fields) {
  * @typedef {object} Route
  * @property {RegExp} pattern
  * @property {Partial<Record<string, (match: string[], query: URLSearchParams,
- *   headers: import("node:http").IncomingHttpHeaders) => unknown>>} methods
+ *   headers: import("node:http").IncomingHttpHeaders, body: string) => unknown>>} methods
  */
 
 /** @type {Route[]} */
 const routes = [
+  {
+    pattern: /^\/payments$/,
+    methods: { POST: (_match, _query, headers, body) => createPayment(headers, body) },
+  },
   {
     pattern: /^\/payments\/([^/]+)\/client$/,
     methods: {
@@ -380,9 +625,10 @@ const routes = [
  * @param {string} pathname
  * @param {URLSearchParams} query
  * @param {import("node:http").IncomingHttpHeaders} headers
+ * @param {string} body
  * @returns {{ status: number, body: unknown }}
  */
-function dispatch(method, pathname, query, headers) {
+function dispatch(method, pathname, query, headers, body) {
   for (const route of routes) {
     const found = route.pattern.exec(pathname);
     if (found === null) continue;
@@ -394,7 +640,7 @@ function dispatch(method, pathname, query, headers) {
     } catch {
       return errors.invalid_request_url;
     }
-    return { status: 200, body: handler(params, query, headers) };
+    return { status: 200, body: handler(params, query, headers, body) };
   }
   return errors.invalid_request_url;
 }
@@ -500,10 +746,33 @@ function sendJson(res, status, body) {
 }
 
 /**
+ * Reads the body, then answers. Bodies over 1 MB get 413, like actix-web's payload limit.
  * @param {import("node:http").IncomingMessage} req
  * @param {import("node:http").ServerResponse} res
  */
 function handleRequest(req, res) {
+  /** @type {Buffer[]} */
+  const chunks = [];
+  let size = 0;
+  req.on("data", (/** @type {Buffer} */ chunk) => {
+    size += chunk.length;
+    if (size <= maxBodyBytes) chunks.push(chunk);
+  });
+  req.on("end", () => {
+    if (size > maxBodyBytes) {
+      sendPlain(res, 413, "Payload too large");
+      return;
+    }
+    answer(req, res, Buffer.concat(chunks).toString("utf8"));
+  });
+}
+
+/**
+ * @param {import("node:http").IncomingMessage} req
+ * @param {import("node:http").ServerResponse} res
+ * @param {string} rawBody
+ */
+function answer(req, res, rawBody) {
   const method = req.method ?? "GET";
   let url;
   try {
@@ -534,12 +803,22 @@ function handleRequest(req, res) {
   }
 
   try {
-    const { status, body } = dispatch(method, url.pathname, url.searchParams, req.headers);
+    const { status, body } = dispatch(method, url.pathname, url.searchParams, req.headers, rawBody);
     sendJson(res, status, body);
   } catch (error) {
     if (error instanceof ApiError) {
       const { status, body } = errors[error.key] ?? errors.internal_server_error;
-      sendJson(res, status, body);
+      const envelope = /** @type {{ error: Record<string, unknown> }} */ (structuredClone(body));
+      if (error.detail !== undefined) envelope.error.message = error.detail;
+      sendJson(res, status, envelope);
+    } else if (error instanceof JsonBodyError) {
+      sendJson(res, 400, {
+        error: {
+          error_type: "invalid_request",
+          message: `Json deserialize error: ${error.message}`,
+          code: "IR_06",
+        },
+      });
     } else if (error instanceof PlainError) {
       sendPlain(res, error.status, error.message);
     } else {

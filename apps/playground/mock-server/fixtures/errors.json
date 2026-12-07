@@ -128,5 +128,75 @@
         "code": "HE_02"
       }
     }
+  },
+  "missing_amount": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Missing required param: amount",
+        "code": "IR_04"
+      }
+    }
+  },
+  "missing_currency": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Missing required param: currency",
+        "code": "IR_04"
+      }
+    }
+  },
+  "invalid_customer_id": {
+    "status": 400,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Invalid value provided: customer_id",
+        "code": "IR_07"
+      }
+    }
+  },
+  "session_expiry_out_of_range": {
+    "status": 422,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "session_expiry should be between 60(1 min) to 7890000(3 months).",
+        "code": "IR_06"
+      }
+    }
+  },
+  "confirm_not_supported": {
+    "status": 422,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "The mock backend does not confirm payments yet; create with confirm: false",
+        "code": "IR_06"
+      }
+    }
+  },
+  "invalid_mock_scenario": {
+    "status": 422,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "metadata.mock_scenario is not a known scenario",
+        "code": "IR_06"
+      }
+    }
+  },
+  "profile_not_found": {
+    "status": 404,
+    "body": {
+      "error": {
+        "type": "invalid_request",
+        "message": "Business profile with the given id does not exist",
+        "code": "HE_02"
+      }
+    }
   }
 }
