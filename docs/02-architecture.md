@@ -199,7 +199,7 @@ hyperswitch-client-core  (React Native, existing repo)
 | Build | Vite 8 for every artifact (loader as IIFE, frames as multi-page app, packages in library mode); TypeScript 6 `tsc -b` + API Extractor for types | [29](./29-repository-build-and-toolchain.md) |
 | Monorepo | pnpm workspaces + catalogs, Turborepo, Changesets, Renovate, Lefthook | [29](./29-repository-build-and-toolchain.md) |
 | Lint | ESLint flat + typescript-eslint + react-hooks + boundaries + custom security rules | |
-| Tests (later) | Vitest, Testing Library, Playwright, MSW | [18](./18-testing-readiness.md) |
+| Tests | Vitest (unit and protocol layers running); Testing Library, Playwright, MSW later | [18](./18-testing-readiness.md) |
 
 Full reasoning: [26](./26-tech-stack.md). SSR / SSG / framework support: [27](./27-frameworks-ssr-ssg.md).
 

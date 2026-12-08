@@ -6,7 +6,7 @@
 2. **Runtime boundaries are visible in the tree.** Host-page code (`loader/`) is physically separate from SDK-origin code, and lint blocks wrong imports.
 3. **Small modules.** Aim for at most 300 lines. Over 500 lines needs a reason in the PR.
 4. **One public entry per feature** (`index.ts`). Code outside a feature imports only from its entry.
-5. **Colocation.** Types, schemas, constants, and later tests and stories live next to the code they belong to.
+5. **Colocation.** Types, schemas, constants and tests (`foo.test.ts` next to `foo.ts`), and later stories, live next to the code they belong to.
 6. Names follow [04](./04-naming-conventions.md): `kebab-case` files, named exports, no `utils` dumping grounds.
 
 ## 2. `hyperswitch-sdk-core` (shared packages)

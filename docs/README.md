@@ -67,7 +67,7 @@ A **new** client-side payments SDK for Hyperswitch, written in TypeScript and de
 | 15 | [Performance and bundle](./15-performance-and-bundle.md) | Speed targets, size tracking, loading timeline |
 | 16 | [Theming, localization, accessibility](./16-theming-localization-accessibility.md) | Design tokens (W3C DTCG), i18n, WCAG |
 | 17 | [Shared core and React Native](./17-shared-core-and-react-native.md) | What mobile reuses |
-| 18 | [Testing readiness](./18-testing-readiness.md) | How code is shaped for tests later |
+| 18 | [Testing readiness](./18-testing-readiness.md) | Test layers and how code stays testable |
 | 19 | [Versioning, release, deployment](./19-versioning-release-deployment.md) | Semver, CDN, environments |
 | 20 | [Developer experience](./20-developer-experience.md) | Tooling, lint rules, PR checklist |
 | 21 | [Decision log](./21-decision-log.md) | ADRs |

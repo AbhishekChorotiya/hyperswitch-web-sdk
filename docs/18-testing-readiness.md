@@ -1,6 +1,6 @@
 # 18 · Testing Readiness
 
-The unit layer is running in core (Vitest; `pnpm test` there, part of `pnpm check`), starting with `src/lib`. The other layers come later. This doc sets the rules that make them cheap to add, with no refactoring first.
+The unit layer is running in core (lib, readers, credential parsing, failure mapping, redaction, the session engine through fake ports) and in the web repo: the protocol layer in `apps/sdk` (boot params, envelopes, handshakes and the rpc channel over a real `MessageChannel`) and `loadHyper` in `hyper-js`. Tests are colocated `*.test.ts` files; `pnpm test` and `pnpm check` in the web repo run every package's, core's included ([29 §3.1](./29-repository-build-and-toolchain.md#31-decision-two-repositories)). The other layers come later. This doc sets the rules that make them cheap to add, with no refactoring first.
 
 ## 1. Rules for code written now
 
@@ -14,19 +14,19 @@ The unit layer is running in core (Vitest; `pnpm test` there, part of `pnpm chec
 8. **Fixtures as you go.** Every endpoint mapper and form compilation adds an anonymized fixture to `fixtures/` in the core repo ([03 §2](./03-repository-and-folder-structure.md#2-hyperswitch-sdk-core-shared-packages)).
 9. **SSR-safe modules.** No DOM access at import time in packages (lint-enforced), so packages can be imported in Node tests and SSR smoke tests.
 
-## 2. Planned test layers
+## 2. Test layers
 
-| Layer | Tool | Scope |
-|---|---|---|
-| Unit | Vitest | core: brands, validation, masking, request contributors (incl. allowlist), readers (incl. unknown-value fallbacks), CAC evaluator, form compiler, resolvers, machines, redaction |
-| Contract | Vitest + fixtures, live sandbox smoke test, compatibility matrix | readers vs real responses; contributor list vs doc 10 table; unknown-value fallbacks; capability variants; superposition seed → golden schemas ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
-| Protocol | Vitest + MessageChannel | handshake, origin checks, schema rejection, timeouts, sensitivity typing |
-| Component | Vitest + Testing Library (React) + axe + Storybook interaction tests | fields, form renderer, payment element layouts |
-| E2E | Playwright (Chromium, WebKit, Firefox) | playground + sandbox: card, 3DS challenge, redirects, wallets (mocked), split fields, headless forms and saved cards, tokenization |
-| Security | Playwright | hostile host page: spoofed messages, data exfiltration attempts, CSP reports |
-| Visual | Playwright screenshots | themes × color schemes × locales (incl. RTL) |
-| Performance | size-limit, Lighthouse CI | `hyper.js` limit, size regressions, load targets |
-| SSR | Node + edge import smoke tests, example apps (doc 27 §9) | server import safety, hydration |
+| Layer | Status | Tool | Scope |
+|---|---|---|---|
+| Unit | **Running**; grows with the code | Vitest | core: brands, validation, masking, request contributors (incl. allowlist), readers (incl. unknown-value fallbacks), CAC evaluator, form compiler, resolvers, machines, redaction. Web: `loadHyper`, loader options |
+| Contract | Later | Vitest + fixtures, live sandbox smoke test, compatibility matrix | readers vs real responses; contributor list vs doc 10 table; unknown-value fallbacks; capability variants; superposition seed → golden schemas ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
+| Protocol | **Running** (`apps/sdk`) | Vitest + MessageChannel | handshake, origin checks, schema rejection, timeouts, sensitivity typing |
+| Component | Later | Vitest + Testing Library (React) + axe + Storybook interaction tests | fields, form renderer, payment element layouts |
+| E2E | Later | Playwright (Chromium, WebKit, Firefox) | playground + sandbox: card, 3DS challenge, redirects, wallets (mocked), split fields, headless forms and saved cards, tokenization |
+| Security | Later | Playwright | hostile host page: spoofed messages, data exfiltration attempts, CSP reports |
+| Visual | Later | Playwright screenshots | themes × color schemes × locales (incl. RTL) |
+| Performance | size-limit running; Lighthouse later | size-limit, Lighthouse CI | `hyper.js` limit, size regressions, load targets |
+| SSR | Import smoke running (Node 26 + 22.12); example apps later | Node + edge import smoke tests, example apps (doc 27 §9) | server import safety, hydration |
 
 ## 3. Mock backend
 
