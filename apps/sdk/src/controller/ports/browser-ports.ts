@@ -29,4 +29,12 @@ export const browserDevice: DevicePort = {
     if (userAgent.includes("Safari/")) return "Safari";
     return undefined;
   },
+  browserInfo: () => ({
+    userAgent: navigator.userAgent,
+    language: navigator.language,
+    colorDepth: screen.colorDepth,
+    screenHeight: screen.height,
+    screenWidth: screen.width,
+    timeZone: new Date().getTimezoneOffset(),
+  }),
 };
