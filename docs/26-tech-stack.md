@@ -166,7 +166,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 
 - **Wire types are hand-written** in `core/api/wire/` and list only the fields the SDK uses (ADR-025). That covers endpoints the spec misses (SDK config, `calculate_tax`) and backend changes that are not released yet, in the same way.
 - The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates types from the pinned spec inside the private `@hyperswitch/wire` package, which only **checks** our wire types and endpoints against them (doc 28 §3.1). A backend change shows up as a failing check that names the field.
-- **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 130 lines, ADR-024). It sends plain-data requests through `HttpPort` and runs the interceptor chain (doc 28 §6.3).
+- **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 130 lines, ADR-024). It sends plain-data requests through `HttpPort` (doc 28 §6.3).
   - **Considered: openapi-fetch.** Rejected during M0: it needs the Fetch API globals (`Request`, `Response`, `Headers`), which core cannot assume (doc 17 §3: no DOM types, and React Native's `fetch` differs). Our readers parse responses with Zod anyway, so its typed responses would add little.
 - Our confirm **builders** decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)); the spec only checks their types.
 

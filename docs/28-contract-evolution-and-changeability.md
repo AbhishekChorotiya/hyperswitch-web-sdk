@@ -17,8 +17,7 @@ The backend changes often, in small and large ways. The SDK also needs to change
         │
  ┌──────▼──────────────────────────────── core/api (the ONLY code that knows the wire) ──────────────┐
  │ wire types          hand-written, only the fields we use; checked against the spec (§3.1)          │
- │ http client         own client over HttpPort + interceptors (§6.3)                                  │
- │ capabilities        what this backend supports (§5)                                                 │
+ │ http client         own client over HttpPort (§6.3)                                                 │
  │ gateways            PaymentsGateway interface → V1Gateway / V2Gateway                               │
  │ readers             wire → domain, tolerant (§3)                                                    │
  │ request builders    domain → wire, strict, composed of contributors (§4)                            │
@@ -78,7 +77,6 @@ The backend rejects unknown request fields (`deny_unknown_fields`), so requests 
 ```ts
 interface RequestContributor<Ctx, Req> {
   readonly id: string;                                   // 'browser_info', 'customer_acceptance', …
-  readonly requires?: readonly CapabilityName[];          // only when this backend supports it (§5)
   appliesTo(ctx: Ctx): boolean;
   contribute(ctx: Ctx): DeepPartial<Req>;
 }
@@ -100,27 +98,9 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 - The same pattern is used for `session_tokens`, `3ds/authentication`, `complete_authorize`, `calculate_tax` and the v2 requests.
 - `composeRequest` and `RequestContributor` are added with the first request body (confirm, M1).
 
-## 5. Backend capabilities: one SDK, many backend versions
+## 5. Backend versions
 
-```ts
-type CapabilityName =
-  | 'clientPaymentMethodList'      // GET /payments/{id}/client
-  | 'superpositionSdkConfig'       // planned: GET /v1/sdk/configs/{platform}/sdk_config.json
-  | 'resolvedSdkConfig'            // planned: resolved_configs filled (ask B8)
-  | 'routedConnectorBeforeConfirm' // planned: ask B7
-  | …;
-
-interface CapabilityDefinition {
-  detect: (probe: ResponseProbe) => boolean | undefined;  // undefined: this response says nothing
-}
-```
-
-- **Where:** `core/api/capabilities.ts` (`CAPABILITIES`, `createCapabilityRegistry()`). The registry has `observe(probe)`, which returns the capabilities that a response proved missing for the first time.
-- The gateway's outermost interceptor, `withCapabilityProbe(registry, onMissing)`, shows every final response to the registry. It calls `onMissing(name, backendVersion)` for each newly missing capability, and the engine logs `contract.capability_fallback`.
-- M0 ships only `clientPaymentMethodList`. It is missing when E1 answers 404 **without** the backend error envelope (an unknown route); a 404 with `HE_02` (payment not found) does not count. The others arrive with the features that need them, together with any extra fields a feature needs (for example a default value until a response decides).
-- **Feature detection only.** Each capability is detected from responses we already make (a field is present, an endpoint does not return 404). The `x-hyperswitch-version` response header (set by the backend when built with `vergen`; CORS exposes it) is only reported in telemetry, because self-built backends may not send it.
-- **Variants, not branches.** When a contract changed in a breaking way, the gateway holds both implementations behind the capability, for example `readers/payment-method-list.client.ts` and `readers/payment-method-list.account.ts`. Flow code never checks versions.
-- **Removal is planned.** Each variant has a `@remarks Remove when` note with the backend version, like the `with*` workarounds ([04 §10](./04-naming-conventions.md#10-exceptions-quirks-and-workarounds)). `contract.capability_fallback { name }` telemetry shows when the old variant is no longer used.
+- There is no runtime feature detection. The SDK uses an endpoint or field once every backend in the support window has it.
 - **Support window:** each SDK release supports backend releases from the **last 12 months**. Older self-hosted backends use a pinned SDK version (`/vX.Y.Z/hyper.js`). The compatibility matrix is published with every release.
 
 ## 6. Making SDK flow changes easy
@@ -150,30 +130,14 @@ states: {
 | New form field kind / rule | `forms/field-kinds/*`, `forms/rules/*` | 1–2 files |
 | New request field | one contributor (§4) | 1 file |
 | New response field to expose | wire type + reader + domain type | 3 small edits |
-| New header / auth change | one interceptor (§6.3) | 1 file |
+| New header / auth change | `core/api/http/api-client.ts` (§6.3) | 1 file |
 | New poll policy | `next-action/poll-policy.ts` | 1 entry |
 
 Registries are typed as `Record<Name, Definition>`, so a missing entry is a compile error.
 
-### 6.3 HTTP behaviour is a chain of interceptors
+### 6.3 HTTP behaviour lives in one client
 
-```ts
-// core/api/payments-gateway.ts
-const client = createApiClient({
-  baseUrl,
-  http: ports.http,
-  interceptors: [
-    withCapabilityProbe(capabilities, onCapabilityMissing),  // sees final responses (§5)
-    withClientHeaders(client),                               // version, platform, locale, browser
-    withAuthorization(credential, publishableKey),
-    withRetry(clock),                                        // GETs only
-    withTimeout(clock),
-    withRequestId(nextId),
-  ],
-});
-```
-
-An interceptor is `(call, next) => Promise<response>` over plain data, sent through `HttpPort` (doc 26 §9). Adding a header, changing retry rules or adding auth for a new endpoint is one interceptor or one line. Order matters: `withRetry` wraps `withTimeout` and `withRequestId`, so every attempt has its own timeout and its own `X-Request-Id`.
+`createApiClient` (`core/api/http/api-client.ts`) sends plain data through `HttpPort` (doc 26 §9). Every attempt carries the client headers (version, platform, locale, browser), the credential and its own `X-Request-Id`, and has its endpoint's timeout. Only idempotent calls (GETs) are retried (doc 10 §8).
 
 ### 6.4 Remote flags for safe rollout
 
@@ -210,14 +174,14 @@ An interceptor is `(call, next) => Promise<response>` over plain data, sent thro
 |---|---|---|
 | New optional response field | No | Nothing. To use it: reader + domain type |
 | New request field, optional | No | Nothing. To send it: one contributor |
-| New request field, **required** | Yes | One contributor, gated by a capability if older backends reject it |
-| Field renamed or removed (response) | Yes, if we read it | Reader change; variant + capability if both versions must work |
-| Field renamed or removed (request) | Yes, if we send it | The contributor fails to compile; fix it; capability variant if needed |
+| New request field, **required** | Yes | One contributor, once every backend in the support window accepts it (§5) |
+| Field renamed or removed (response) | Yes, if we read it | Reader change (§5) |
+| Field renamed or removed (request) | Yes, if we send it | The contributor fails to compile; fix it |
 | New enum value | No | Fallback applies. To support it: registry entry |
 | New next action / wallet / payment method | No | Fallback applies. To support it: registry entry |
 | New endpoint | No | Gateway method + reader + contributors |
-| Endpoint moved | Yes | Gateway variant behind a capability |
-| Auth or header change | Maybe | One interceptor |
+| Endpoint moved | Yes | Gateway change (§5) |
+| Auth or header change | Maybe | `core/api/http/api-client.ts` |
 | New Superposition attribute | No | Ignored; to use it: one row in the decode table ([24 §4.2](./24-form-builder.md#42-decode--fieldspec)) |
 | New API version (v3) | – | A new `PaymentsGateway` implementation; the engine is unchanged |
 

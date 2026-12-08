@@ -96,7 +96,6 @@ interface TelemetryCatalog {
   'contract.unknown_value':           { location: string; value: string };     // enum values only, never data
   'contract.schema_mismatch':         { endpoint: string; path: string };      // endpoint id (`paymentMethodList`), issue path
   'contract.request_conflict':        { contributors: string[]; key: string };
-  'contract.capability_fallback':     { name: string; 'hyperswitch.backend.version'?: string };
   'telemetry.dropped':                { counts: Record<string, number> };
   'exception':                        { 'exception.type': string; 'exception.message_hash': string; 'exception.stacktrace_top'?: string };
 }
@@ -167,6 +166,5 @@ logger ─► scrub ─► batcher ─► OTLP/HTTP JSON
 - p50/p95 latency per endpoint template; time to session ready and element ready.
 - `next_action.unsupported > 0` → alert.
 - `contract.unknown_value` / `contract.schema_mismatch` by backend version → alert on any new value (backend changed without notice, [28](./28-contract-evolution-and-changeability.md)).
-- `contract.capability_fallback` share → when it reaches 0, remove the old variant.
 - `exception` rate per SDK version → triggers rollback ([19](./19-versioning-release-deployment.md)).
 - Spikes in `security.message_rejected`; `wallet.script.load_failed`.

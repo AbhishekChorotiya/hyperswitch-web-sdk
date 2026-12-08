@@ -67,7 +67,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-022 · Anti-corruption layer for the backend contract — accepted
 - **Context:** The backend contract changes often. The SDK flows also change often.
-- **Decision:** Only `core/api` knows wire types. Tolerant readers for responses (unknown fields and values degrade safely), strict requests built from one contributor per rule, an interceptor chain for HTTP, capability detection for different backend versions, a nightly wire-sync bot and a contract manifest. Flows are XState definitions with injected steps; variable behaviour lives in registries; risky changes go behind backend-served flags (doc 28).
+- **Decision:** Only `core/api` knows wire types. Tolerant readers for responses (unknown fields and values degrade safely), strict requests built from one contributor per rule, one small HTTP client, a nightly wire-sync bot and a contract manifest. Flows are XState definitions with injected steps; variable behaviour lives in registries; risky changes go behind backend-served flags (doc 28).
 - **Consequences:** Most backend changes touch one or two files, found by the compiler. Each SDK release supports backends from the last 12 months.
 
 ### ADR-023 · Two repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`); pnpm + Turborepo + Vite + Changesets — accepted
@@ -77,8 +77,8 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
 - **Context:** Core must run unchanged on web and React Native, with no DOM types (doc 17 §3). openapi-fetch builds `Request` / `Response` / `Headers` objects and calls the global `fetch`.
-- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`) and an interceptor chain. Response bodies are read by Zod readers typed by the wire types. Wire types and endpoint paths are checked against the spec (ADR-025).
-- **Consequences:** One less runtime dependency in core. The client is about 130 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same interceptor interface.
+- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`). Response bodies are read by Zod readers typed by the wire types. Wire types and endpoint paths are checked against the spec (ADR-025).
+- **Consequences:** One less runtime dependency in core. The client is about 130 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same `createApiClient` interface.
 
 ### ADR-025 · Hand-written wire types, checked against the OpenAPI spec — accepted
 - **Context:** Wire types were generated from the pinned backend spec, and readers were bound to them. The SDK also needs fields that the spec does not have yet: backend changes developed in parallel, and endpoints the spec misses (SDK config, `calculate_tax`). Generated files cannot be edited, and pinning an unreleased spec blocks wire-sync.

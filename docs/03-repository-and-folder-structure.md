@@ -32,9 +32,8 @@ packages/
 │     ├─ formatting/                      card-number-mask.ts, expiry-mask.ts (caret-aware, pure)
 │     ├─ api/                             the ONLY code that knows the backend wire format (doc 28)
 │     │  ├─ wire/                         hand-written wire types (only fields we use) + `…NotInSpec` lists (doc 28 §3.1)
-│     │  ├─ http/                         api-client.ts (own client over HttpPort), interceptors.ts, endpoints.ts
+│     │  ├─ http/                         api-client.ts (own client over HttpPort), endpoints.ts
 │     │  ├─ credential.ts                 clientSecret | sdkAuthorization → payment id + auth strategy
-│     │  ├─ capabilities.ts               which backend features exist (doc 28 §5)
 │     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
 │     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file; added with confirm, M1)
 │     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain

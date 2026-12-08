@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Domain (money, status, payment methods, card brands) | ✓ | | |
 | Validation and masking | ✓ | | |
-| API client, interceptors, auth strategies, capabilities, gateways, request contributors, readers, errors, remote flags | ✓ | | |
+| API client, auth strategies, gateways, request contributors, readers, errors, remote flags | ✓ | | |
 | Session engine (machine, snapshots, events) | ✓ | | |
 | Form compiler (CAC evaluator, field kinds, rules, request paths) + TanStack form controller | ✓ | React renderer | RN renderer |
 | Confirm / tokenize pipelines | ✓ | | |
