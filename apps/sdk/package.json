@@ -11,6 +11,7 @@
     "dev": "node scripts/dev.js",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
+    "test": "vitest run",
     "size": "size-limit",
     "size:json": "size-limit --json"
   },
@@ -26,7 +27,8 @@
     "eslint": "catalog:",
     "size-limit": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "vite": "catalog:",
+    "vitest": "catalog:"
   },
   "size-limit": [
     {
