@@ -20,8 +20,8 @@ describe("parseHyperOptions", () => {
 
   it("accepts a locale and an allowed API origin", () => {
     expect(parseHyperOptions({ locale: "en-GB" })).toEqual({ locale: "en-GB" });
-    expect(parseHyperOptions({ apiBaseUrl: "https://api.example.com" })).toEqual({
-      apiBaseUrl: "https://api.example.com",
+    expect(parseHyperOptions({ apiBaseUrl: "https://sandbox.hyperswitch.io" })).toEqual({
+      apiBaseUrl: "https://sandbox.hyperswitch.io",
     });
     // Development build: the playground mock backend is allowed.
     expect(parseHyperOptions({ apiBaseUrl: "http://localhost:5252" })).toEqual({

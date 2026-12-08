@@ -31,6 +31,7 @@ Security is the top priority. The code is open source, so we assume attackers re
 | T12 | Credential replay | Server session expiry; credential kept out of URLs, storage and telemetry |
 | T13 | Reverse tab-nabbing | `noopener` popups unless the flow needs the opener, and then origin-checked messages |
 | T14 | Resource exhaustion | Bounded polling and retries with `AbortSignal` |
+| T15 | Script on the merchant page points `apiBaseUrl` at its own server, so our frames send it the credential and CHD | `apiBaseUrl` must be one of the build's `HS_API_ORIGINS`, checked again in the controller (ADR-027); CSP `connect-src` (§5) |
 
 ## 3. PCI DSS
 

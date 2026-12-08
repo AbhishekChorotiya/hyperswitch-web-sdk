@@ -27,7 +27,7 @@
 | Key | Purpose |
 |---|---|
 | `HS_SDK_ORIGIN` | origin that serves the frames |
-| `HS_API_ORIGINS` | default API origin per key environment (`dev`, `integ`, `snd`, `prd`) |
+| `HS_API_ORIGINS` | API origin per key environment (`dev`, `integ`, `snd`, `prd`): the default, and the only origins `apiBaseUrl` may choose (ADR-027) |
 | `HS_TELEMETRY_ENDPOINT` | OTLP/HTTP endpoint; empty = disabled |
 | `HS_FONT_ORIGINS` | allowlisted font hosts (M1) |
 | `HS_SENTRY_DSN` | optional (P1) |
@@ -43,6 +43,7 @@
 ## 4. Self-hosting
 
 - `HS_SDK_ORIGIN=https://pay.example.com HS_API_ORIGINS='{"dev":…,"integ":…,"snd":…,"prd":"https://api.example.com"}' pnpm --filter @hyperswitch/sdk build:release` produces a static folder (`apps/sdk/dist/v<version>/`).
+- A self-hosted backend needs its own SDK build: `apiBaseUrl` accepts only the build's `HS_API_ORIGINS`.
 - Header examples (CSP, Permissions-Policy, caching) for nginx, CloudFront and Cloudflare are in `deploy/examples/`.
 - No telemetry leaves the deployment unless an endpoint is configured.
 

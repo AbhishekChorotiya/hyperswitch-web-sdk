@@ -93,7 +93,10 @@ function startController(boot: FrameBootParams): void {
       isInitStarted = true;
       // SECURITY: the credential goes to this origin; never trust the loader's check alone.
       if (!isAllowedApiOrigin(request.apiBaseUrl)) {
-        throw new IntegrationError("invalid_option", "Hyper(): `apiBaseUrl` must be https.");
+        throw new IntegrationError(
+          "invalid_option",
+          "Hyper(): `apiBaseUrl` must be one of this SDK build's API origins (`HS_API_ORIGINS`).",
+        );
       }
       const result = await createSessionEngine({
         publishableKey: request.publishableKey,

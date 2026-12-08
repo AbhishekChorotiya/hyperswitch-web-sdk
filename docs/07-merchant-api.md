@@ -82,7 +82,7 @@ interface HyperOptions {
   profileId?: string;
   /** Default UI language (BCP 47) or 'auto' (navigator.languages). */
   locale?: string | 'auto';
-  /** Self-hosted backend origin (https). Defaults from the key environment. */
+  /** API origin; one of the SDK build's API origins (`HS_API_ORIGINS`, doc 19 §3). Defaults from the key environment. */
   apiBaseUrl?: string;
   /** Merchant console verbosity. Never affects data sent to Hyperswitch. */
   logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';

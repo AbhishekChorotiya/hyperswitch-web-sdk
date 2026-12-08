@@ -3,7 +3,7 @@ import * as z from "zod/mini";
 
 import { isAllowedApiOrigin } from "../../shared/index.js";
 
-// An origin: https only, except http://localhost in development builds (the playground mock
+// One of this build's API origins, or http://localhost in development builds (the playground mock
 // backend). A path would be dropped, so it is rejected.
 const apiUrl = z.string().check(z.refine(isAllowedApiOrigin));
 

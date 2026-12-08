@@ -10,7 +10,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 | A1 | `Hyper(publishableKey, options)` | P0 | The key prefix (`pk_dev_`, `pk_integ_`, `pk_snd_`, `pk_prd_`) selects the default API origin |
 | A2 | Independent instances, no global singleton | P0 | |
 | A3 | `profileId` (required for v2) | P0 | |
-| A4 | Self-hosting: `apiBaseUrl` at runtime, SDK origin at build time | P0 | HTTPS only |
+| A4 | Self-hosting: SDK origin and API origins at build time; `apiBaseUrl` picks one of the build's API origins (ADR-027) | P0 | HTTPS only |
 | A5 | Early connection setup (preconnect to the API and SDK origins, prefetch the controller) | P0 | |
 | A6 | Secure-context check (HTTPS or localhost) | P0 | |
 | A7 | Merchant console logging (`logLevel`) | P0 | Redacted |
