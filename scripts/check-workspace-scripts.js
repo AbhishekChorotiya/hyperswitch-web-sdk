@@ -7,7 +7,13 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const REQUIRED_SCRIPTS = ["typecheck", "lint"];
+const REQUIRED_SCRIPTS = ["typecheck", "lint", "test"];
+// No unit tests of their own: the playground is exercised in the browser (E2E later, doc 18),
+// and wire's typecheck is its check (doc 29 §7.2).
+const EXEMPT = new Map([
+  ["apps/playground", new Set(["test"])],
+  ["core/packages/wire", new Set(["test"])],
+]);
 const PACKAGE_GROUPS = ["apps", "packages", "core/packages"];
 
 const root = resolve(import.meta.dirname, "..");
@@ -24,6 +30,7 @@ for (const group of PACKAGE_GROUPS) {
       continue;
     }
     for (const script of REQUIRED_SCRIPTS) {
+      if (EXEMPT.get(dir)?.has(script)) continue;
       if (typeof pkg.scripts?.[script] !== "string") {
         problems.push(`${dir} (${pkg.name}): missing the "${script}" script`);
       }
