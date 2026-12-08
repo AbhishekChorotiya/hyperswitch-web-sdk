@@ -6,16 +6,16 @@ AI assistants: load the `pragmatic-implementation` skill before any coding work.
 
 ## Commands
 
-| Command                              | What it does                                                                    |
-| ------------------------------------ | ------------------------------------------------------------------------------- |
-| `pnpm install`                       | Install (Node 26, pnpm 12; both pinned in `package.json`)                       |
-| `pnpm build`                         | Build every package and the SDK (development config)                            |
-| `pnpm dev`                           | SDK origin on http://localhost:9050 and playground on http://localhost:5252     |
-| `pnpm check`                         | Typecheck, lint, tests, package checks and size limits                          |
-| `pnpm format`                        | Prettier                                                                        |
-| `pnpm changeset`                     | Describe a change to `@hyperswitch/hyper-js` for the changelog and version bump |
-| `git submodule update --remote core` | Move `core/` to the latest core `main` (commit the new pointer)                 |
-| `node scripts/setup-hooks.js`        | Reinstall the git hooks here and in `core/` (`pnpm install` runs it)            |
+| Command                       | What it does                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `pnpm install`                | Install (Node 26, pnpm 12; both pinned in `package.json`)                       |
+| `pnpm build`                  | Build every package and the SDK (development config)                            |
+| `pnpm dev`                    | SDK origin on http://localhost:9050 and playground on http://localhost:5252     |
+| `pnpm check`                  | Typecheck, lint, tests, package checks and size limits                          |
+| `pnpm format`                 | Prettier                                                                        |
+| `pnpm changeset`              | Describe a change to `@hyperswitch/hyper-js` for the changelog and version bump |
+| `pnpm core:pin <ref>`         | Pin `core/` to a core commit, branch or tag (`main`) and stage the pointer      |
+| `node scripts/setup-hooks.js` | Reinstall the git hooks here and in `core/` (`pnpm install` runs it)            |
 
 Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need `HS_SDK_ORIGIN` and `HS_API_ORIGINS` (doc 19 §3). A missing or invalid value fails the build.
 

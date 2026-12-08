@@ -16,4 +16,4 @@
 2. Commit and push in `core/` first (on a branch, with a PR in the core repo). `git -C core switch -c my-change` before committing, because a submodule starts on a detached commit.
 3. Commit the new `core` pointer here, in the same PR as the web change.
 
-Core changes merged by others arrive as a `chore(core): bump to …` PR, opened by core's `bump-consumers` workflow. To take them earlier: `git submodule update --remote core`, then commit `core`.
+Core changes merged by others arrive as a `chore(core): bump to …` PR, opened by core's `bump-consumers` workflow. To take them earlier, or to pin any core commit: `pnpm core:pin main` (or a commit, branch or tag), then commit the staged `core` pointer.
