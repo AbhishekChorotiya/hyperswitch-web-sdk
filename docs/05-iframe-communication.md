@@ -141,7 +141,9 @@ interface ErrorPayload { error: { code: string; message: string; name?: string; 
 
 ```ts
 declare const sensitiveBrand: unique symbol;
-export type Sensitive<T> = T & { readonly [sensitiveBrand]: true };
+// Opaque: a Sensitive<string> is not a string, so it cannot fill a plain message field.
+export interface Sensitive<T> { readonly [sensitiveBrand]: T }
+export function revealSensitive<T>(value: Sensitive<T>): T; // only where the value leaves on purpose
 export type NoSensitive<T> = /* resolves to never if any nested property is Sensitive */;
 // links.ts: host links type every outgoing payload as NoSensitive; sibling links allow Sensitive.
 export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink;

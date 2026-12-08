@@ -31,12 +31,13 @@ const paymentMethodSchema = z.object({
 
 // Both ends are built from one commit (doc 28 §6.5), so the controller's values are trusted to
 // match the core types; the schema still checks shape and bounds before the loader stores them.
+// Typed as input too: the input type is what the `NoSensitive` check sees on the sending side.
 const sessionSnapshotSchema = z.object({
   id: z.string(),
   state: sessionStateSchema,
   payment: paymentSummarySchema,
   paymentMethods: z.array(paymentMethodSchema).check(z.maxLength(200)),
-}) as unknown as z.ZodMiniType<SessionSnapshot>;
+}) as unknown as z.ZodMiniType<SessionSnapshot, SessionSnapshot>;
 
 const frameRefSchema = z.object({
   frameId: z.string().check(z.regex(/^(el|ov)_[0-9a-f]{16,32}$/)),
