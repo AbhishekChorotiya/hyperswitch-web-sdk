@@ -100,7 +100,7 @@ sessionForm?.addEventListener("submit", (event) => {
 
   loadHyper(value(sessionForm, "publishableKey"), {
     sdkOrigin: import.meta.env.VITE_HS_SDK_ORIGIN,
-    version: "0.0.0",
+    version: import.meta.env.VITE_HS_SDK_VERSION,
     ...(apiBaseUrl && { apiBaseUrl }),
   })
     .then((hyper) =>
