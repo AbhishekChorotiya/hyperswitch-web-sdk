@@ -168,7 +168,7 @@ Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault
 |---|---|---|
 | `client_secret` | `publishableKeyV1` strategy | credential |
 | `payment_method` | always | selected method (`card`, `wallet`, `bank_redirect`, …) |
-| `payment_method_type` | always | selected type (`credit`/`debit` for cards, see note) |
+| `payment_method_type` | always, except new cards (see note) | selected type |
 | `payment_method_data` | new method | builder per PM + form patch (§4.1) |
 | `payment_token` | saved method | `SavedPaymentMethod.id` |
 | `payment_method_data.card_token.card_cvc` | saved card and `requires_cvv` | secure `cardCvc` field (`CardToken` struct; also accepts `card_holder_name`) |
@@ -189,11 +189,11 @@ Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault
 
 > Note: the ReScript SDK sent `customer_id`, `setup_future_usage: off_session`, `mandate_data` and `payment_type` from the client. This SDK does not send `customer_id`, `setup_future_usage` or `payment_type`: confirm reads them from the intent (`payment_intent.setup_future_usage = request.setup_future_usage.or(payment_intent.setup_future_usage)`), and `payment_type` is not read from the confirm request at all. `mandate_data` is sent only in the minimal form of §4.4.
 
-**Card type note:** `payment_method_type` for a new card is `credit` or `debit`. We send what the list enables for the detected network. When both are enabled, send `credit` (the backend re-derives the card type from BIN data).
+**Card type note:** a new card's confirm has no `payment_method_type`, like the ReScript SDK. The backend fills it from the card data (`payment_confirm.rs`). It stores a sent value as is, so sending `credit` for a debit card would record the wrong type and find no connector when the merchant enabled only debit.
 
 ### E5 · Retrieve
 
-`GET /payments/{id}?client_secret=…&force_sync=true|false`. `force_sync=true` only for the final reconcile after a customer action. Polling uses `false`, except on the last attempt.
+`GET /payments/{id}?client_secret=…&force_sync=true|false`. `force_sync=true` after a customer action and when reconciling a lost confirm response: without it, a `processing` payment returns the stored status and the connector is not asked (`should_call_connector`). Polling uses `false`, except on the last attempt.
 
 ### E6 · 3DS authentication
 
@@ -269,9 +269,9 @@ Wallet payloads: [12 §4](./12-wallets-and-express-checkout.md#4-wallet-details-
 | `user_agent` | `navigator.userAgent` |
 | `accept_header` | `text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8` |
 | `language` | `navigator.language` |
-| `color_depth` | `screen.colorDepth` |
+| `color_depth` | `screen.colorDepth` when EMV 3DS allows it (1, 4, 8, 15, 16, 24, 32, 48), else 24 |
 | `screen_height`, `screen_width` | `screen.height`, `screen.width` |
-| `time_zone` | `-new Date().getTimezoneOffset()` |
+| `time_zone` | `new Date().getTimezoneOffset()` as is (minutes behind UTC): connectors pass it on as EMV 3DS `browserTZ` |
 | `java_enabled` | `false` |
 | `java_script_enabled` | `true` |
 | `os_type`, `os_version`, `device_model` | UA Client Hints high-entropy values when available, else omitted |

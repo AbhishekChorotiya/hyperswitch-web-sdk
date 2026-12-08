@@ -388,9 +388,10 @@ There is **no** variant that takes raw card numbers or CVC strings. Card data ca
 ```ts
 type ConfirmResult =
   | { status: 'succeeded' | 'processing' | 'requires_capture' | 'requires_customer_action'; payment: PaymentSummary; error?: undefined }
-  | { status: 'failed' | 'requires_payment_method' | 'expired'; payment?: PaymentSummary; error: HyperError };
+  | { status: 'failed' | 'requires_payment_method' | 'expired' | 'unknown'; payment?: PaymentSummary; error: HyperError };
 ```
 
+- `unknown` (`payment_outcome_unknown`): the confirm response was lost and retrieving the payment failed too, so the payment may have gone through. Do not let the customer pay again until your server has checked the payment.
 - If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `hyper.retrievePayment`.
 - `requires_customer_action` as a final result only happens for display-type actions that the customer completes later (voucher, bank transfer details), after the view is dismissed or handed to the merchant (`nextActionUi: 'merchant'`). See [11 §7](./11-payment-flow-and-next-actions.md#7-result-mapping).
 

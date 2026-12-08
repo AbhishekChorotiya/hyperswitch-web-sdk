@@ -91,7 +91,7 @@ reconciling ─(retrieve; poll policy)─► completed | failed | acting (new ne
 ```
 
 - **Single flight:** a second `confirm` while busy rejects with `flow_in_progress`.
-- **Cancellation:** every flow has an `AbortController`. `destroy`, expiry and dismissal abort it.
+- **Cancellation:** every flow has an `AbortController`. `destroy` and dismissal abort it. Expiry does not: the session never expires while `busy` (a 3DS challenge is not cut off), and `ready` checks the expiry again when the flow ends.
 - **Idempotency:** a confirm POST is never retried. A lost response leads to reconciliation instead.
 - Every transition emits `payment.flow.transition`.
 

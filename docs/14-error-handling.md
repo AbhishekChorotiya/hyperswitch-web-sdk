@@ -61,6 +61,7 @@ class IntegrationError extends Error {   // thrown / rejected
 | `wallet_unavailable` / `wallet_denied` / `wallet_cancelled` / `wallet_amount_mismatch` / `wallet_requires_button` | wallet_error | specific |
 | `network_timeout` / `network_offline` | network_error | generic network |
 | `api_unexpected_response` / `next_action_loop_exceeded` / `internal_error` | api_error | generic |
+| `payment_outcome_unknown` (confirm's outcome could not be checked; not retryable) | api_error | specific: check before paying again |
 
 Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`.
 
@@ -77,6 +78,7 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 | `IR_08`, `IR_52` | `session_expired` |
 | `IR_09` | `IntegrationError('invalid_credential')` |
 | `IR_14` | reconcile: retrieve and return the current state |
+| `IR_16` | reconcile: confirm was refused because the payment already moved on (for example another tab confirmed it) |
 | `IR_39` | `payment_method_unavailable` |
 | `HE_02` | `IntegrationError('invalid_credential')` |
 | `CE_*` | `payment_failed` (`payment_error`) |

@@ -96,7 +96,7 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 - **Conflicts fail loudly.** Two contributors writing the same key throws in development and logs `contract.request_conflict` in production.
 - **The allowlist is the list.** The set of keys contributors can write is the "fields the SDK sends" table in doc 10. A test compares them, so the doc cannot drift from the code.
 - The same pattern is used for `session_tokens`, `3ds/authentication`, `complete_authorize`, `calculate_tax` and the v2 requests.
-- `composeRequest` and `RequestContributor` are added with the first request body (confirm, M1).
+- `composeRequest` and `RequestContributor` are added when a second payment method needs a request body (M2). Until then the card confirm body is one function (`core/api/card-confirm-request.ts`).
 
 ## 5. Backend versions
 

@@ -120,8 +120,9 @@ The page loads in a nested frame in the overlay. Backend completion messages (`o
 | `succeeded` | `{ status, payment }` |
 | `pending` | `{ status: 'processing', payment }` |
 | display view dismissed (voucher, bank transfer) | `{ status: 'requires_customer_action', payment }` |
-| `failed` | `{ status: 'failed' \| 'requires_payment_method', error, payment }` (the session returns to `ready` for a retry with another method) |
+| `failed` | `{ status: 'failed' \| 'requires_payment_method', error, payment }` (`requires_payment_method` returns the session to `ready` for a retry with another method; `failed` is terminal) |
 | `closed` | `{ status: 'expired', error: session_error }` |
+| lost confirm response, and retrieving the payment failed too | `{ status: 'unknown', error: payment_outcome_unknown, payment }`: it may have gone through, so the customer must not pay again until the merchant has checked |
 
 ## 8. Saved methods
 
