@@ -1,17 +1,13 @@
+// Runs the two handshakes that hand each link its MessagePort: host link and sibling link.
 import * as z from "zod/mini";
 
 import { randomHex } from "../random-hex.js";
 import type { FrameBootParams } from "./boot-params.js";
 import { PROTOCOL_VERSION } from "./envelope.js";
 
-// The two handshakes that hand out a `MessagePort` (doc 05 §4). After a handshake, all traffic
-// uses the port and goes through `createRpcChannel`.
-//   host link     loader → frame:       frame.hello, frame.init (+ port)
-//   sibling link  element → controller: link.hello (+ port), link.ready
-
-/** Time the peer has to answer: after the iframe `load` event (host link) or overall (sibling). */
+// Time the peer has to answer: after the iframe `load` event (host link) or overall (sibling).
 const HANDSHAKE_TIMEOUT_MS = 10_000;
-/** Upper bound for the host link when `load` never fires (blocked or stalled frame request). */
+// Upper bound for the host link when `load` never fires (blocked or stalled frame request).
 const FRAME_LOAD_TIMEOUT_MS = 30_000;
 const RETRY_INITIAL_MS = 50;
 const RETRY_MAX_MS = 1000;
@@ -41,7 +37,6 @@ const linkReady = z.object({
   linkNonce: z.string(),
 });
 
-/** The peer frame did not answer in time. */
 export class HandshakeError extends Error {
   override readonly name = "HandshakeError";
 
@@ -50,14 +45,7 @@ export class HandshakeError extends Error {
   }
 }
 
-/**
- * Loader side of the host link. Waits for the frame's hello, checks who sent it, then hands the
- * frame one end of a new `MessageChannel`. Resolves with the loader's end.
- *
- * SECURITY: the hello is accepted only from this iframe's window (`source`), on the SDK origin,
- * with the frame id and nonce this loader generated (doc 05 §4.1). The port goes only to the
- * SDK origin (`targetOrigin`), so a document the host navigated in cannot receive it.
- */
+// SECURITY: hello accepted only from this iframe's window, this origin, with the nonce we generated; port posted only to the SDK origin.
 export function connectFrame(
   iframe: HTMLIFrameElement,
   {
@@ -121,17 +109,10 @@ export function connectFrame(
   });
 }
 
-/**
- * Frame side of the host link. Says hello to the host origin and resolves with the port from
- * `frame.init`. Rejects if the frame is not embedded by `boot.hostOrigin`.
- *
- * SECURITY: `frame.init` is accepted only from the parent window on the host origin. After that
- * the frame ignores window messages from the host; all traffic uses the port (doc 05 §4.1).
- */
+// SECURITY: frame.init accepted only from the parent window on the host origin.
 export function acceptHostLink(boot: FrameBootParams): Promise<MessagePort> {
   return new Promise((resolve, reject) => {
-    // Where the browser exposes it, the real embedder origin must match the claimed one.
-    // Firefox has no `ancestorOrigins`; the origin check on `frame.init` still applies there.
+    // No `ancestorOrigins` in Firefox; the origin check on frame.init still guards it there.
     const { ancestorOrigins } = location as { ancestorOrigins?: DOMStringList };
     const embedderOrigin = ancestorOrigins?.[0];
     if (
@@ -163,16 +144,7 @@ export function acceptHostLink(boot: FrameBootParams): Promise<MessagePort> {
   });
 }
 
-/**
- * Element/overlay side of the sibling link: opens a `MessageChannel` to the controller frame
- * of the same session and resolves with this frame's end once the controller confirms.
- *
- * The controller may still be booting, so the hello is repeated with backoff (50 ms → 1 s, up to
- * 10 s). All attempts share one `linkNonce`; the first port the controller answers on wins.
- *
- * SECURITY: the port is posted with `targetOrigin = sdkOrigin`, so the browser delivers it only
- * to a document on the SDK origin, even if the host page renamed or replaced frames (doc 05 §2).
- */
+// SECURITY: port posted with targetOrigin = sdkOrigin, so it's delivered only to a document on that origin.
 export function connectToController(
   boot: FrameBootParams,
   { sdkOrigin }: { sdkOrigin: string },
@@ -225,17 +197,7 @@ export function connectToController(
   });
 }
 
-/**
- * Controller side of the sibling link. Calls `onLink` for every sibling that says hello with
- * this controller's id and a frame id the loader announced through `frame.expect`.
- * Returns `forget(frameId)`, for a frame that is gone. Listens until the frame is removed.
- *
- * A repeated hello with the same nonce is a retry and is ignored. A new nonce for a known frame
- * id means that frame reloaded, so it is linked again and the caller replaces the old link.
- *
- * SECURITY: accepted only from the SDK origin, for this controller, and for announced frames
- * (doc 05 §2).
- */
+// SECURITY: accepted only from the SDK origin, for this controller, and for announced frames.
 export function acceptSiblingLinks(
   boot: FrameBootParams,
   {

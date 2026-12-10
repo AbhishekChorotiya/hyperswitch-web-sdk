@@ -1,11 +1,11 @@
+# pnpm workspace: member packages, the shared dependency catalog, and supply-chain settings.
 packages:
   - apps/*
   - packages/*
-  # Core is a git submodule (doc 29 §3.2); its packages and tooling are workspace packages here.
+  # core/ is a git submodule; its packages and tooling are workspace packages here too.
   - core/packages/*
   - core/tooling/*
 
-# Every third-party version is defined once, here (doc 29 §3.3).
 catalog:
   "@arethetypeswrong/cli": ^0.18.5
   "@changesets/changelog-github": ^2.0.1
@@ -31,7 +31,7 @@ catalog:
   publint: ^0.3.25
   size-limit: ^14.3.0
   turbo: ^2.11.0
-  # typescript-eslint and API Extractor need the TS 6 compiler API (doc 29 §8).
+  # typescript-eslint and API Extractor need the TS 6 compiler API.
   typescript: ~6.0.3
   typescript-eslint: ^8.74.0
   uuid: ^14.0.3
@@ -43,7 +43,6 @@ catalog:
 
 catalogMode: strict
 
-# Supply chain (doc 09, doc 29 §4)
 minimumReleaseAge: 4320
 blockExoticSubdeps: true
 strictDepBuilds: true

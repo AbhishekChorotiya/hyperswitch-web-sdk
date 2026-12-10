@@ -1,3 +1,4 @@
+// Declares the Vite env variables the playground's browser code reads.
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {

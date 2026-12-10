@@ -1,9 +1,5 @@
 #!/usr/bin/env node
-// Core resolves `catalog:` against its own pnpm-workspace.yaml when developed standalone and
-// against this repo's when built as the submodule (doc 29 §3.3). Renovate updates the two repos
-// independently, so shared entries can drift apart; this check fails CI when they disagree.
-// The pinned Node version (.node-version) must agree for the same reason.
-//   node scripts/check-catalog-sync.js
+// Checks that this repo's pnpm catalog, supply-chain settings and Node version match core's own.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -15,7 +11,6 @@ const SHARED_SETTINGS = [
   "trustPolicy",
 ];
 
-/** Reads the top-level scalar settings and the `catalog:` block of a pnpm-workspace.yaml. */
 function parseWorkspace(path) {
   const settings = new Map();
   const catalog = new Map();

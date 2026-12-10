@@ -1,6 +1,6 @@
+// Core's Clock/Random/Device ports implemented over real browser APIs.
 import type { ClockPort, DevicePort, RandomPort } from "@hyperswitch/core/ports";
 
-/** `ClockPort` over the browser's timers. */
 export const browserClock: ClockPort = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -9,7 +9,6 @@ export const browserClock: ClockPort = {
   },
 };
 
-/** `RandomPort` over Web Crypto. */
 export const browserRandom: RandomPort = {
   getRandomValues: (array) => {
     // Core's port type is buffer-agnostic; Web Crypto fills the same array in place.
@@ -18,7 +17,6 @@ export const browserRandom: RandomPort = {
   },
 };
 
-/** `DevicePort` over the browser. The controller frame sees the same user agent as the host page. */
 export const browserDevice: DevicePort = {
   // Coarse name for `x-browser-name`; the backend uses it to pick the Apple Pay flow.
   browserName: () => {

@@ -1,3 +1,4 @@
+// Wraps a MessagePort into a typed, schema-validated request/response + event channel.
 import type { NoSensitive } from "@hyperswitch/core/lib";
 import {
   IntegrationError,
@@ -16,7 +17,6 @@ import {
 } from "./envelope.js";
 import type { Messages, RequestMap } from "./messages/maps.js";
 
-/** Why an inbound message was dropped. Reported as `security.message_rejected` (doc 08). */
 export interface RejectedMessage {
   readonly channel: string;
   readonly type: string;
@@ -24,13 +24,9 @@ export interface RejectedMessage {
 }
 
 interface RpcChannelOptions {
-  /** Channel name for diagnostics, for example `host-controller`. */
   readonly name: string;
-  /** What the peer sends: requests this side answers, and events it accepts. */
   readonly incoming: Messages;
-  /** What this side sends; its response schemas check the peer's answers. */
   readonly outgoing: Messages;
-  /** Higher size limits for specific inbound types, for example `session.view` (doc 05 §5). */
   readonly maxBytesByType?: Readonly<Record<string, number>>;
   readonly onReject?: ((rejection: RejectedMessage) => void) | undefined;
 }
@@ -38,20 +34,14 @@ interface RpcChannelOptions {
 type Input<S> = S extends z.ZodMiniType ? z.input<S> : never;
 type Output<S> = S extends z.ZodMiniType ? z.output<S> : never;
 
-/**
- * Outgoing payload type. Host links (`AllowsSensitive = false`) reject `Sensitive` values at
- * compile time; sibling links, where both ends are on the SDK origin, accept them (doc 05 §2).
- */
 type Payload<P, AllowsSensitive extends boolean> = AllowsSensitive extends true
   ? P
   : NoSensitive<P>;
 
-/** Handler for an incoming request. Its result is sent back; a thrown error becomes an `ErrorPayload`. */
 type RequestHandler<Spec extends RequestMap[string]> = (
   payload: Output<Spec["request"]>,
 ) => Promise<Input<Spec["response"]>> | Input<Spec["response"]>;
 
-/** Typed request/response + events over one `MessagePort` (doc 05 §5). */
 export interface RpcChannel<
   In extends Messages,
   Out extends Messages,
@@ -79,10 +69,6 @@ export interface RpcChannel<
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
-/**
- * Raised by `request()` for transport failures (`rpc_timeout`, `rpc_closed`,
- * `rpc_invalid_response`) and for remote errors other than `IntegrationError`.
- */
 export class RpcError extends Error {
   override readonly name = "RpcError";
 
@@ -94,15 +80,6 @@ export class RpcError extends Error {
   }
 }
 
-/**
- * Wraps a `MessagePort` that has already been authenticated by a handshake.
- * Every inbound message is checked against the schema registered for its type; anything else is
- * dropped and reported through `onReject` (doc 05 §5).
- *
- * This function sends to the peer that owns the port only. Unless `AllowsSensitive` is set
- * (sibling links), payloads are typed as `NoSensitive`, so card data cannot be passed to the
- * host page by mistake (doc 05 §2).
- */
 export function createRpcChannel<
   In extends Messages,
   Out extends Messages,
@@ -125,6 +102,19 @@ export function createRpcChannel<
   const post = (envelope: Envelope): void => {
     if (!isClosed) port.postMessage(envelope);
   };
+
+  const reply = (request: Envelope, payload: unknown): Envelope => ({
+    protocol: PROTOCOL_VERSION,
+    type: request.type,
+    id: nextId++,
+    replyTo: request.id,
+    payload,
+  });
+
+  const replyError = (request: Envelope, payload: ErrorPayload): Envelope => ({
+    ...reply(request, payload),
+    isError: true,
+  });
 
   const handleReply = (envelope: Envelope, replyTo: number): void => {
     const call = pending.get(replyTo);
@@ -291,23 +281,9 @@ export function createRpcChannel<
       listeners.clear();
     },
   };
-
-  function reply(request: Envelope, payload: unknown): Envelope {
-    return {
-      protocol: PROTOCOL_VERSION,
-      type: request.type,
-      id: nextId++,
-      replyTo: request.id,
-      payload,
-    };
-  }
-
-  function replyError(request: Envelope, payload: ErrorPayload): Envelope {
-    return { ...reply(request, payload), isError: true };
-  }
 }
 
-/** Own-property lookup, so message types such as `constructor` never match `Object.prototype`. */
+// Own-property lookup, so a message type like `constructor` can't match Object.prototype.
 function lookup<V>(map: Readonly<Record<string, V>>, key: string): V | undefined {
   return Object.hasOwn(map, key) ? map[key] : undefined;
 }
@@ -317,7 +293,6 @@ function toErrorPayload(error: unknown): ErrorPayload {
     return { error: { code: error.code, message: error.message, name: error.name } };
   }
   if (isHyperError(error)) {
-    // A HyperError is customer-safe by construction (doc 14 §1).
     return {
       error: { code: error.code, message: error.message, name: "HyperError", hyperError: error },
     };
@@ -326,7 +301,6 @@ function toErrorPayload(error: unknown): ErrorPayload {
   return { error: { code: "internal_error", message: "Internal error" } };
 }
 
-/** Rebuilds a remote failure: `IntegrationError`, a plain `HyperError`, or `RpcError`. */
 function toError({ error }: ErrorPayload): unknown {
   if (error.name === "IntegrationError") {
     return new IntegrationError(error.code as IntegrationErrorCode, error.message);
@@ -335,7 +309,6 @@ function toError({ error }: ErrorPayload): unknown {
   return new RpcError(error.code, error.message);
 }
 
-/** The `type` of an unvalidated message, for size limits and diagnostics only. */
 function typeOf(data: unknown): string {
   if (typeof data !== "object" || data === null || !Object.hasOwn(data, "type")) return "";
   const { type } = data as { type: unknown };

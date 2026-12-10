@@ -12,8 +12,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
-    "size": "size-limit",
-    "size:json": "size-limit --json"
+    "size": "size-limit"
   },
   "dependencies": {
     "@hyperswitch/core": "workspace:*",

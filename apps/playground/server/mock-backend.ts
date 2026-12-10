@@ -1,6 +1,4 @@
-// Mock Hyperswitch backend: just enough of the v1 API for the SDK, with payments kept in memory.
-// Responses are real sandbox responses recorded by capture.ts (fixtures/). server.ts mounts it at
-// the root of the playground origin, which is the mock's API base URL. See ../README.md.
+// Mock Hyperswitch backend: minimal v1 API for the SDK, backed by fixtures recorded by capture.ts.
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -16,7 +14,7 @@ export const MOCK_ORGANIZATION_ID = "org_mockOrganization01";
 const sdkOrigin = "http://localhost:9050";
 const fixtures = new URL("./fixtures/", import.meta.url);
 
-/** Backend JSON. Only the fields the mock and capture.ts read or change are typed. */
+// Only the fields the mock and capture.ts read or change are typed.
 export interface Body {
   [field: string]: unknown;
   payment_id?: string;
@@ -32,7 +30,6 @@ export interface Body {
   context_used?: { organization_id?: string };
 }
 
-/** A recorded response. */
 export interface Recorded {
   readonly status: number;
   readonly body: Body;
@@ -71,11 +68,9 @@ const readJson = (path: string): unknown =>
   JSON.parse(readFileSync(new URL(path, fixtures), "utf8"));
 const readRecorded = (path: string): Recorded => readJson(path) as Recorded;
 
-/** Recorded scenarios by name, loaded by `mockBackend`. */
 const scenarios = new Map<string, Scenario>();
 const payments = new Map<string, Payment>();
 
-/** Not recorded: the backend's answer once the client secret has expired. */
 const expired: Recorded = {
   status: 400,
   body: errorBody("IR_08", "The provided client_secret has expired"),
@@ -93,7 +88,6 @@ function loadScenarios(): void {
       sdkConfig: readRecorded((readJson(`${name}/sdk-config.json`) as { file: string }).file),
     });
   }
-  // Fixed payments, one per scenario, plus an expired one.
   for (const scenario of scenarios.keys()) {
     const id = `pay_mock_${scenario.replaceAll("-", "_")}`;
     addPayment({ id, clientSecret: `${id}_secret_MockSecret`, scenario });
@@ -128,10 +122,7 @@ function addPayment(input: NewPayment): Payment {
   return payment;
 }
 
-/**
- * A recorded response with this payment's values. Only the top level and `intent_data` change;
- * amounts inside wallet session data keep the recorded values.
- */
+// Wallet session data keeps its recorded amounts; only the fields below are spliced in.
 function respond(recorded: Recorded, payment: Payment): Recorded {
   const body = structuredClone(recorded.body);
   if (recorded.status !== 200) return { status: recorded.status, body };
@@ -149,7 +140,6 @@ function respond(recorded: Recorded, payment: Payment): Recorded {
   return { status: recorded.status, body };
 }
 
-/** The backend's error envelope. */
 function errorBody(code: string, message: string) {
   return { error: { type: "invalid_request", message, code } };
 }
@@ -158,7 +148,14 @@ function fail(res: Response, status: number, code: string, message = ""): void {
   res.status(status).json(errorBody(code, message));
 }
 
-/** The checks the backend makes for a browser call: publishable key, payment, client secret. */
+function invalidApiKey(res: Response): void {
+  fail(res, 401, "IR_01", "API key not provided or invalid API key used");
+}
+
+function missingParam(res: Response, field: string): void {
+  fail(res, 400, "IR_04", `Missing required param: ${field}`);
+}
+
 function findPayment(
   req: Request,
   res: Response,
@@ -166,7 +163,7 @@ function findPayment(
   clientSecret: unknown,
 ): Payment | undefined {
   if (req.get("api-key") !== MOCK_PUBLISHABLE_KEY) {
-    fail(res, 401, "IR_01", "API key not provided or invalid API key used");
+    invalidApiKey(res);
     return undefined;
   }
   const payment = payments.get(paymentId);
@@ -183,7 +180,6 @@ function findPayment(
   return payment;
 }
 
-/** Sends a recorded response for a browser call. */
 function send(res: Response, payment: Payment | undefined, call: keyof Scenario): void {
   if (payment === undefined) return;
   const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
@@ -194,7 +190,7 @@ function send(res: Response, payment: Payment | undefined, call: keyof Scenario)
 }
 
 const router = express.Router();
-/** The backend paths the mock answers; everything else is the page or `/api`. */
+// Only these paths get CORS and the catch-all 404 below; everything else is the page or `/api`.
 const backendPaths = ["/payments", "/v1"];
 
 // CORS for the SDK's controller frame, which makes the API calls.
@@ -220,10 +216,10 @@ interface CreatePaymentBody {
   metadata?: { mock_scenario?: string };
 }
 
-// Server-to-server create (the merchant server calls this with the secret key).
+// Server-to-server create: the merchant server calls this with the secret key.
 router.post("/payments", (req, res) => {
   if (req.get("api-key") !== MOCK_SECRET_KEY) {
-    fail(res, 401, "IR_01", "API key not provided or invalid API key used");
+    invalidApiKey(res);
     return;
   }
   const {
@@ -234,11 +230,11 @@ router.post("/payments", (req, res) => {
     metadata,
   } = (req.body ?? {}) as CreatePaymentBody;
   if (amount === undefined) {
-    fail(res, 400, "IR_04", "Missing required param: amount");
+    missingParam(res, "amount");
     return;
   }
   if (currency === undefined) {
-    fail(res, 400, "IR_04", "Missing required param: currency");
+    missingParam(res, "currency");
     return;
   }
   const requested = metadata?.mock_scenario ?? "cards";
@@ -268,30 +264,26 @@ interface SessionTokensBody {
   client_secret?: string;
 }
 
-// Wallet session tokens (Apple Pay, Google Pay, PayPal).
 router.post("/payments/session_tokens", (req, res) => {
   const { payment_id: paymentId = "", client_secret: clientSecret } = (req.body ??
     {}) as SessionTokensBody;
   send(res, findPayment(req, res, paymentId, clientSecret), "sessionTokens");
 });
 
-// E2: SDK config. The payment comes from the client secret.
 router.get("/v1/sdk/configs/:platform/sdk_config.json", (req, res) => {
   const clientSecret = req.query["client_secret"];
   if (typeof clientSecret !== "string") {
-    fail(res, 400, "IR_04", "Missing required param: client_secret");
+    missingParam(res, "client_secret");
     return;
   }
   const paymentId = clientSecret.split("_secret_")[0] ?? "";
   send(res, findPayment(req, res, paymentId, clientSecret), "sdkConfig");
 });
 
-// E1: payment methods for the payment.
 router.get("/payments/:id/client", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "paymentMethods");
 });
 
-// E5: retrieve the payment.
 router.get("/payments/:id", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "payment");
 });
@@ -300,7 +292,6 @@ router.use(backendPaths, (req, res) => {
   fail(res, 404, "IR_02", "Unrecognized request URL");
 });
 
-/** The mock's routes, with the recorded scenarios loaded. */
 export function mockBackend(): express.Router {
   loadScenarios();
   return router;

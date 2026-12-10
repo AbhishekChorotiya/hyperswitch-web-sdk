@@ -1,12 +1,7 @@
+// Core's HttpPort implemented over the browser's fetch API.
 import type { HttpPort } from "@hyperswitch/core/ports";
 
-/**
- * `HttpPort` over `fetch` (doc 17 §2). Resolves for every status; rejects only when no response
- * arrived, or with the signal's reason.
- *
- * SECURITY: `credentials: 'omit'` (the API uses headers, never cookies) and `referrerPolicy:
- * 'origin'`, so the controller URL is never sent as a referrer.
- */
+// SECURITY: omit credentials (API uses headers, not cookies); referrerPolicy 'origin' hides the URL.
 export function createFetchHttp(): HttpPort {
   return {
     async send({ method, url, headers, body, signal }) {

@@ -1,10 +1,10 @@
+// Validates the options object passed to Hyper().
 import { type HyperOptions, IntegrationError } from "@hyperswitch/core/public";
 import * as z from "zod/mini";
 
 import { isAllowedApiOrigin } from "../../shared/index.js";
 
-// One of this build's API origins, or http://localhost in development builds (the playground mock
-// backend). A path would be dropped, so it is rejected.
+// An allowed API origin (or http://localhost in dev builds); a path would be dropped, so it's rejected.
 const apiUrl = z.string().check(z.refine(isAllowedApiOrigin));
 
 const hyperOptionsSchema = z.strictObject({
@@ -12,8 +12,7 @@ const hyperOptionsSchema = z.strictObject({
   apiBaseUrl: z.optional(apiUrl),
 });
 
-// The schema must accept exactly the keys of the public `HyperOptions` type. When they drift,
-// `ParsedOptions` becomes `never` and `return result.data` below fails to compile.
+// Must accept exactly the keys of public `HyperOptions`, or `ParsedOptions` becomes `never` and compilation fails below.
 type SchemaOptions = z.infer<typeof hyperOptionsSchema>;
 type ParsedOptions = [keyof SchemaOptions] extends [keyof HyperOptions]
   ? [keyof HyperOptions] extends [keyof SchemaOptions]
@@ -21,7 +20,7 @@ type ParsedOptions = [keyof SchemaOptions] extends [keyof HyperOptions]
     : never
   : never;
 
-/** Validates `Hyper()` options. Unknown keys are rejected so typos surface early. */
+// Unknown keys are rejected so typos surface early.
 export function parseHyperOptions(options: unknown = {}): ParsedOptions {
   const result = hyperOptionsSchema.safeParse(options);
   if (!result.success) {

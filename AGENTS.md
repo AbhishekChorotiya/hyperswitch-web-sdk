@@ -41,6 +41,6 @@ apps/sdk/            CDN artifact; src/loader = hyper.js (merchant page)
 apps/playground/     demo merchant page (different origin from the SDK) + merchant server (mock or sandbox, .env)
 packages/hyper-js/   @hyperswitch/hyper-js: loadHyper() + public types
 core/                git submodule: hyperswitch-sdk-core (core packages, wire check, shared tooling)
-scripts/             ssr-smoke.js, size-report.js, check-catalog-sync.js, check-workspace-scripts.js
+scripts/             ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
 docs/                design docs
 ```

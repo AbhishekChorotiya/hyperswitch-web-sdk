@@ -1,3 +1,4 @@
+// Tests for encoding and decoding frame boot params.
 import { describe, expect, it } from "vitest";
 
 import { type FrameBootParams, parseBootParams, toFrameUrl } from "./boot-params.js";
@@ -12,7 +13,6 @@ const boot: FrameBootParams = {
   bootNonce: "c".repeat(32),
 };
 
-/** The fragment exactly as `toFrameUrl` encodes it, for schema-invalid values. */
 function fragmentOf(value: unknown): string {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
   const base64 = btoa(String.fromCharCode(...bytes));

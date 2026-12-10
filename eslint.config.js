@@ -1,5 +1,4 @@
-// Root files only (configs, tooling). Each package has its own eslint.config.js,
-// which ESLint picks up for files inside that package.
+// Lints root-level config files; each package under apps/ and packages/ has its own eslint.config.js.
 import { createConfig } from "@repo/eslint-config";
 
 export default [

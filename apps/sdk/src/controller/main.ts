@@ -1,3 +1,4 @@
+// Hidden controller frame: owns the credential and the session engine.
 import { IntegrationError } from "@hyperswitch/core/public";
 import {
   createSessionEngine,
@@ -22,12 +23,10 @@ import { browserClock, browserDevice, browserRandom } from "./ports/browser-port
 import { createFetchHttp } from "./ports/fetch-http.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
-// Hidden controller frame: owns the credential and the session engine (doc 02 §3, doc 25 §3).
 const boot = parseBootParams(location.hash);
 if (boot?.runtime === "controller") startController(boot);
 
 function startController(boot: FrameBootParams): void {
-  // Element and overlay frames come from the same origin as this frame.
   const sdkOrigin = location.origin;
   const nextId = createIdGenerator({ clock: browserClock, random: browserRandom });
   const logger = createControllerLogger(nextId());
@@ -47,7 +46,7 @@ function startController(boot: FrameBootParams): void {
     link.emit("session.view", { sessionId: snapshot.id, state: snapshot.state });
   };
 
-  // Telemetry must survive the page going away (doc 08 §7).
+  // Telemetry must survive the page going away.
   const flushOnHide = (): void => {
     if (document.visibilityState === "hidden") logger.flush({ isUnloading: true });
   };
@@ -81,7 +80,6 @@ function startController(boot: FrameBootParams): void {
     },
   );
 
-  // Removing this frame ends the session: `pagehide` above flushes telemetry (doc 05 §9).
   function linkToHost(port: MessagePort): void {
     const host = createHostLink(port, reportRejection);
 

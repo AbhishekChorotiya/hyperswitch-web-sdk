@@ -1,11 +1,5 @@
 #!/usr/bin/env node
-// Installs the Lefthook git hooks for this repo and for the `core/` submodule.
-// Runs on `pnpm install` (the `prepare` script); safe to run again by hand:
-//   node scripts/setup-hooks.js
-//
-// core.hooksPath is set to each repo's real git folder. In a submodule `.git`
-// is a file, so the default `.git/hooks` does not resolve, and a setting here
-// also takes precedence over a global hooksPath (for example a company hook).
+// Installs Lefthook git hooks for this repo and the `core/` submodule; runs via `pnpm install`.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";

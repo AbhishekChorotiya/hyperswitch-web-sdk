@@ -1,6 +1,6 @@
+// API Extractor's view of the build: resolves core imports to tsconfig.core-types.json's output.
 {
   "extends": "./tsconfig.build.json",
-  // API Extractor only: resolve core to the declarations from tsconfig.core-types.json.
   "compilerOptions": {
     "paths": { "@hyperswitch/core/*": ["./dist/core-types/*/index.d.ts"] }
   }

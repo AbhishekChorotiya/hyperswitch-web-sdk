@@ -1,3 +1,4 @@
+# Git hooks: format and lint staged files before commit, check the commit message format.
 pre-commit:
   parallel: true
   jobs:

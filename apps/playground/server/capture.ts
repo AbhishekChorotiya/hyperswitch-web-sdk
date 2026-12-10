@@ -1,19 +1,5 @@
-// Records real sandbox responses as the mock's fixtures, calling the API the way the SDK does from
-// Safari.
-//
-//   pnpm --filter @repo/playground capture   (needs apps/playground/.env)
-//
-// For each scenario it creates a payment with the secret key, then makes the browser calls:
-//   session tokens  POST /payments/session_tokens
-//   sdk config      GET  /v1/sdk/configs/web/sdk_config.json
-//   client list     GET  /payments/{id}/client
-//   payment         GET  /payments/{id}
-// Each response is written as { status, body } to fixtures/<scenario>/<call>.json. The SDK config is
-// large (~600 kB) and the backend returns it in random order, so it is sorted and stored once per
-// distinct content in fixtures/sdk-config-<n>.json; each scenario's `sdk-config.json` names its file.
-//
-// SECURITY: fixtures are committed. Our keys, ids and client secrets become the mock's values, and
-// wallet session values (other accounts' keys, signatures, tokens) become placeholders.
+// Records real sandbox responses as the mock backend's fixtures (see README.md "Recording the fixtures again").
+// SECURITY: fixtures are committed; real keys, ids and secrets are scrubbed to mock placeholders.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
 import {
@@ -33,11 +19,9 @@ const {
 } = process.env;
 if (!publishableKey || !secretKey || !profileId) throw new Error("fill in apps/playground/.env");
 
-/** Safari 26 on macOS. */
 const safariUserAgent =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15";
 
-/** What the SDK's controller frame sends from Safari. */
 const browserHeaders = {
   "User-Agent": safariUserAgent,
   Origin: "http://localhost:9050",
@@ -62,7 +46,6 @@ const testCard = {
 };
 const customerId = "playground_customer";
 
-/** Scenario name → payment create body. */
 const scenarios: Record<string, Record<string, unknown>> = {
   cards: { amount: 6540, currency: "USD", authentication_type: "no_three_ds" },
   "three-ds": { amount: 6540, currency: "USD", authentication_type: "three_ds" },
@@ -83,10 +66,7 @@ const scenarios: Record<string, Record<string, unknown>> = {
   },
 };
 
-/**
- * Values that identify accounts, connectors or cards, or expire (wallet sessions); replaced with
- * `mock_<field>`. `sdk_authorization` is base64 of our publishable key and profile id.
- */
+// Fields that identify accounts, connectors or cards, or expire; replaced with `mock_<field>`.
 const placeholderKeys = new Set([
   "sdk_authorization",
   "merchant_connector_id",
@@ -137,7 +117,6 @@ async function createPayment(request: Record<string, unknown>): Promise<Recorded
   return body;
 }
 
-/** The customer scenario needs a saved card: pay once with the card and save it. */
 async function ensureSavedCard(): Promise<void> {
   await createPayment({
     amount: 100,
@@ -163,7 +142,6 @@ function scrub(value: unknown, replacements: Record<string, string>): unknown {
   return JSON.parse(text);
 }
 
-/** Sorts keys and arrays, so the same content always gives the same file. */
 function sortDeep(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sortDeep).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
@@ -185,7 +163,6 @@ const fixtures = new URL("./fixtures/", import.meta.url);
 rmSync(fixtures, { recursive: true, force: true });
 await ensureSavedCard();
 
-/** Distinct SDK configs: content → file name. */
 const sdkConfigs = new Map<string, string>();
 for (const [name, request] of Object.entries(scenarios)) {
   const payment = await createPayment(request);

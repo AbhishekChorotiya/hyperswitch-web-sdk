@@ -6,7 +6,7 @@ coverage/
 CHANGELOG.md
 # Git submodule: formatted and checked in its own repo.
 core/
-# API Extractor reports are generated and compared byte for byte (doc 29 §8).
+# API Extractor reports are generated and compared byte for byte.
 **/etc/*.api.md
 # Design docs keep their hand-written table layout.
 docs/

@@ -1,3 +1,4 @@
+// Build config: emits declarations for dist, excluding tests.
 {
   "extends": "@repo/tsconfig/library.json",
   "compilerOptions": {

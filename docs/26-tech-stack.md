@@ -207,7 +207,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 | Components | Storybook (React + Vite) with the a11y and interactions addons |
 | Mock backend | A small Node server in the playground ([18 §3](./18-testing-readiness.md#3-mock-backend)); MSW for tests |
 | Tests (later) | Vitest, Testing Library (React), axe-core, Playwright |
-| Bundle size | size-limit (hard limit for `hyper.js`) + `scripts/size-report.js` (CI job summary); a bundle visualizer later |
+| Bundle size | size-limit (hard limit for `hyper.js`, prints every artifact's size); a bundle visualizer later |
 | Dead code | knip |
 | Versioning | Changesets |
 | Dependency updates | Renovate (pnpm catalogs, 3-day release delay) |

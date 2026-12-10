@@ -1,3 +1,4 @@
+// Tests for the host-link and sibling-link handshakes.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FrameBootParams } from "./boot-params.js";
@@ -17,7 +18,6 @@ const boot: FrameBootParams = {
 
 type MessageListener = (event: MessageEvent) => void;
 
-/** Minimal `window`: just the message-listener registry the handshakes use. */
 function createFakeWindow() {
   const listeners = new Set<MessageListener>();
   const win = {

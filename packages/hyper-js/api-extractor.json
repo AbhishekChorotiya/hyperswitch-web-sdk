@@ -1,9 +1,8 @@
+// Configures API Extractor: the public API report (etc/hyper-js.api.md) and the .d.ts roll-up.
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
   "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
   "compiler": { "tsconfigFilePath": "<projectFolder>/tsconfig.api.json" },
-  // Public types are authored in core and re-exported here (doc 07 §11): inline them in the
-  // report and in the `.d.ts` roll-up.
   "bundledPackages": ["@hyperswitch/core"],
   "apiReport": {
     "enabled": true,
@@ -11,8 +10,7 @@
     "reportFolder": "<projectFolder>/etc/",
     "reportTempFolder": "<projectFolder>/node_modules/.cache/api-extractor/"
   },
-  // Core is not published (it is a git submodule), so merchants get one self-contained `.d.ts`
-  // with the core types inlined. `exports` points at it (doc 29 §8).
+  // Core is a git submodule, not published; merchants get one self-contained `.d.ts` with core inlined.
   "dtsRollup": {
     "enabled": true,
     "untrimmedFilePath": "<projectFolder>/dist/hyper-js.d.ts"
@@ -22,7 +20,6 @@
   "messages": {
     "extractorMessageReporting": {
       "default": { "logLevel": "warning" },
-      // We do not use @public/@beta release tags yet.
       "ae-missing-release-tag": { "logLevel": "none" },
       // Every type a merchant can see must be exported.
       "ae-forgotten-export": { "logLevel": "error", "addToApiReportFile": false }

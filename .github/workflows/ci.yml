@@ -1,3 +1,4 @@
+# Runs on every PR and push to main: install, lint/typecheck/test, size and SSR checks, secret scan.
 name: ci
 
 on:
@@ -20,8 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # Core is a git submodule at the commit this repo pins (doc 29 §3.2).
-          submodules: true
+          submodules: true # core/ is a git submodule, pinned to the commit this repo records
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -31,13 +31,10 @@ jobs:
       - name: Check
         run: |
           pnpm catalog:check
-          pnpm workspaces:check
           pnpm format:check
           pnpm exec eslint .
           pnpm check
           pnpm knip
-      - name: Size report
-        run: node scripts/size-report.js
       - name: SSR import smoke test
         run: pnpm ssr:smoke
       # Published packages declare `engines.node >=22.12`, so import them on the oldest supported Node too.

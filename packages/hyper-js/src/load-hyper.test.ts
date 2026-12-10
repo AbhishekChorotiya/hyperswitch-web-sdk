@@ -1,3 +1,4 @@
+// Tests for loadHyper: SSR, option validation, script URL/attributes, loading, memoization.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Hyper, HyperFactory } from "@hyperswitch/core/public";
@@ -53,14 +54,12 @@ function appendedScript(dom: FakeDom, index = 0): FakeScript {
   return script;
 }
 
-// Module-level memoization maps: a fresh module per test.
 async function freshLoadHyper() {
   vi.resetModules();
   const { loadHyper } = await import("./load-hyper.js");
   return loadHyper;
 }
 
-// The script element is appended a few microtasks after the call.
 const settle = (): Promise<void> =>
   new Promise((resolveSettled) => {
     setTimeout(resolveSettled);

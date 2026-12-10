@@ -1,7 +1,7 @@
+// TypeScript config for server/: Node runs these files directly, so only erasable syntax and `.ts` imports.
 {
   "extends": "@repo/tsconfig/base.json",
   "compilerOptions": {
-    // Node runs these files as they are (type stripping), so only erasable syntax and `.ts` imports.
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "types": ["node"],

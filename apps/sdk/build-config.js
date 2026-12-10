@@ -1,9 +1,8 @@
+// Validates HS_* build env vars with zod and produces the Vite `define` map for all SDK runtimes.
 import { z } from "zod";
 
 import hyperJsPkg from "@hyperswitch/hyper-js/package.json" with { type: "json" };
 
-// Public, build-time configuration (doc 19 §3). One build per SDK origin, from the same commit.
-// A missing or invalid value fails the build.
 const httpsUrl = z
   .url({ protocol: /^https?$/ })
   .refine((value) => value.startsWith("https:") || isLocalhost(new URL(value).origin), {
@@ -34,7 +33,6 @@ const buildConfigSchema = z.object({
   HS_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsUrl]).default(""),
 });
 
-/** Local development defaults: the SDK origin is the local preview server. */
 const DEVELOPMENT_DEFAULTS = {
   HS_SDK_ORIGIN: "http://localhost:9050",
   HS_API_ORIGINS: JSON.stringify({
@@ -45,18 +43,10 @@ const DEVELOPMENT_DEFAULTS = {
   }),
 };
 
-/**
- * Every runtime is served from its own version folder, so runtimes never mix versions.
- * The version is the `@hyperswitch/hyper-js` release version (doc 19 §1): `loadHyper()` builds
- * `/v<version>/hyper.js` URLs from it, and this package itself is never published or bumped.
- */
+// The `@hyperswitch/hyper-js` release version; this package itself is never published or bumped.
 export const VERSION = hyperJsPkg.version;
 export const OUT_DIR = `dist/v${VERSION}`;
 
-/**
- * Reads `HS_*` variables and returns the Vite `define` map shared by all runtimes.
- * @param {string} mode Vite mode; development defaults apply outside `production`
- */
 export function sdkDefines(mode) {
   const input = mode === "production" ? process.env : { ...DEVELOPMENT_DEFAULTS, ...process.env };
   const result = buildConfigSchema.safeParse(input);

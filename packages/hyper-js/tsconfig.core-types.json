@@ -1,7 +1,6 @@
+// Emits core's .d.ts declarations (core ships as TS source) for the API Extractor roll-up.
 {
   "extends": "@repo/tsconfig/core.json",
-  // Core ships as TypeScript source; API Extractor reads only `.d.ts`, so its declarations are
-  // emitted here for the roll-up (tsconfig.api.json).
   "compilerOptions": {
     "noEmit": false,
     "declaration": true,

@@ -1,3 +1,4 @@
+// Tests for the typed request/response/event channel over a MessagePort.
 import { IntegrationError } from "@hyperswitch/core/public";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod/mini";
@@ -25,7 +26,6 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-/** Two channels over one real `MessageChannel` (a Node global). */
 function createPair() {
   const { port1, port2 } = new MessageChannel();
   const callerRejections: RejectedMessage[] = [];
@@ -49,7 +49,6 @@ function createPair() {
   return { caller, responder, callerRejections, responderRejections };
 }
 
-/** One channel plus the raw peer port, for crafting hostile messages. */
 function createRawPair(maxBytesByType?: Readonly<Record<string, number>>) {
   const { port1, port2 } = new MessageChannel();
   const rejections: RejectedMessage[] = [];
@@ -124,7 +123,6 @@ describe("createRpcChannel", () => {
     const rejection = await caller.request("math.add", { a: 1, b: 2 }).catch((e: unknown) => e);
     expect(rejection).toBeInstanceOf(RpcError);
     expect((rejection as RpcError).code).toBe("internal_error");
-    // SECURITY: nothing of the original error crosses the frame boundary.
     expect((rejection as RpcError).message).toBe("Internal error");
   });
 

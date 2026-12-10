@@ -1,3 +1,4 @@
+// Loads hyper.js from the SDK origin and creates a Hyper instance; SSR-safe and memoized.
 import type { Hyper, HyperFactory, HyperOptions } from "@hyperswitch/core/public";
 import { IntegrationError } from "@hyperswitch/core/public";
 
@@ -16,11 +17,7 @@ export interface LoadHyperOptions extends HyperOptions {
 const scriptLoads = new Map<string, Promise<HyperFactory>>();
 const instances = new Map<string, Promise<Hyper | null>>();
 
-/**
- * Loads `hyper.js` from the SDK origin (once per script URL) and creates a `Hyper` instance.
- * Safe to import and call during SSR: without a DOM it resolves to `null` and loads nothing.
- * Memoized per `(publishableKey, options)`, so Strict Mode and HMR do not load twice.
- */
+/** Loads `hyper.js` from the SDK origin and creates a `Hyper` instance; null during SSR, memoized per key. */
 export function loadHyper(
   publishableKey: string,
   options: LoadHyperOptions = {},

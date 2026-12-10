@@ -1,3 +1,4 @@
+// Wires up the playground page: create a payment, then load the SDK and start a payment session.
 import type { PaymentSession } from "@hyperswitch/hyper-js";
 import { IntegrationError, isHyperError, loadHyper } from "@hyperswitch/hyper-js";
 
@@ -33,7 +34,6 @@ const setValue = (form: HTMLFormElement | null, name: string, next: string): voi
 const selectedBackend = (): BackendName =>
   value(createForm, "backend") === "sandbox" ? "sandbox" : "mock";
 
-/** Shows the scenario picker for the mock only, and fills the key for the chosen backend. */
 const syncBackend = (): void => {
   const backend = selectedBackend();
   if (scenarioRow) scenarioRow.hidden = backend !== "mock";

@@ -1,3 +1,4 @@
+// Tests for parseHyperOptions: validates Hyper() options input.
 import { IntegrationError } from "@hyperswitch/core/public";
 import { describe, expect, it } from "vitest";
 
@@ -23,7 +24,6 @@ describe("parseHyperOptions", () => {
     expect(parseHyperOptions({ apiBaseUrl: "https://sandbox.hyperswitch.io" })).toEqual({
       apiBaseUrl: "https://sandbox.hyperswitch.io",
     });
-    // Development build: the playground mock backend is allowed.
     expect(parseHyperOptions({ apiBaseUrl: "http://localhost:5252" })).toEqual({
       apiBaseUrl: "http://localhost:5252",
     });

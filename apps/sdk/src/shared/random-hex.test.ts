@@ -1,3 +1,4 @@
+// Tests for the random-hex generator.
 import { describe, expect, it } from "vitest";
 
 import { randomHex } from "./random-hex.js";

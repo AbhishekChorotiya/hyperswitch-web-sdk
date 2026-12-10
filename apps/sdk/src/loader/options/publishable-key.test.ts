@@ -1,3 +1,4 @@
+// Tests for parsePublishableKey: parses the environment out of a publishable key.
 import { IntegrationError } from "@hyperswitch/core/public";
 import { describe, expect, it } from "vitest";
 

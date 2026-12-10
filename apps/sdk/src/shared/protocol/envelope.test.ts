@@ -1,3 +1,4 @@
+// Tests for the envelope and error-payload schemas.
 import { describe, expect, it } from "vitest";
 
 import { envelopeSchema, errorPayloadSchema, PROTOCOL_VERSION } from "./envelope.js";

@@ -1,3 +1,4 @@
+# Opens the Changesets "Version packages" PR on main, and publishes to npm once it's merged.
 name: release
 
 on:
@@ -31,8 +32,6 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      # Opens the "Version packages" PR; when that PR is merged, publishes to npm.
-      # The CDN upload of apps/sdk (per-environment builds, doc 19 §2) is added with M5 rollout tooling.
       - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           version: pnpm exec changeset version

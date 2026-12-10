@@ -1,3 +1,4 @@
+// Creates the hidden controller iframe for one session and links to it; removes it on failure.
 import {
   connectFrame,
   type FrameBootParams,
@@ -6,10 +7,6 @@ import {
   toFrameUrl,
 } from "../../shared/index.js";
 
-/**
- * Creates the hidden controller iframe for one session and links to it (doc 05 §4.1, §8).
- * Removes the iframe again when the handshake fails.
- */
 export async function createControllerFrame(
   signal: AbortSignal | undefined,
 ): Promise<{ port: MessagePort; remove: () => void }> {
@@ -35,8 +32,7 @@ export async function createControllerFrame(
   iframe.src = toFrameUrl(__HS_SDK_ORIGIN__, __HS_VERSION__, boot);
 
   const connection = connectFrame(iframe, { sdkOrigin: __HS_SDK_ORIGIN__, boot, signal });
-  // `initPaymentSession` may run from a `<head>` script, before `<body>` exists; the DOM types
-  // say `body` is never null.
+  // May run from a `<head>` script before `<body>` exists, though the DOM types say it's never null.
   ((document.body as HTMLElement | null) ?? document.documentElement).append(iframe);
   try {
     const port = await connection;

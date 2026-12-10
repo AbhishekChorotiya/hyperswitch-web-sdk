@@ -1,3 +1,4 @@
+// Builds the PaymentSession proxy: starts a controller frame and mirrors its snapshots locally.
 import {
   type AvailablePaymentMethod,
   type HyperError,
@@ -12,13 +13,10 @@ import type { SessionSnapshot } from "@hyperswitch/core/session";
 import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 
-/** Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff (doc 10 §8). */
+// Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff.
 const SESSION_INIT_TIMEOUT_MS = 45_000;
 
-/**
- * Starts a session in a new controller frame and returns the merchant-facing proxy (doc 25 §3).
- * Snapshots pushed by the controller are mirrored here, so property reads stay synchronous.
- */
+// Snapshots are mirrored locally so property reads on the proxy stay synchronous.
 export async function initPaymentSession(
   page: { publishableKey: string; apiBaseUrl: string; locale: string },
   options: PaymentSessionOptions,
@@ -85,11 +83,7 @@ export async function initPaymentSession(
   return Object.freeze(session);
 }
 
-/**
- * `initPaymentSession` rejects with `IntegrationError`, a `HyperError` or the abort reason
- * (doc 14 §1). Frame failures become `internal_error`; only a frame that did not answer is
- * worth retrying, not one that rejected the message.
- */
+// Only a frame that didn't answer (timeout/closed) is worth retrying, not one that rejected the message.
 function toPublicError(error: unknown): unknown {
   if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
   return {

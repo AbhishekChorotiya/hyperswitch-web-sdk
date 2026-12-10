@@ -1,6 +1,5 @@
+// Typecheck/lint config: all of src including tests, no emit (the build uses tsconfig.build.json).
 {
-  // Typecheck and lint view: all of src including tests, no emit. The build emits
-  // declarations through tsconfig.build.json (library.json), which excludes tests.
   "extends": "@repo/tsconfig/base.json",
   "compilerOptions": {
     // DOM types only; the code itself checks for `window` before touching it (SSR-safe).

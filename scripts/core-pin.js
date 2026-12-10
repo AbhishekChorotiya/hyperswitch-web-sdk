@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-// Pins the `core/` submodule to a core commit and stages the new pointer (CONTRIBUTING.md).
-//   pnpm core:pin main       # the latest core main on GitHub
-//   pnpm core:pin 4931bb4    # a commit, branch or tag
-// It does not commit: review `git diff --cached`, then commit `chore(core): bump to <sha>`.
+// Pins the `core/` submodule to a commit, branch or tag, and stages the pointer (does not commit).
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 

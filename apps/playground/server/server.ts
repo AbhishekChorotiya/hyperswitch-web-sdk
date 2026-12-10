@@ -1,11 +1,4 @@
-// The playground server, like the ReScript demo's server.js. One origin, three parts:
-//   /api/...              merchant API: creates payments with a secret key (mock or sandbox)
-//   /payments, /v1/...    mock Hyperswitch backend (mock-backend.ts)
-//   everything else       the page, through Vite (hot reload), or from dist/ with --prod
-//
-//   node server/server.ts [--prod]
-//
-// Sandbox credentials come from apps/playground/.env (see .env.example).
+// The playground's merchant server: serves the page, the mock backend, and the /api/* merchant routes.
 // SECURITY: secret keys stay in this process; the page only gets publishable keys.
 import { fileURLToPath } from "node:url";
 
@@ -27,7 +20,6 @@ interface Backend {
   readonly profileId: string;
 }
 
-/** What the page sends to create a payment (`src/merchant-api.ts`). */
 interface CreatePaymentRequest {
   backend?: string;
   scenario?: string;
@@ -71,7 +63,6 @@ if (publishableKey && secretKey && profileId) {
 
 const app = express();
 
-// Which backends work, with what the page needs for each.
 app.get("/api/backends", (req, res) => {
   const list = [...backends].map(([name, backend]) => [
     name,
@@ -80,7 +71,6 @@ app.get("/api/backends", (req, res) => {
   res.json(Object.fromEntries(list));
 });
 
-// Creates a payment, as a merchant backend does before showing the checkout.
 app.post("/api/payments", express.json(), async (req, res) => {
   const input = (req.body ?? {}) as CreatePaymentRequest;
   const name = input.backend ?? "mock";

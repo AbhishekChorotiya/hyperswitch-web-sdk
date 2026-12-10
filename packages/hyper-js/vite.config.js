@@ -1,3 +1,4 @@
+// Vite build config for @hyperswitch/hyper-js; injects the default SDK origin constant.
 import { defineLibraryConfig } from "@repo/vite-config";
 
 export default defineLibraryConfig({

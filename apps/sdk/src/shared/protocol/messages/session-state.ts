@@ -1,4 +1,5 @@
+// Schema for the session state shared across host and sibling messages.
 import * as z from "zod/mini";
 
-/** `SessionState` of core (doc 07 §5.1), shared by the host and sibling messages. */
+/** Matches core's `SessionState`. */
 export const sessionStateSchema = z.enum(["ready", "busy", "completed", "expired", "destroyed"]);

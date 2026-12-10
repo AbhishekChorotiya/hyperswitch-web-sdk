@@ -1,9 +1,8 @@
+// Vite config for the playground's browser code; server/server.ts serves it together with the merchant API.
 import { defineConfig } from "vite";
 
 import hyperJsPkg from "@hyperswitch/hyper-js/package.json" with { type: "json" };
 
-// The playground is the merchant page, on a different origin from the SDK on purpose (doc 20 §1).
-// `server/server.ts` (Express) serves it together with the merchant API.
 export default defineConfig({
   define: {
     "import.meta.env.VITE_HS_SDK_ORIGIN": JSON.stringify(

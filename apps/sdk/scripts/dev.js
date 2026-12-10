@@ -1,5 +1,4 @@
-// Local SDK origin (doc 20 §1): rebuilds the frames and `hyper.js` on change and serves `dist/`
-// on port 9050, with the same `/v<version>/…` paths as the CDN.
+// Dev server: rebuilds hyper.js and the frames on change, serving dist/ at /v<version>/, port 9050.
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -7,8 +6,7 @@ import { build, preview } from "vite";
 
 const mode = "development";
 
-// Start clean once: watch rebuilds keep old hashed chunks, and a version bump keeps the old
-// version folder; `pnpm size` would measure both.
+// Start clean once: watch rebuilds and version bumps both leave old chunks that `pnpm size` would measure.
 rmSync(resolve(import.meta.dirname, "../dist"), { recursive: true, force: true });
 // Frame rebuilds must not empty the folder, or `hyper.js` disappears until its own rebuild.
 await build({

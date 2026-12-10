@@ -1,3 +1,4 @@
+// ESLint config for apps/sdk: shared rules plus the module-boundary checks between runtimes.
 import { boundaries, createConfig } from "@repo/eslint-config";
 
 export default [
@@ -5,20 +6,19 @@ export default [
   {
     files: ["src/**/*.ts"],
     rules: {
-      // Window message listeners check origin, source and schema in one place (doc 05).
+      // Window message listeners check origin, source and schema in one place.
       "hyperswitch/message-listener-requires-helper": [
         "error",
         { allowedFiles: ["src/shared/protocol/**"] },
       ],
-      // Top-level navigation only after the loader's URL policy (doc 09 §7).
+      // Top-level navigation only after the loader's URL policy.
       "hyperswitch/navigation-only-in-loader": [
         "error",
         { allowedFiles: ["src/loader/navigation/**", "src/overlay/**/popup*"] },
       ],
     },
   },
-  // Runtimes (doc 03 §5, doc 29 §3.3). `@hyperswitch/core/*` and `zod` are package imports and
-  // allowed everywhere.
+  // `@hyperswitch/core/*` and `zod` are package imports, allowed from every runtime.
   boundaries({
     rootPath: import.meta.dirname,
     elements: {

@@ -1,9 +1,8 @@
+// Tests for the allowed-API-origin check.
 import { describe, expect, it } from "vitest";
 
 import { isAllowedApiOrigin } from "./api-origin.js";
 
-// Development build (vitest.config.js): __HS_ALLOW_LOCAL_API__ is true and __HS_API_ORIGINS__ holds
-// the development defaults (build-config.js).
 describe("isAllowedApiOrigin", () => {
   it.each([
     "https://sandbox.hyperswitch.io",

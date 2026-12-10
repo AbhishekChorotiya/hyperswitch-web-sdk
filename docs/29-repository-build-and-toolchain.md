@@ -52,7 +52,7 @@ hyperswitch-sdk-core/                        hyperswitch-web-sdk/
 │                  + plugin, Vite presets     │  ├─ react/      @hyperswitch/react (npm)
 ├─ scripts/        contract manifest          │  └─ vue/ · angular/ · svelte/
 ├─ fixtures/       shared backend fixtures,   ├─ examples/     next-app-router, react-router, vite-spa, nuxt, …
-│                  CAC conformance cases      ├─ scripts/      ssr-smoke.js, size-report.js
+│                  CAC conformance cases      ├─ scripts/      ssr-smoke.js, check-catalog-sync.js
 ├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md  ├─ docs/         design docs (this folder)
 └─ pnpm-workspace.yaml · turbo.json · …       └─ pnpm-workspace.yaml (includes core/packages/*, core/tooling/*) · …
 ```
@@ -90,7 +90,6 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 | Dependencies between workspace packages use `workspace:*` | pnpm |
 | Every third-party version is defined once per repo, in the **catalog**. The web catalog also covers everything core's packages use (they are workspace packages there) | `catalog:` in each `package.json`; `catalogMode: strict` makes pnpm refuse a raw version |
 | The two catalogs agree: core builds against the same versions standalone and as the submodule. Renovate updates each repo on its own, so a bump lands in both before it merges here | `pnpm catalog:check` (`scripts/check-catalog-sync.js`) in web CI compares shared catalog entries, supply-chain settings and `.node-version` |
-| Every runtime package defines the baseline tasks (`typecheck`, `lint`, `test` — the playground and `wire` are exempt from `test`), so a misspelled script cannot silently drop a package from CI | `pnpm workspaces:check` (`scripts/check-workspace-scripts.js`) in web CI |
 | Packages depend on each other only in the allowed direction (`core` ← `core-react`; core packages ← `apps/sdk`; `hyper-js` ← bindings) | `eslint-plugin-boundaries` + TS project references |
 | Published packages: ESM + CJS, `exports` map, `sideEffects: false`, `types` first in each condition | publint + Are The Types Wrong in CI |
 | Private packages have `"private": true`: every core package, and the web apps | Changesets versions only the published web packages |
@@ -259,7 +258,7 @@ Generated files are committed when they are reviewed as part of a change (spec t
 
 | Workflow | Repo | Trigger | Runs |
 |---|---|---|---|
-| `ci` | both | every PR | `pnpm install --frozen-lockfile` → Prettier, ESLint, typecheck, tests, package checks and knip. Core: `turbo … --affected` + `pnpm contract:check`. Web: checks out the `core` submodule at the pinned commit, then `pnpm check`, the size table (`scripts/size-report.js`) and the SSR import smoke test on Node 26 and 22.12. Later: Playwright for affected apps (web) |
+| `ci` | both | every PR | `pnpm install --frozen-lockfile` → Prettier, ESLint, typecheck, tests, package checks and knip. Core: `turbo … --affected` + `pnpm contract:check`. Web: checks out the `core` submodule at the pinned commit, then `pnpm check` (includes size-limit) and the SSR import smoke test on Node 26 and 22.12. Later: Playwright for affected apps (web) |
 | `bump-consumers` | core | every push to `main` | Open or update a PR in each consumer repo that moves its `core` submodule to the new commit. Skipped until the `CONSUMERS_TOKEN` secret is set |
 | `wire-sync` | core | nightly + backend release tags | Pin the latest backend release, regenerate the spec types, open a PR with the check result ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
 | `release` | web | merge of the Changesets release PR (publishing is off until `NPM_PUBLISH_ENABLED`, M1) | Build per environment, verify reproducibility, publish the merchant npm packages with OIDC trusted publishing and provenance, upload the CDN artifact, start the staged rollout |

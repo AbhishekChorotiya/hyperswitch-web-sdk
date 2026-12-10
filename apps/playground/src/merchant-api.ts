@@ -7,7 +7,7 @@ interface Backend {
   readonly apiBaseUrl: string;
 }
 
-/** Only the backends the server can use; `sandbox` is missing without `.env`. */
+// `sandbox` is missing without `.env`.
 export type Backends = Partial<Record<BackendName, Backend>>;
 
 export interface CreatePaymentInput {
@@ -17,7 +17,6 @@ export interface CreatePaymentInput {
   readonly authenticationType: string;
   readonly customerId: string;
   readonly sessionExpiry?: number;
-  /** Mock backend only. */
   readonly scenario: string;
 }
 

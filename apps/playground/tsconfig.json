@@ -1,3 +1,4 @@
+// TypeScript config for the playground's browser code (src/).
 {
   "extends": "@repo/tsconfig/dom.json"
 }

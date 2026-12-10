@@ -1,8 +1,5 @@
 #!/usr/bin/env node
-// `pnpm ssr:smoke` (doc 27 §9, doc 29 §10). Run after `pnpm build`.
-// Imports the built ESM and CJS entry of every published package in plain Node, with no DOM,
-// and fails if importing reads `window`, `document`, `navigator` or `location`, or if
-// `loadHyper()` does not resolve to `null` on the server.
+// Imports every published package's built ESM and CJS entry in plain Node, and checks it stays SSR-safe.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -50,7 +47,6 @@ if (packageDirs.length === 0) {
   console.log(`\nSSR import smoke test passed on Node ${process.versions.node}.`);
 }
 
-/** Runs `load` while every browser global throws on access, and records accesses it swallowed. */
 async function withoutBrowserGlobals(load) {
   const touched = new Set();
   const originals = new Map(

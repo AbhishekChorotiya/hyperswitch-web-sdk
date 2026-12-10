@@ -1,3 +1,4 @@
+// Implements window.Hyper(): validates input and returns the merchant-facing Hyper instance.
 import { type Hyper, type HyperFactory, IntegrationError } from "@hyperswitch/core/public";
 
 import { preconnect } from "../frames/preconnect.js";
@@ -5,7 +6,6 @@ import { parseHyperOptions } from "../options/hyper-options.js";
 import { parsePublishableKey } from "../options/publishable-key.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
 
-/** `window.Hyper(publishableKey, options)`: validates input and starts connecting (doc 07 §4). */
 export const createHyper: HyperFactory = (publishableKey, options) => {
   if (!window.isSecureContext) {
     throw new IntegrationError("insecure_context", "Hyper(): the page must be served over https.");

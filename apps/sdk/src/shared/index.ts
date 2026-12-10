@@ -1,3 +1,4 @@
+// Barrel: re-exports the shared origin check and protocol helpers used across apps/sdk.
 export { isAllowedApiOrigin } from "./api-origin.js";
 export { type FrameBootParams, parseBootParams, toFrameUrl } from "./protocol/boot-params.js";
 export { PROTOCOL_VERSION } from "./protocol/envelope.js";
