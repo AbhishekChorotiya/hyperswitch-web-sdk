@@ -28,16 +28,19 @@ export function loadHyper(
   const key = JSON.stringify([publishableKey, options]);
   let instance = instances.get(key);
   if (!instance) {
-    const { version, integrity, nonce, sdkOrigin, ...hyperOptions } = options;
-    // Inside the promise, so option errors reject like every other failure.
-    instance = Promise.resolve()
-      .then(() => scriptUrl(sdkOrigin ?? __HS_DEFAULT_SDK_ORIGIN__, version, integrity))
-      .then((src) => loadScript(src, { integrity, nonce }))
-      .then((factory) => factory(publishableKey, hyperOptions));
+    instance = createHyper(publishableKey, options);
     instance.catch(() => instances.delete(key));
     instances.set(key, instance);
   }
   return instance;
+}
+
+async function createHyper(publishableKey: string, options: LoadHyperOptions): Promise<Hyper> {
+  const { version, integrity, nonce, sdkOrigin, ...hyperOptions } = options;
+  // Inside the async function, so option errors reject like every other failure.
+  const src = scriptUrl(sdkOrigin ?? __HS_DEFAULT_SDK_ORIGIN__, version, integrity);
+  const factory = await loadScript(src, { integrity, nonce });
+  return factory(publishableKey, hyperOptions);
 }
 
 function scriptUrl(

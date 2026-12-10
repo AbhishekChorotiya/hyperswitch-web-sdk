@@ -67,20 +67,20 @@ function startController(boot: FrameBootParams): void {
     },
   });
 
-  acceptHostLink(boot).then(
-    (port) => {
-      linkToHost(port);
-    },
-    () => {
+  void linkToHost();
+
+  async function linkToHost(): Promise<void> {
+    let port: MessagePort;
+    try {
+      port = await acceptHostLink(boot);
+    } catch {
       logger.log(
         "security.host_origin_mismatch",
         { "hyperswitch.runtime": safe("controller") },
         "WARN",
       );
-    },
-  );
-
-  function linkToHost(port: MessagePort): void {
+      return;
+    }
     const host = createHostLink(port, reportRejection);
 
     host.handle("session.init", async (request) => {

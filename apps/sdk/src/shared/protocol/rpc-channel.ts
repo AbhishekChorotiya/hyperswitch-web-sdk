@@ -143,7 +143,7 @@ export function createRpcChannel<
     call.resolve(response.data);
   };
 
-  const handleRequest = (envelope: Envelope, spec: RequestMap[string]): void => {
+  const handleRequest = async (envelope: Envelope, spec: RequestMap[string]): Promise<void> => {
     const handler = handlers.get(envelope.type);
     if (!handler) {
       post(
@@ -163,16 +163,14 @@ export function createRpcChannel<
       );
       return;
     }
-    Promise.resolve()
-      .then(() => handler(parsed.data))
-      .then(
-        (result) => {
-          post(reply(envelope, result));
-        },
-        (error: unknown) => {
-          post(replyError(envelope, toErrorPayload(error)));
-        },
-      );
+    let result: unknown;
+    try {
+      result = await handler(parsed.data);
+    } catch (error) {
+      post(replyError(envelope, toErrorPayload(error)));
+      return;
+    }
+    post(reply(envelope, result));
   };
 
   const handleEvent = (envelope: Envelope, schema: z.ZodMiniType): void => {
@@ -202,7 +200,7 @@ export function createRpcChannel<
     }
     const spec = lookup(incoming.requests, message.type);
     const schema = lookup(incoming.events, message.type);
-    if (spec) handleRequest(message, spec);
+    if (spec) void handleRequest(message, spec);
     else if (schema) handleEvent(message, schema);
     else report(message.type, "unknown_type");
   };

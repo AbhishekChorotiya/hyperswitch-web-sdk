@@ -44,7 +44,8 @@ const syncBackend = (): void => {
   }
 };
 
-void getBackends().then((result) => {
+const loadBackends = async (): Promise<void> => {
+  const result = await getBackends();
   backends = result;
   const sandboxOption = input(createForm, "backend")?.querySelector<HTMLOptionElement>(
     "[value=sandbox]",
@@ -54,33 +55,38 @@ void getBackends().then((result) => {
     if (sandboxNote) sandboxNote.textContent = "sandbox off: fill in apps/playground/.env";
   }
   syncBackend();
-});
+};
+
+void loadBackends();
 
 input(createForm, "backend")?.addEventListener("change", syncBackend);
 
-createForm?.addEventListener("submit", (event) => {
-  event.preventDefault();
+const createFromForm = async (): Promise<void> => {
   show("Creating payment…");
   const sessionExpiry = value(createForm, "sessionExpiry");
-  createPayment({
-    backend: selectedBackend(),
-    scenario: value(createForm, "scenario"),
-    amount: Number(value(createForm, "amount")),
-    currency: value(createForm, "currency").toUpperCase(),
-    authenticationType: value(createForm, "authenticationType"),
-    customerId: value(createForm, "customerId"),
-    ...(sessionExpiry !== "" && { sessionExpiry: Number(sessionExpiry) }),
-  })
-    .then((payment) => {
-      setValue(sessionForm, "preset", "");
-      setValue(sessionForm, "publishableKey", payment.publishableKey);
-      setValue(sessionForm, "clientSecret", payment.clientSecret);
-      setValue(sessionForm, "apiBaseUrl", payment.apiBaseUrl);
-      show({ created: { ...payment, clientSecret: "(filled in below)" } });
-    })
-    .catch((error: unknown) => {
-      show(`Create failed: ${String(error)}`);
+  try {
+    const payment = await createPayment({
+      backend: selectedBackend(),
+      scenario: value(createForm, "scenario"),
+      amount: Number(value(createForm, "amount")),
+      currency: value(createForm, "currency").toUpperCase(),
+      authenticationType: value(createForm, "authenticationType"),
+      customerId: value(createForm, "customerId"),
+      ...(sessionExpiry !== "" && { sessionExpiry: Number(sessionExpiry) }),
     });
+    setValue(sessionForm, "preset", "");
+    setValue(sessionForm, "publishableKey", payment.publishableKey);
+    setValue(sessionForm, "clientSecret", payment.clientSecret);
+    setValue(sessionForm, "apiBaseUrl", payment.apiBaseUrl);
+    show({ created: { ...payment, clientSecret: "(filled in below)" } });
+  } catch (error) {
+    show(`Create failed: ${String(error)}`);
+  }
+};
+
+createForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void createFromForm();
 });
 
 input(sessionForm, "preset")?.addEventListener("change", () => {
@@ -92,35 +98,37 @@ input(sessionForm, "preset")?.addEventListener("change", () => {
   setValue(sessionForm, "clientSecret", preset);
 });
 
-sessionForm?.addEventListener("submit", (event) => {
-  event.preventDefault();
+const startSession = async (): Promise<void> => {
   const apiBaseUrl = value(sessionForm, "apiBaseUrl");
   show("Loading…");
   session?.destroy();
 
-  loadHyper(value(sessionForm, "publishableKey"), {
-    sdkOrigin: import.meta.env.VITE_HS_SDK_ORIGIN,
-    version: import.meta.env.VITE_HS_SDK_VERSION,
-    ...(apiBaseUrl && { apiBaseUrl }),
-  })
-    .then((hyper) =>
-      hyper?.initPaymentSession({ clientSecret: value(sessionForm, "clientSecret") }),
-    )
-    .then((next) => {
-      session = next;
-      show({
-        id: next?.id,
-        state: next?.state,
-        payment: next?.payment,
-        paymentMethods: next?.paymentMethods,
-      });
-    })
-    .catch((error: unknown) => {
-      if (error instanceof IntegrationError)
-        show(`IntegrationError ${error.code}: ${error.message}`);
-      else if (isHyperError(error)) show({ hyperError: error });
-      else show(String(error));
+  try {
+    const hyper = await loadHyper(value(sessionForm, "publishableKey"), {
+      sdkOrigin: import.meta.env.VITE_HS_SDK_ORIGIN,
+      version: import.meta.env.VITE_HS_SDK_VERSION,
+      ...(apiBaseUrl && { apiBaseUrl }),
     });
+    const next = await hyper?.initPaymentSession({
+      clientSecret: value(sessionForm, "clientSecret"),
+    });
+    session = next;
+    show({
+      id: next?.id,
+      state: next?.state,
+      payment: next?.payment,
+      paymentMethods: next?.paymentMethods,
+    });
+  } catch (error) {
+    if (error instanceof IntegrationError) show(`IntegrationError ${error.code}: ${error.message}`);
+    else if (isHyperError(error)) show({ hyperError: error });
+    else show(String(error));
+  }
+};
+
+sessionForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void startSession();
 });
 
 destroyButton?.addEventListener("click", () => {
