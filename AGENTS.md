@@ -40,7 +40,7 @@ Release builds of the SDK (`pnpm --filter @openpurchase/sdk build:release`) need
 apps/sdk/            CDN artifact; src/loader = openpurchase.js (merchant page)
 apps/playground/     demo merchant page (different origin from the SDK) + merchant server (mock or sandbox, .env)
 packages/js/         @openpurchase/js: loadOpenPurchase() + public types
-core/                git submodule: hyperswitch-sdk-core (core packages, wire check, shared tooling)
+core/                git submodule: openpurchase-core (core packages, wire check, shared tooling)
 scripts/             ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
 docs/                design docs
 ```

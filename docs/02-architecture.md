@@ -140,14 +140,14 @@ There is one build. The engine picks `V1Gateway` or `V2Gateway` from the credent
 ## 8. Repository strategy
 
 ```
-hyperswitch-sdk-core     (new; pnpm + Turborepo workspace, doc 29; a git submodule of the SDK repos)
+openpurchase-core     (new; pnpm + Turborepo workspace, doc 29; a git submodule of the SDK repos)
   packages/core            @openpurchase/core              engine, domain, forms, api, telemetry (TS, no DOM, no React)
   packages/core-react      @openpurchase/core-react        React hooks over core (web frames and React Native)
   packages/assets          @openpurchase/assets            locales (ICU), design tokens (DTCG), ISO 3166-2 subdivisions, icons
   packages/wire            @openpurchase/hyperswitch-wire  private: checks core's wire types against the OpenAPI spec
 
-hyperswitch-web-sdk      (new; pnpm + Turborepo workspace, doc 29)
-  core/                    git submodule → hyperswitch-sdk-core
+openpurchase-web      (new; pnpm + Turborepo workspace, doc 29)
+  core/                    git submodule → openpurchase-core
   apps/sdk                 loader + controller + elements + overlay (CDN artifact)
   apps/playground          demo merchant + scripted mock backend
   packages/js              @openpurchase/js         loadOpenPurchase() + public types (SSR-safe)

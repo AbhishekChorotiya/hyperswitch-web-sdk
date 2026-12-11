@@ -20,7 +20,7 @@ OpenPurchase is a new client-side payments SDK for [Hyperswitch](https://github.
 Core is a git submodule at `core/`, so clone with submodules:
 
 ```sh
-git clone --recurse-submodules https://github.com/AbhishekChorotiya/hyperswitch-web-sdk.git
+git clone --recurse-submodules https://github.com/AbhishekChorotiya/openpurchase-web.git
 # or, in an existing clone: git submodule update --init
 pnpm install
 pnpm build
@@ -32,7 +32,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md).
 
 ## Related repositories
 
-- [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core): platform-neutral code shared with React Native. Included here as the `core/` submodule.
+- [`openpurchase-core`](https://github.com/AbhishekChorotiya/openpurchase-core): platform-neutral code shared with React Native. Included here as the `core/` submodule.
 - [`juspay/hyperswitch`](https://github.com/juspay/hyperswitch): the backend (fixed contract).
 - [`juspay/hyperswitch-web`](https://github.com/juspay/hyperswitch-web): the existing ReScript SDK (capability reference only).
 

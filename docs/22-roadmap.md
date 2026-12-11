@@ -3,7 +3,7 @@
 There are no dates yet. We estimate after M0. Each milestone ends with playground scenarios and an updated coverage matrix ([23](./23-feature-coverage.md)).
 
 ## M0 · Foundations
-- [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`). Core is a git submodule of the web repo (ADR-026), with a `bump-consumers` PR per core merge.
+- [x] Repos `openpurchase-core` and `openpurchase-web` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`). Core is a git submodule of the web repo (ADR-026), with a `bump-consumers` PR per core merge.
 - [ ] Repos, remaining (moved to M1, needs accounts and infrastructure): self-hosted Turborepo remote cache, npm scope + trusted publishing for the merchant packages (enable `NPM_PUBLISH_ENABLED`), `CONSUMERS_TOKEN` secret for `bump-consumers`.
 - [x] Tooling: tsconfig presets, ESLint + naming-convention + platform-neutral core rules, size-limit, knip, publint + Are The Types Wrong, Renovate, `AGENTS.md`.
 - [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in core's `tooling/eslint-config`), custom security rules (core's `tooling/eslint-plugin`), API Extractor (committed `js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.

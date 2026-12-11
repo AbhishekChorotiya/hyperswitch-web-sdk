@@ -9,7 +9,7 @@
 5. **Colocation.** Types, schemas, constants and tests (`foo.test.ts` next to `foo.ts`), and later stories, live next to the code they belong to.
 6. Names follow [04](./04-naming-conventions.md): `kebab-case` files, named exports, no `utils` dumping grounds.
 
-## 2. `hyperswitch-sdk-core` (shared packages)
+## 2. `openpurchase-core` (shared packages)
 
 The repository layout, package manager and build tools are decided in [29](./29-repository-build-and-toolchain.md). This doc shows the folders inside the packages and apps of both repos.
 
@@ -80,7 +80,7 @@ The SDK repos include this repo as a git submodule at `core/` (ADR-026); its pac
 
 `exports` subpaths: `@openpurchase/core/{public,ports,lib,api,session,telemetry}` today; `providers`, `flags`, `forms`, `validation` and `next-action` are added with those features. Error and domain types reach other packages through `public`. `sideEffects: false`.
 
-## 3. `hyperswitch-web-sdk`
+## 3. `openpurchase-web`
 
 ```
 apps/
@@ -130,7 +130,7 @@ packages/
 ├─ js/                                    @openpurchase/js: loadOpenPurchase() + re-export of the public types from @openpurchase/core/public (SSR-safe)
 ├─ react/                                 @openpurchase/react: providers, element components, hooks ('use client')
 └─ vue/ · angular/ · svelte/              merchant bindings (P1/P2)
-core/                                     git submodule → hyperswitch-sdk-core (its tooling/ provides the ESLint, tsconfig and Vite presets)
+core/                                     git submodule → openpurchase-core (its tooling/ provides the ESLint, tsconfig and Vite presets)
 scripts/                                  ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
 examples/                                 next-app-router, react-router, vite-spa, nuxt, sveltekit, angular-ssr, astro, html
 AGENTS.md                                 conventions for contributors and AI assistants (doc 26 §13)

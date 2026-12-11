@@ -10,7 +10,7 @@
 
 ## Changing core
 
-`core/` is a normal checkout of [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core), and pnpm uses it directly, so edits there show up here at once.
+`core/` is a normal checkout of [`openpurchase-core`](https://github.com/AbhishekChorotiya/openpurchase-core), and pnpm uses it directly, so edits there show up here at once.
 
 1. Edit in `core/`, then run `pnpm check` both in `core/` and here.
 2. Commit and push in `core/` first (on a branch, with a PR in the core repo). `git -C core switch -c my-change` before committing, because a submodule starts on a detached commit.

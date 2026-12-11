@@ -197,7 +197,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 
 | Area | Choice |
 |---|---|
-| Repository, package manager, build, CI | Two pnpm + Turborepo repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`), Vite 8 for every artifact, TypeScript 6 + API Extractor, Changesets, GitHub Actions. Full reasoning: [29](./29-repository-build-and-toolchain.md) |
+| Repository, package manager, build, CI | Two pnpm + Turborepo repos (`openpurchase-core`, `openpurchase-web`), Vite 8 for every artifact, TypeScript 6 + API Extractor, Changesets, GitHub Actions. Full reasoning: [29](./29-repository-build-and-toolchain.md) |
 | SDK runtimes (loader, frames) | Vite (loader built as an IIFE) |
 | Library packages | Vite library mode + `tsc -b` declarations (`isolatedDeclarations`) + API Extractor report ([29 §8](./29-repository-build-and-toolchain.md#8-typescript)) |
 | Package correctness | publint + Are The Types Wrong (ESM/CJS, `exports`, `'use client'` directives) |

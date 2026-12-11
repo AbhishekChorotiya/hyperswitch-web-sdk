@@ -3,7 +3,7 @@
   "changelog": [
     "@changesets/changelog-github",
     {
-      "repo": "AbhishekChorotiya/hyperswitch-web-sdk"
+      "repo": "AbhishekChorotiya/openpurchase-web"
     }
   ],
   "commit": false,

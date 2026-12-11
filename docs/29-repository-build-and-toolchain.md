@@ -18,7 +18,7 @@ This doc decides how the code is organized into repositories and packages, and w
 
 | Concern | Choice | Main reason |
 |---|---|---|
-| Repository layout | **Two repos.** `hyperswitch-sdk-core`: the platform-neutral code shared by web and React Native. `hyperswitch-web-sdk`: the web SDK, merchant bindings and examples. React Native stays in its own repo. Web and RN include core as a **git submodule** at `core/` (ADR-026) | Core is shared equally by web and RN (R2); a change to core reaches each SDK without a package release |
+| Repository layout | **Two repos.** `openpurchase-core`: the platform-neutral code shared by web and React Native. `openpurchase-web`: the web SDK, merchant bindings and examples. React Native stays in its own repo. Web and RN include core as a **git submodule** at `core/` (ADR-026) | Core is shared equally by web and RN (R2); a change to core reaches each SDK without a package release |
 | Package manager | **pnpm** (v12), pinned | Strict dependency isolation, workspaces + catalogs, the strongest supply-chain defaults |
 | Runtime | **Node.js 26 LTS** for development and CI; published packages support Node ≥ 22.12 | Current Active LTS; 22.12 is the first 22.x with stable `require()` of ES modules |
 | Task orchestration | **Turborepo** | Simple config, task graph, local + remote caching, `--affected` |
@@ -37,13 +37,13 @@ This doc decides how the code is organized into repositories and packages, and w
 
 | Repo | Contents | Published as |
 |---|---|---|
-| **`hyperswitch-sdk-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@openpurchase/hyperswitch-wire`); shared tooling presets | Not published: a git submodule (`core/`) of the web and RN repos. All packages are `private` |
-| **`hyperswitch-web-sdk`** | Web runtimes (loader, controller, elements, overlay), merchant packages and bindings, playground, examples, **and the design docs** | CDN artifact `openpurchase.js` + npm: `@openpurchase/js`, `@openpurchase/react`, `@openpurchase/vue`, … |
+| **`openpurchase-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@openpurchase/hyperswitch-wire`); shared tooling presets | Not published: a git submodule (`core/`) of the web and RN repos. All packages are `private` |
+| **`openpurchase-web`** | Web runtimes (loader, controller, elements, overlay), merchant packages and bindings, playground, examples, **and the design docs** | CDN artifact `openpurchase.js` + npm: `@openpurchase/js`, `@openpurchase/react`, `@openpurchase/vue`, … |
 | `hyperswitch-client-core` (existing) | React Native SDK | – |
 
 ```
-hyperswitch-sdk-core/                        hyperswitch-web-sdk/
-├─ packages/                                 ├─ core/        git submodule → hyperswitch-sdk-core
+openpurchase-core/                        openpurchase-web/
+├─ packages/                                 ├─ core/        git submodule → openpurchase-core
 │  ├─ core/        @openpurchase/core         ├─ apps/
 │  ├─ core-react/  @openpurchase/core-react   │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
 │  ├─ assets/      @openpurchase/assets       │  └─ playground/ demo merchant + mock backend
@@ -76,7 +76,7 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 
 | Step | How |
 |---|---|
-| **Develop together** | Work in the web repo's `core/` folder: it is a normal checkout of `hyperswitch-sdk-core`, and pnpm uses it directly, so core edits hot-reload in the playground. Run `pnpm check` in `core/` and in web |
+| **Develop together** | Work in the web repo's `core/` folder: it is a normal checkout of `openpurchase-core`, and pnpm uses it directly, so core edits hot-reload in the playground. Run `pnpm check` in `core/` and in web |
 | **Land the change** | Push core on a branch and merge it through a core PR. Then commit the new `core` pointer in the web PR. A submodule starts on a detached commit: create a branch in `core/` before committing |
 | **Pick up others' core changes** | Every push to core `main` runs `bump-consumers`, which opens or updates a `chore(core): bump to <sha>` PR in each consumer repo (needs the `CONSUMERS_TOKEN` secret in core). That repo's CI tests it before merge. To update earlier: `git submodule update --remote core` and commit |
 | **Breaking core change** | The core PR links the matching web and RN PRs. Merge core first, then each consumer's bump PR together with its fix |
@@ -98,8 +98,8 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 
 | Repo | Packages | Consumers | Cadence |
 |---|---|---|---|
-| `hyperswitch-sdk-core` | None (all private). Consumers pin a commit through the submodule | web SDK, React Native | Every merge to `main` opens a bump PR in each consumer |
-| `hyperswitch-web-sdk` | `js`, `react`, `vue`, `angular`, `svelte` + the CDN artifact `apps/sdk` (one `fixed` group) | Merchants | Per release ([19](./19-versioning-release-deployment.md)) |
+| `openpurchase-core` | None (all private). Consumers pin a commit through the submodule | web SDK, React Native | Every merge to `main` opens a bump PR in each consumer |
+| `openpurchase-web` | `js`, `react`, `vue`, `angular`, `svelte` + the CDN artifact `apps/sdk` (one `fixed` group) | Merchants | Per release ([19](./19-versioning-release-deployment.md)) |
 
 - Merchants see one version for the script and the npm packages (`openpurchase.js` 1.4.2 ↔ `@openpurchase/react` 1.4.2).
 - The web SDK and RN each pin a core commit and upgrade through bump PRs. The core commit used by a web build is recorded in its `manifest.json` and in telemetry resource attributes.
@@ -272,7 +272,7 @@ All third-party GitHub Actions are pinned by commit SHA (Renovate updates them).
 | Today (ReScript repos) | New |
 |---|---|
 | npm (`package-lock.json`) in the web repo, Yarn 1 in the RN repo | pnpm in both new repos; RN keeps its own manager |
-| Shared code through a git submodule (`hyperswitch-sdk-utils`) | Still a git submodule (`hyperswitch-sdk-core` at `core/`), now with its own CI, a bump PR per core merge, and no copied tooling |
+| Shared code through a git submodule (`hyperswitch-sdk-utils`) | Still a git submodule (`openpurchase-core` at `core/`), now with its own CI, a bump PR per core merge, and no copied tooling |
 | webpack, one config with many `build:*` env scripts | Vite; environments come from one validated config input |
 | Separate v1 / v2 bundles | One build; the gateway is chosen at runtime |
 | Husky (web) / Lefthook (RN) | Lefthook |

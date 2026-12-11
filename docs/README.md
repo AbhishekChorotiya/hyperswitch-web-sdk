@@ -1,6 +1,6 @@
 # OpenPurchase (TypeScript) — Design Docs
 
-> These docs live in [`hyperswitch-web-sdk`](https://github.com/AbhishekChorotiya/hyperswitch-web-sdk) (`docs/`). The shared packages live in [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core).
+> These docs live in [`openpurchase-web`](https://github.com/AbhishekChorotiya/openpurchase-web) (`docs/`). The shared packages live in [`openpurchase-core`](https://github.com/AbhishekChorotiya/openpurchase-core).
 
 > Status: **Draft v0.3**. Living documents; change them through PRs and record major decisions in [`21-decision-log.md`](./21-decision-log.md).
 

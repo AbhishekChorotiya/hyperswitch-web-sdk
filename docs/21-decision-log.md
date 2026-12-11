@@ -46,7 +46,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Consequences:** Larger frame bundles (tracked, not capped; doc 15). Shared React hooks with the RN team. Each new runtime dependency must pass the doc 26 §1 checklist. Supersedes the earlier "Preact + in-house store + Valibot" proposal.
 
 ### ADR-016 · Shared code as npm packages (`@openpurchase/core`, `@openpurchase/core-react`, `@openpurchase/assets`) — superseded by ADR-026
-- Built in the `hyperswitch-sdk-core` repo (ADR-023). Now included as a git submodule instead of npm packages (ADR-026).
+- Built in the `openpurchase-core` repo (ADR-023). Now included as a git submodule instead of npm packages (ADR-026).
 
 ### ADR-017 · Headless wallet sheets run in the merchant page via the loader bridge; tokens forwarded sealed — accepted
 - **Context:** User activation for Apple Pay and Google Pay sheets lives in the frame that received the click. Headless merchants own their buttons.
@@ -70,9 +70,9 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Decision:** Only `core/api` knows wire types. Tolerant readers for responses (unknown fields and values degrade safely), strict requests built from one contributor per rule, one small HTTP client, a nightly wire-sync bot and a contract manifest. Flows are XState definitions with injected steps; variable behaviour lives in registries; risky changes go behind backend-served flags (doc 28).
 - **Consequences:** Most backend changes touch one or two files, found by the compiler. Each SDK release supports backends from the last 12 months.
 
-### ADR-023 · Two repos (`hyperswitch-sdk-core`, `hyperswitch-web-sdk`); pnpm + Turborepo + Vite + Changesets — accepted
+### ADR-023 · Two repos (`openpurchase-core`, `openpurchase-web`); pnpm + Turborepo + Vite + Changesets — accepted
 - **Context:** Core and web change together (contract changes, refactors). RN has native toolchains. We publish merchant npm packages and one CDN artifact. Supply-chain safety is required.
-- **Decision:** `hyperswitch-sdk-core` holds the platform-neutral packages; `hyperswitch-web-sdk` holds the web SDK, bindings, examples and the design docs. Both use pnpm (catalogs, release-age delay, build allowlist), Turborepo (cached, affected-only tasks), Vite 8, TypeScript 6 with project references and API Extractor, Vitest, Lefthook, Renovate and GitHub Actions; the web repo adds Changesets and npm trusted publishing for the merchant packages (doc 29).
+- **Decision:** `openpurchase-core` holds the platform-neutral packages; `openpurchase-web` holds the web SDK, bindings, examples and the design docs. Both use pnpm (catalogs, release-age delay, build allowlist), Turborepo (cached, affected-only tasks), Vite 8, TypeScript 6 with project references and API Extractor, Vitest, Lefthook, Renovate and GitHub Actions; the web repo adds Changesets and npm trusted publishing for the merchant packages (doc 29).
 - **Consequences:** Core reaches web and RN as a git submodule (ADR-026, doc 29 §3.2). If coordinated cross-repo PRs become a weekly burden, merge core into the web repo. Move to TypeScript 7 when typescript-eslint and API Extractor support it.
 
 ### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
@@ -87,7 +87,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-026 · Core as a git submodule, not npm packages — accepted
 - **Context:** Publishing core to npm means a release (or a preview/canary pipeline) before every core change reaches the SDKs. Core has only two consumers, web and React Native, both owned by us.
-- **Decision:** `hyperswitch-sdk-core` is included in the web and RN repos as a git submodule at `core/`. Its packages are private and never published. In the web repo, `core/packages/*` and `core/tooling/*` are pnpm workspace packages, so core resolves as `workspace:*` and the shared presets are used in place. After each push to core `main`, the `bump-consumers` workflow opens a PR in each consumer that moves the pointer. Published merchant packages bundle the core code they use (`js`: error classes and a `.d.ts` roll-up).
+- **Decision:** `openpurchase-core` is included in the web and RN repos as a git submodule at `core/`. Its packages are private and never published. In the web repo, `core/packages/*` and `core/tooling/*` are pnpm workspace packages, so core resolves as `workspace:*` and the shared presets are used in place. After each push to core `main`, the `bump-consumers` workflow opens a PR in each consumer that moves the pointer. Published merchant packages bundle the core code they use (`js`: error classes and a `.d.ts` roll-up).
 - **Consequences:** A core change reaches web in one bump PR, with no release. Each SDK pins an exact, reviewed core commit. Contributors clone with `--recurse-submodules` and commit core before the pointer. Core no longer has semver or a changelog; its git history is the record. Supersedes ADR-016 and the npm parts of ADR-023.
 
 ### ADR-027 · API origins are fixed at build time — accepted
@@ -98,7 +98,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 ### ADR-028 · Product name OpenPurchase — accepted
 - **Context:** The SDK is open source and may support other backends later, so its product name should not be the backend's name; renaming is free before the first public release.
 - **Decision:** The product is named OpenPurchase (npm scope `@openpurchase`, `window.OpenPurchase`, `loadOpenPurchase()`, `OpError`, `openpurchase.js`, `openpurchase.*` telemetry, `OP_*` build variables). Brand entry points spell the name out (`window.OpenPurchase`, `OpenPurchase()`, `loadOpenPurchase()`); names derived from it use the short form `Op` (`OpOptions`, `OpError`, `OpErrorCode`, `isOpError`), because the full form made them long (doc 04 §1). Names that describe the Hyperswitch backend keep "hyperswitch" (backend API types in `@openpurchase/hyperswitch-wire`, API origins, `X-Client-Source` values, backend env vars).
-- **Consequences:** Breaking rename of every public name before first publish. The npm scope and GitHub org must be claimed. A formal trademark search, the repo renames, and the hosting domains (default SDK origin and docs URL still point at hyperswitch.io) are follow-ups. Considered: OpenCheckout (clearest, but the `@opencheckout` npm scope is already claimed), OpenPay (used by three payments companies), UnifiedOpenPay / OpenXPurchase / OpenXCheckout (contain other brands; OpenXCheckout is one letter from the claimed `@opencheckout` scope, a typosquatting risk).
+- **Consequences:** Breaking rename of every public name before first publish. The npm scope and GitHub org must be claimed. The repos were renamed to `openpurchase-web` and `openpurchase-core` (GitHub redirects the old URLs). A formal trademark search and the hosting domains (default SDK origin and docs URL still point at hyperswitch.io) are follow-ups. Considered: OpenCheckout (clearest, but the `@opencheckout` npm scope is already claimed), OpenPay (used by three payments companies), UnifiedOpenPay / OpenXPurchase / OpenXCheckout (contain other brands; OpenXCheckout is one letter from the claimed `@opencheckout` scope, a typosquatting risk).
 
 ### ADR-029 · Hyperswitch is the only backend for now; backend-agnostic support is deferred — accepted
 - **Context:** Making the SDK work with other backends was evaluated; it is feasible but multi-month, and PCI SAQ-A rules mean card capture differs per backend.
