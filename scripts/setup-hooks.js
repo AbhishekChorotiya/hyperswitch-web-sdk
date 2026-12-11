@@ -17,8 +17,11 @@ const run = (command, args, cwd) =>
   }).trim();
 
 function installHooks(dir) {
-  const gitDir = run("git", ["rev-parse", "--absolute-git-dir"], dir);
-  run("git", ["config", "core.hooksPath", resolve(gitDir, "hooks")], dir);
+  // The common dir, not the git dir: in a linked worktree the git dir is that worktree's own folder,
+  // but `git config` writes to the shared config, so every checkout would lose its hooks once the
+  // worktree is removed.
+  const commonDir = run("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], dir);
+  run("git", ["config", "core.hooksPath", resolve(commonDir, "hooks")], dir);
   run("pnpm", ["exec", "lefthook", "install", "--force"], dir);
   console.log(`git hooks installed: ${dir}`);
 }
