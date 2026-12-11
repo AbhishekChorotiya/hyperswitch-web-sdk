@@ -21,17 +21,17 @@ export async function createControllerFrame(
   };
 
   const iframe = document.createElement("iframe");
-  iframe.name = `hs-ctl-${controllerId}`;
-  iframe.title = "Hyperswitch";
+  iframe.name = `op-ctl-${controllerId}`;
+  iframe.title = "OpenPurchase";
   // SECURITY: no top navigation and no popups for the controller; it never renders UI.
   iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
   iframe.referrerPolicy = "origin";
   iframe.tabIndex = -1;
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
-  iframe.src = toFrameUrl(__HS_SDK_ORIGIN__, __HS_VERSION__, boot);
+  iframe.src = toFrameUrl(__OP_SDK_ORIGIN__, __OP_VERSION__, boot);
 
-  const connection = connectFrame(iframe, { sdkOrigin: __HS_SDK_ORIGIN__, boot, signal });
+  const connection = connectFrame(iframe, { sdkOrigin: __OP_SDK_ORIGIN__, boot, signal });
   // May run from a `<head>` script before `<body>` exists, though the DOM types say it's never null.
   ((document.body as HTMLElement | null) ?? document.documentElement).append(iframe);
   try {

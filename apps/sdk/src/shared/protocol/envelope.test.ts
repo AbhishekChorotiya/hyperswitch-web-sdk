@@ -46,8 +46,8 @@ describe("errorPayloadSchema", () => {
       { error: { code: "invalid_option", message: "m", name: "IntegrationError" } },
     ],
     [
-      "a HyperError",
-      { error: { code: "card_declined", message: "m", name: "HyperError", hyperError } },
+      "a OpenPurchaseError",
+      { error: { code: "card_declined", message: "m", name: "OpenPurchaseError", hyperError } },
     ],
   ])("accepts %s", (name, value) => {
     expect(errorPayloadSchema.safeParse(value).success).toBe(true);

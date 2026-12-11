@@ -1,12 +1,12 @@
 // Hidden controller frame: owns the credential and the session engine.
-import { IntegrationError } from "@hyperswitch/core/public";
+import { IntegrationError } from "@openpurchase/core/public";
 import {
   createSessionEngine,
   type SessionEngine,
   type SessionSnapshot,
-} from "@hyperswitch/core/session";
-import { createLogger, type Logger, safe } from "@hyperswitch/core/telemetry";
-import { createIdGenerator } from "@hyperswitch/core/lib";
+} from "@openpurchase/core/session";
+import { createLogger, type Logger, safe } from "@openpurchase/core/telemetry";
+import { createIdGenerator } from "@openpurchase/core/lib";
 
 import {
   acceptHostLink,
@@ -76,7 +76,7 @@ function startController(boot: FrameBootParams): void {
     } catch {
       logger.log(
         "security.host_origin_mismatch",
-        { "hyperswitch.runtime": safe("controller") },
+        { "openpurchase.runtime": safe("controller") },
         "WARN",
       );
       return;
@@ -93,7 +93,7 @@ function startController(boot: FrameBootParams): void {
       if (!isAllowedApiOrigin(request.apiBaseUrl)) {
         throw new IntegrationError(
           "invalid_option",
-          "Hyper(): `apiBaseUrl` must be one of this SDK build's API origins (`HS_API_ORIGINS`).",
+          "OpenPurchase(): `apiBaseUrl` must be one of this SDK build's API origins (`OP_API_ORIGINS`).",
         );
       }
       const result = await createSessionEngine({
@@ -104,12 +104,12 @@ function startController(boot: FrameBootParams): void {
         },
         apiBaseUrl: request.apiBaseUrl,
         locale: request.locale,
-        client: { version: __HS_VERSION__, source: "hyperswitch-web", platform: "web" },
+        client: { version: __OP_VERSION__, source: "hyperswitch-web", platform: "web" },
         ports: { http: createFetchHttp(), clock: browserClock, device: browserDevice },
         nextId,
         logger,
       });
-      // `HyperError` is a value; thrown here it crosses the link and rejects initPaymentSession.
+      // `OpenPurchaseError` is a value; thrown here it crosses the link and rejects initPaymentSession.
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (!result.ok) throw result.error;
       engine = result.value;
@@ -138,14 +138,14 @@ function createControllerLogger(sessionId: string): Logger {
   return createLogger({
     clock: browserClock,
     random: browserRandom,
-    transport: __HS_TELEMETRY_ENDPOINT__
-      ? createTelemetryTransport(__HS_TELEMETRY_ENDPOINT__)
+    transport: __OP_TELEMETRY_ENDPOINT__
+      ? createTelemetryTransport(__OP_TELEMETRY_ENDPOINT__)
       : noTelemetry,
     sessionId,
     level: "INFO",
     resource: {
-      "service.name": "hyperswitch-web",
-      "service.version": __HS_VERSION__,
+      "service.name": "openpurchase-web",
+      "service.version": __OP_VERSION__,
       "telemetry.sdk.language": "webjs",
     },
   });

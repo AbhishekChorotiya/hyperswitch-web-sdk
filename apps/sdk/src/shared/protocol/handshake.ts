@@ -179,7 +179,7 @@ export function connectToController(
       };
       // Named child frames are reachable through a cross-origin parent (HTML WindowProxy rules).
       const siblings = window.parent as unknown as Record<string, Window | undefined>;
-      siblings[`hs-ctl-${boot.controllerId}`]?.postMessage(
+      siblings[`op-ctl-${boot.controllerId}`]?.postMessage(
         {
           protocol: PROTOCOL_VERSION,
           type: "link.hello",

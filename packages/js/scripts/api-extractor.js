@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the public .d.ts roll-up, or checks/updates the API report (etc/hyper-js.api.md).
+// Builds the public .d.ts roll-up, or checks/updates the API report (etc/js.api.md).
 import { copyFileSync } from "node:fs";
 
 import { Extractor, ExtractorConfig } from "@microsoft/api-extractor";
@@ -11,12 +11,12 @@ const result = Extractor.invoke(config, {
   printApiReportDiff: mode === "--check",
 });
 
-copyFileSync("dist/hyper-js.d.ts", "dist/hyper-js.d.cts");
+copyFileSync("dist/openpurchase.d.ts", "dist/openpurchase.d.cts");
 
 const isReportStale = result.apiReportChanged && mode !== "--update";
 if (isReportStale && mode === "--check") {
   console.error(
-    "The public API changed. Run `pnpm --filter @hyperswitch/hyper-js api:update` and commit etc/hyper-js.api.md.",
+    "The public API changed. Run `pnpm --filter @openpurchase/js api:update` and commit etc/js.api.md.",
   );
 }
 if (!result.succeeded && !(mode === "--build" && result.errorCount === 0)) process.exitCode = 1;

@@ -74,9 +74,10 @@ async function withoutBrowserGlobals(load) {
 }
 
 async function checkModule(module) {
-  for (const name of ["loadHyper", "IntegrationError", "isHyperError"]) {
+  for (const name of ["loadOpenPurchase", "IntegrationError", "isOpenPurchaseError"]) {
     if (typeof module[name] !== "function") throw new Error(`\`${name}\` is not exported`);
   }
-  const hyper = await module.loadHyper(publishableKey);
-  if (hyper !== null) throw new Error(`loadHyper() resolved to ${String(hyper)}, expected null`);
+  const openPurchase = await module.loadOpenPurchase(publishableKey);
+  if (openPurchase !== null)
+    throw new Error(`loadOpenPurchase() resolved to ${String(openPurchase)}, expected null`);
 }

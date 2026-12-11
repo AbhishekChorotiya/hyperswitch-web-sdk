@@ -1,5 +1,5 @@
 // Core's Clock/Random/Device ports implemented over real browser APIs.
-import type { ClockPort, DevicePort, RandomPort } from "@hyperswitch/core/ports";
+import type { ClockPort, DevicePort, RandomPort } from "@openpurchase/core/ports";
 
 export const browserClock: ClockPort = {
   now: () => Date.now(),

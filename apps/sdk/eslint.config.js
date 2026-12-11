@@ -7,18 +7,18 @@ export default [
     files: ["src/**/*.ts"],
     rules: {
       // Window message listeners check origin, source and schema in one place.
-      "hyperswitch/message-listener-requires-helper": [
+      "openpurchase/message-listener-requires-helper": [
         "error",
         { allowedFiles: ["src/shared/protocol/**"] },
       ],
       // Top-level navigation only after the loader's URL policy.
-      "hyperswitch/navigation-only-in-loader": [
+      "openpurchase/navigation-only-in-loader": [
         "error",
         { allowedFiles: ["src/loader/navigation/**", "src/overlay/**/popup*"] },
       ],
     },
   },
-  // `@hyperswitch/core/*` and `zod` are package imports, allowed from every runtime.
+  // `@openpurchase/core/*` and `zod` are package imports, allowed from every runtime.
   boundaries({
     rootPath: import.meta.dirname,
     elements: {

@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["HS_*"],
+      "env": ["OP_*"],
       "outputs": ["dist/**"]
     },
     "dev": {

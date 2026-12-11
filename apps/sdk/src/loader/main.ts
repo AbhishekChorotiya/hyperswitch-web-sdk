@@ -1,12 +1,12 @@
-// Entry point: installs window.Hyper() once, even if this script loads twice.
-import type { HyperFactory } from "@hyperswitch/core/public";
+// Entry point: installs window.OpenPurchase() once, even if this script loads twice.
+import type { OpenPurchaseFactory } from "@openpurchase/core/public";
 
-import { createHyper } from "./api/hyper.js";
+import { createOpenPurchase } from "./api/open-purchase.js";
 
 declare global {
   interface Window {
-    Hyper?: HyperFactory;
+    OpenPurchase?: OpenPurchaseFactory;
   }
 }
 
-window.Hyper ??= createHyper;
+window.OpenPurchase ??= createOpenPurchase;

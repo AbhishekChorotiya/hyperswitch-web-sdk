@@ -1,5 +1,5 @@
 // Core's HttpPort implemented over the browser's fetch API.
-import type { HttpPort } from "@hyperswitch/core/ports";
+import type { HttpPort } from "@openpurchase/core/ports";
 
 // SECURITY: omit credentials (API uses headers, not cookies); referrerPolicy 'origin' hides the URL.
 export function createFetchHttp(): HttpPort {

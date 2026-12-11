@@ -1,9 +1,9 @@
-// Configures API Extractor: the public API report (etc/hyper-js.api.md) and the .d.ts roll-up.
+// Configures API Extractor: the public API report (etc/js.api.md) and the .d.ts roll-up.
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
   "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
   "compiler": { "tsconfigFilePath": "<projectFolder>/tsconfig.api.json" },
-  "bundledPackages": ["@hyperswitch/core"],
+  "bundledPackages": ["@openpurchase/core"],
   "apiReport": {
     "enabled": true,
     "reportFileName": "<unscopedPackageName>.api.md",
@@ -13,7 +13,7 @@
   // Core is a git submodule, not published; merchants get one self-contained `.d.ts` with core inlined.
   "dtsRollup": {
     "enabled": true,
-    "untrimmedFilePath": "<projectFolder>/dist/hyper-js.d.ts"
+    "untrimmedFilePath": "<projectFolder>/dist/openpurchase.d.ts"
   },
   "docModel": { "enabled": false },
   "tsdocMetadata": { "enabled": false },

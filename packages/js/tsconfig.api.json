@@ -2,6 +2,6 @@
 {
   "extends": "./tsconfig.build.json",
   "compilerOptions": {
-    "paths": { "@hyperswitch/core/*": ["./dist/core-types/*/index.d.ts"] }
+    "paths": { "@openpurchase/core/*": ["./dist/core-types/*/index.d.ts"] }
   }
 }

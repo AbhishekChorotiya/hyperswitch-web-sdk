@@ -1,6 +1,6 @@
 // Sends telemetry batches to the build-time OTLP endpoint, or discards them if none is set.
-import type { TelemetryTransportPort } from "@hyperswitch/core/ports";
-import type { TelemetryBatch } from "@hyperswitch/core/telemetry";
+import type { TelemetryTransportPort } from "@openpurchase/core/ports";
+import type { TelemetryBatch } from "@openpurchase/core/telemetry";
 
 export const noTelemetry: TelemetryTransportPort = {
   send: () => Promise.resolve(),

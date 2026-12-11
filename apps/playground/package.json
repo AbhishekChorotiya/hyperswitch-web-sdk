@@ -13,7 +13,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@hyperswitch/hyper-js": "workspace:*"
+    "@openpurchase/js": "workspace:*"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",

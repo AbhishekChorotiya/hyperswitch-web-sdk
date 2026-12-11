@@ -1,0 +1,37 @@
+// Implements window.OpenPurchase(): validates input and returns the merchant-facing OpenPurchase instance.
+import {
+  type OpenPurchase,
+  type OpenPurchaseFactory,
+  IntegrationError,
+} from "@openpurchase/core/public";
+
+import { preconnect } from "../frames/preconnect.js";
+import { parseOpenPurchaseOptions } from "../options/open-purchase-options.js";
+import { parsePublishableKey } from "../options/publishable-key.js";
+import { initPaymentSession } from "./payment-session-proxy.js";
+
+export const createOpenPurchase: OpenPurchaseFactory = (publishableKey, options) => {
+  if (!window.isSecureContext) {
+    throw new IntegrationError(
+      "insecure_context",
+      "OpenPurchase(): the page must be served over https.",
+    );
+  }
+  const environment = parsePublishableKey(publishableKey);
+  const { apiBaseUrl, locale } = parseOpenPurchaseOptions(options);
+  const apiOrigin = apiBaseUrl ? new URL(apiBaseUrl).origin : __OP_API_ORIGINS__[environment];
+
+  preconnect(__OP_SDK_ORIGIN__, { isAnonymous: false });
+  preconnect(apiOrigin, { isAnonymous: true });
+
+  const page = {
+    publishableKey,
+    apiBaseUrl: apiOrigin,
+    locale: locale === undefined || locale === "auto" ? navigator.language : locale,
+  };
+  const openPurchase: OpenPurchase = {
+    version: __OP_VERSION__,
+    initPaymentSession: (sessionOptions) => initPaymentSession(page, sessionOptions),
+  };
+  return Object.freeze(openPurchase);
+};

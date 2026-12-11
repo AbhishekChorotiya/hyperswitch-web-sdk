@@ -1,12 +1,12 @@
 {
-  "name": "@hyperswitch/hyper-js",
+  "name": "@openpurchase/js",
   "version": "0.0.0",
-  "description": "Load the Hyperswitch web SDK (hyper.js) from npm. SSR-safe, with TypeScript types",
+  "description": "Load the OpenPurchase web SDK (openpurchase.js) from npm. SSR-safe, with TypeScript types",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AbhishekChorotiya/hyperswitch-web-sdk.git",
-    "directory": "packages/hyper-js"
+    "directory": "packages/js"
   },
   "type": "module",
   "sideEffects": false,
@@ -16,17 +16,17 @@
   "files": [
     "dist/*.js",
     "dist/*.cjs",
-    "dist/hyper-js.d.ts",
-    "dist/hyper-js.d.cts"
+    "dist/openpurchase.d.ts",
+    "dist/openpurchase.d.cts"
   ],
   "exports": {
     ".": {
       "import": {
-        "types": "./dist/hyper-js.d.ts",
+        "types": "./dist/openpurchase.d.ts",
         "default": "./dist/index.js"
       },
       "require": {
-        "types": "./dist/hyper-js.d.cts",
+        "types": "./dist/openpurchase.d.cts",
         "default": "./dist/index.cjs"
       }
     },
@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "catalog:",
-    "@hyperswitch/core": "workspace:*",
+    "@openpurchase/core": "workspace:*",
     "@microsoft/api-extractor": "catalog:",
     "@repo/eslint-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",

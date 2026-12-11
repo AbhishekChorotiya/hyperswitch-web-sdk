@@ -323,9 +323,9 @@ importers:
 
   apps/playground:
     dependencies:
-      '@hyperswitch/hyper-js':
+      '@openpurchase/js':
         specifier: workspace:*
-        version: link:../../packages/hyper-js
+        version: link:../../packages/js
     devDependencies:
       '@repo/eslint-config':
         specifier: workspace:*
@@ -354,16 +354,16 @@ importers:
 
   apps/sdk:
     dependencies:
-      '@hyperswitch/core':
+      '@openpurchase/core':
         specifier: workspace:*
         version: link:../../core/packages/core
       zod:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@hyperswitch/hyper-js':
+      '@openpurchase/js':
         specifier: workspace:*
-        version: link:../../packages/hyper-js
+        version: link:../../packages/js
       '@repo/eslint-config':
         specifier: workspace:*
         version: link:../../core/tooling/eslint-config
@@ -422,7 +422,7 @@ importers:
 
   core/packages/wire:
     devDependencies:
-      '@hyperswitch/core':
+      '@openpurchase/core':
         specifier: workspace:*
         version: link:../core
       '@repo/eslint-config':
@@ -491,17 +491,17 @@ importers:
         specifier: 'catalog:'
         version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1)
 
-  packages/hyper-js:
+  packages/js:
     devDependencies:
       '@arethetypeswrong/cli':
         specifier: 'catalog:'
         version: 0.18.5
-      '@hyperswitch/core':
-        specifier: workspace:*
-        version: link:../../core/packages/core
       '@microsoft/api-extractor':
         specifier: 'catalog:'
         version: 7.60.2(@types/node@26.6.11)
+      '@openpurchase/core':
+        specifier: workspace:*
+        version: link:../../core/packages/core
       '@repo/eslint-config':
         specifier: workspace:*
         version: link:../../core/tooling/eslint-config
@@ -513,7 +513,7 @@ importers:
         version: link:../../core/tooling/vite-config
       eslint:
         specifier: 'catalog:'
-        version: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
+        version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
       publint:
         specifier: 'catalog:'
         version: 0.3.25

@@ -1,5 +1,5 @@
 // Tests for the typed request/response/event channel over a MessagePort.
-import { IntegrationError } from "@hyperswitch/core/public";
+import { IntegrationError } from "@openpurchase/core/public";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as z from "zod/mini";
 
@@ -99,7 +99,7 @@ describe("createRpcChannel", () => {
     expect((rejection as IntegrationError).message).toBe("bad call");
   });
 
-  it("passes a HyperError through as plain data", async () => {
+  it("passes a OpenPurchaseError through as plain data", async () => {
     const { caller, responder } = createPair();
     const hyperError = {
       type: "card_error",

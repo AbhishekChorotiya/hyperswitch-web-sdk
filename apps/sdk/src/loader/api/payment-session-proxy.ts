@@ -1,14 +1,14 @@
 // Builds the PaymentSession proxy: starts a controller frame and mirrors its snapshots locally.
 import {
   type AvailablePaymentMethod,
-  type HyperError,
+  type OpenPurchaseError,
   IntegrationError,
   type PaymentSession,
   type PaymentSessionOptions,
   type PaymentSummary,
   type SessionState,
-} from "@hyperswitch/core/public";
-import type { SessionSnapshot } from "@hyperswitch/core/session";
+} from "@openpurchase/core/public";
+import type { SessionSnapshot } from "@openpurchase/core/session";
 
 import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
@@ -94,5 +94,5 @@ function toPublicError(error: unknown): unknown {
       error instanceof HandshakeError ||
       error.code === "rpc_timeout" ||
       error.code === "rpc_closed",
-  } satisfies HyperError;
+  } satisfies OpenPurchaseError;
 }

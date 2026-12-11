@@ -1,9 +1,13 @@
-// Loads hyper.js from the SDK origin and creates a Hyper instance; SSR-safe and memoized.
-import type { Hyper, HyperFactory, HyperOptions } from "@hyperswitch/core/public";
-import { IntegrationError } from "@hyperswitch/core/public";
+// Loads openpurchase.js from the SDK origin and creates a OpenPurchase instance; SSR-safe and memoized.
+import type {
+  OpenPurchase,
+  OpenPurchaseFactory,
+  OpenPurchaseOptions,
+} from "@openpurchase/core/public";
+import { IntegrationError } from "@openpurchase/core/public";
 
-/** Options for loading `hyper.js`. They choose the script; they are not passed to `Hyper()`. */
-export interface LoadHyperOptions extends HyperOptions {
+/** Options for loading `openpurchase.js`. They choose the script; they are not passed to `OpenPurchase()`. */
+export interface LoadOpenPurchaseOptions extends OpenPurchaseOptions {
   /** Exact SDK version (`1.4.2`). Default: the evergreen major (`v1`). */
   readonly version?: string;
   /** Subresource Integrity hash (`sha384-…`) of the pinned `version`. Requires `version`. */
@@ -14,31 +18,34 @@ export interface LoadHyperOptions extends HyperOptions {
   readonly sdkOrigin?: string;
 }
 
-const scriptLoads = new Map<string, Promise<HyperFactory>>();
-const instances = new Map<string, Promise<Hyper | null>>();
+const scriptLoads = new Map<string, Promise<OpenPurchaseFactory>>();
+const instances = new Map<string, Promise<OpenPurchase | null>>();
 
-/** Loads `hyper.js` from the SDK origin and creates a `Hyper` instance; null during SSR, memoized per key. */
-export function loadHyper(
+/** Loads `openpurchase.js` from the SDK origin and creates a `OpenPurchase` instance; null during SSR, memoized per key. */
+export function loadOpenPurchase(
   publishableKey: string,
-  options: LoadHyperOptions = {},
-): Promise<Hyper | null> {
+  options: LoadOpenPurchaseOptions = {},
+): Promise<OpenPurchase | null> {
   if (typeof window === "undefined" || typeof document === "undefined")
     return Promise.resolve(null);
 
   const key = JSON.stringify([publishableKey, options]);
   let instance = instances.get(key);
   if (!instance) {
-    instance = createHyper(publishableKey, options);
+    instance = createOpenPurchase(publishableKey, options);
     instance.catch(() => instances.delete(key));
     instances.set(key, instance);
   }
   return instance;
 }
 
-async function createHyper(publishableKey: string, options: LoadHyperOptions): Promise<Hyper> {
+async function createOpenPurchase(
+  publishableKey: string,
+  options: LoadOpenPurchaseOptions,
+): Promise<OpenPurchase> {
   const { version, integrity, nonce, sdkOrigin, ...hyperOptions } = options;
   // Inside the async function, so option errors reject like every other failure.
-  const src = scriptUrl(sdkOrigin ?? __HS_DEFAULT_SDK_ORIGIN__, version, integrity);
+  const src = scriptUrl(sdkOrigin ?? __OP_DEFAULT_SDK_ORIGIN__, version, integrity);
   const factory = await loadScript(src, { integrity, nonce });
   return factory(publishableKey, hyperOptions);
 }
@@ -51,33 +58,36 @@ function scriptUrl(
   if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9a-z.-]+)?$/i.test(version)) {
     throw new IntegrationError(
       "invalid_option",
-      `loadHyper(): \`version\` must be an exact version like 1.4.2.`,
+      `loadOpenPurchase(): \`version\` must be an exact version like 1.4.2.`,
     );
   }
   // The evergreen `v1` script changes with every release, so its hash would break.
   if (integrity !== undefined && version === undefined) {
-    throw new IntegrationError("invalid_option", "loadHyper(): `integrity` requires `version`.");
+    throw new IntegrationError(
+      "invalid_option",
+      "loadOpenPurchase(): `integrity` requires `version`.",
+    );
   }
   let url: URL;
   try {
     // Not `URL.canParse`: Safari 16 does not have it.
     url = new URL(sdkOrigin);
   } catch {
-    throw new IntegrationError("invalid_option", "loadHyper(): `sdkOrigin` must be a URL.");
+    throw new IntegrationError("invalid_option", "loadOpenPurchase(): `sdkOrigin` must be a URL.");
   }
   if (url.protocol !== "https:" && url.hostname !== "localhost" && url.hostname !== "127.0.0.1") {
-    throw new IntegrationError("invalid_option", "loadHyper(): `sdkOrigin` must be https.");
+    throw new IntegrationError("invalid_option", "loadOpenPurchase(): `sdkOrigin` must be https.");
   }
-  return `${url.origin}/v${version ?? "1"}/hyper.js`;
+  return `${url.origin}/v${version ?? "1"}/openpurchase.js`;
 }
 
 function loadScript(
   src: string,
   { integrity, nonce }: { integrity: string | undefined; nonce: string | undefined },
-): Promise<HyperFactory> {
+): Promise<OpenPurchaseFactory> {
   let load = scriptLoads.get(src);
   if (!load) {
-    load = new Promise<HyperFactory>((resolve, reject) => {
+    load = new Promise<OpenPurchaseFactory>((resolve, reject) => {
       const script = document.createElement("script");
       script.src = src;
       script.async = true;
@@ -85,8 +95,11 @@ function loadScript(
       if (integrity) script.integrity = integrity;
       if (nonce) script.nonce = nonce;
       script.addEventListener("load", () => {
-        if (window.Hyper) resolve(window.Hyper);
-        else reject(new Error(`hyper.js loaded from ${src} but did not define window.Hyper`));
+        if (window.OpenPurchase) resolve(window.OpenPurchase);
+        else
+          reject(
+            new Error(`openpurchase.js loaded from ${src} but did not define window.OpenPurchase`),
+          );
       });
       script.addEventListener("error", () => {
         script.remove();
@@ -102,6 +115,6 @@ function loadScript(
 
 declare global {
   interface Window {
-    Hyper?: HyperFactory;
+    OpenPurchase?: OpenPurchaseFactory;
   }
 }

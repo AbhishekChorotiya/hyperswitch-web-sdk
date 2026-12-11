@@ -1,7 +1,7 @@
-// Tests for loadHyper: SSR, option validation, script URL/attributes, loading, memoization.
+// Tests for loadOpenPurchase: SSR, option validation, script URL/attributes, loading, memoization.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Hyper, HyperFactory } from "@hyperswitch/core/public";
+import type { OpenPurchase, OpenPurchaseFactory } from "@openpurchase/core/public";
 
 const publishableKey = `pk_snd_${"a".repeat(32)}`;
 const integrationError = { name: "IntegrationError", code: "invalid_option" };
@@ -30,12 +30,12 @@ class FakeScript {
 
 interface FakeDom {
   readonly appended: FakeScript[];
-  readonly window: { Hyper?: HyperFactory };
+  readonly window: { OpenPurchase?: OpenPurchaseFactory };
 }
 
 function installDom(): FakeDom {
   const appended: FakeScript[] = [];
-  const fakeWindow: { Hyper?: HyperFactory } = {};
+  const fakeWindow: { OpenPurchase?: OpenPurchaseFactory } = {};
   vi.stubGlobal("document", {
     createElement: () => new FakeScript(),
     head: {
@@ -54,10 +54,10 @@ function appendedScript(dom: FakeDom, index = 0): FakeScript {
   return script;
 }
 
-async function freshLoadHyper() {
+async function freshLoadOpenPurchase() {
   vi.resetModules();
-  const { loadHyper } = await import("./load-hyper.js");
-  return loadHyper;
+  const { loadOpenPurchase } = await import("./load-open-purchase.js");
+  return loadOpenPurchase;
 }
 
 const settle = (): Promise<void> =>
@@ -69,107 +69,107 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("loadHyper", () => {
+describe("loadOpenPurchase", () => {
   it("resolves to null without a DOM (SSR)", async () => {
-    const loadHyper = await freshLoadHyper();
-    await expect(loadHyper(publishableKey)).resolves.toBeNull();
+    const loadOpenPurchase = await freshLoadOpenPurchase();
+    await expect(loadOpenPurchase(publishableKey)).resolves.toBeNull();
   });
 
   describe("option validation", () => {
     it("rejects a version that is not exact", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       installDom();
       for (const version of ["1", "v1.2.3", "latest"]) {
-        await expect(loadHyper(publishableKey, { version })).rejects.toMatchObject(
+        await expect(loadOpenPurchase(publishableKey, { version })).rejects.toMatchObject(
           integrationError,
         );
       }
     });
 
     it("rejects integrity without a pinned version", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       installDom();
-      await expect(loadHyper(publishableKey, { integrity: "sha384-abc" })).rejects.toMatchObject(
-        integrationError,
-      );
+      await expect(
+        loadOpenPurchase(publishableKey, { integrity: "sha384-abc" }),
+      ).rejects.toMatchObject(integrationError);
     });
 
     it("rejects an sdkOrigin that is not a URL", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       installDom();
-      await expect(loadHyper(publishableKey, { sdkOrigin: "not a url" })).rejects.toMatchObject(
-        integrationError,
-      );
+      await expect(
+        loadOpenPurchase(publishableKey, { sdkOrigin: "not a url" }),
+      ).rejects.toMatchObject(integrationError);
     });
 
     it("rejects an http sdkOrigin that is not localhost", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       installDom();
       await expect(
-        loadHyper(publishableKey, { sdkOrigin: "http://example.com" }),
+        loadOpenPurchase(publishableKey, { sdkOrigin: "http://example.com" }),
       ).rejects.toMatchObject(integrationError);
     });
 
     it("accepts an http localhost sdkOrigin", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      void loadHyper(publishableKey, { sdkOrigin: "http://localhost:9050" });
+      void loadOpenPurchase(publishableKey, { sdkOrigin: "http://localhost:9050" });
       await settle();
-      expect(appendedScript(dom).src).toBe("http://localhost:9050/v1/hyper.js");
+      expect(appendedScript(dom).src).toBe("http://localhost:9050/v1/openpurchase.js");
     });
   });
 
   describe("script URL and attributes", () => {
     it("loads the evergreen v1 from the default origin", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      void loadHyper(publishableKey);
+      void loadOpenPurchase(publishableKey);
       await settle();
       const script = appendedScript(dom);
-      expect(script.src).toBe(`${__HS_DEFAULT_SDK_ORIGIN__}/v1/hyper.js`);
+      expect(script.src).toBe(`${__OP_DEFAULT_SDK_ORIGIN__}/v1/openpurchase.js`);
       expect(script.async).toBe(true);
       expect(script.crossOrigin).toBe("anonymous");
       expect(script.integrity).toBe("");
     });
 
     it("pins an exact version and sets integrity and nonce", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      void loadHyper(publishableKey, {
+      void loadOpenPurchase(publishableKey, {
         version: "1.2.3",
         integrity: "sha384-abc",
         nonce: "nonce-1",
       });
       await settle();
       const script = appendedScript(dom);
-      expect(script.src).toBe(`${__HS_DEFAULT_SDK_ORIGIN__}/v1.2.3/hyper.js`);
+      expect(script.src).toBe(`${__OP_DEFAULT_SDK_ORIGIN__}/v1.2.3/openpurchase.js`);
       expect(script.integrity).toBe("sha384-abc");
       expect(script.nonce).toBe("nonce-1");
     });
 
     it("uses only the origin of sdkOrigin", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      void loadHyper(publishableKey, { sdkOrigin: "https://cdn.example.com/some/path" });
+      void loadOpenPurchase(publishableKey, { sdkOrigin: "https://cdn.example.com/some/path" });
       await settle();
-      expect(appendedScript(dom).src).toBe("https://cdn.example.com/v1/hyper.js");
+      expect(appendedScript(dom).src).toBe("https://cdn.example.com/v1/openpurchase.js");
     });
   });
 
   describe("script loading", () => {
     it("resolves with the factory's instance and strips loader-only options", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const instance = { version: "1.2.3" } as Hyper;
-      const factory = vi.fn<HyperFactory>(() => instance);
-      const promise = loadHyper(publishableKey, {
+      const instance = { version: "1.2.3" } as OpenPurchase;
+      const factory = vi.fn<OpenPurchaseFactory>(() => instance);
+      const promise = loadOpenPurchase(publishableKey, {
         version: "1.2.3",
         sdkOrigin: "https://cdn.example.com",
         locale: "en",
         apiBaseUrl: "https://api.example.com",
       });
       await settle();
-      dom.window.Hyper = factory;
+      dom.window.OpenPurchase = factory;
       appendedScript(dom).fire("load");
       await expect(promise).resolves.toBe(instance);
       expect(factory).toHaveBeenCalledTimes(1);
@@ -179,19 +179,19 @@ describe("loadHyper", () => {
       });
     });
 
-    it("rejects when the script does not define window.Hyper", async () => {
-      const loadHyper = await freshLoadHyper();
+    it("rejects when the script does not define window.OpenPurchase", async () => {
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const promise = loadHyper(publishableKey);
+      const promise = loadOpenPurchase(publishableKey);
       await settle();
       appendedScript(dom).fire("load");
-      await expect(promise).rejects.toThrow("did not define window.Hyper");
+      await expect(promise).rejects.toThrow("did not define window.OpenPurchase");
     });
 
     it("rejects on a script error and removes the element", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const promise = loadHyper(publishableKey);
+      const promise = loadOpenPurchase(publishableKey);
       await settle();
       const script = appendedScript(dom);
       script.fire("error");
@@ -202,29 +202,31 @@ describe("loadHyper", () => {
 
   describe("memoization", () => {
     it("returns the same promise for the same key and loads one script", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const first = loadHyper(publishableKey, { version: "1.2.3" });
-      const second = loadHyper(publishableKey, { version: "1.2.3" });
+      const first = loadOpenPurchase(publishableKey, { version: "1.2.3" });
+      const second = loadOpenPurchase(publishableKey, { version: "1.2.3" });
       expect(second).toBe(first);
       await settle();
       expect(dom.appended).toHaveLength(1);
-      dom.window.Hyper = vi.fn<HyperFactory>(() => ({ version: "1.2.3" }) as Hyper);
+      dom.window.OpenPurchase = vi.fn<OpenPurchaseFactory>(
+        () => ({ version: "1.2.3" }) as OpenPurchase,
+      );
       appendedScript(dom).fire("load");
       await expect(first).resolves.not.toBeNull();
     });
 
     it("creates one instance per publishable key from a single script", async () => {
       const otherKey = `pk_snd_${"b".repeat(32)}`;
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const factory = vi.fn<HyperFactory>(() => ({ version: "1.2.3" }) as Hyper);
-      const first = loadHyper(publishableKey);
-      const second = loadHyper(otherKey);
+      const factory = vi.fn<OpenPurchaseFactory>(() => ({ version: "1.2.3" }) as OpenPurchase);
+      const first = loadOpenPurchase(publishableKey);
+      const second = loadOpenPurchase(otherKey);
       expect(second).not.toBe(first);
       await settle();
       expect(dom.appended).toHaveLength(1);
-      dom.window.Hyper = factory;
+      dom.window.OpenPurchase = factory;
       appendedScript(dom).fire("load");
       await Promise.all([first, second]);
       expect(factory).toHaveBeenCalledTimes(2);
@@ -233,19 +235,21 @@ describe("loadHyper", () => {
     });
 
     it("retries with a fresh script after a failure", async () => {
-      const loadHyper = await freshLoadHyper();
+      const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const first = loadHyper(publishableKey);
+      const first = loadOpenPurchase(publishableKey);
       await settle();
       appendedScript(dom).fire("error");
       await expect(first).rejects.toThrow("Failed to load");
       await settle();
 
-      const second = loadHyper(publishableKey);
+      const second = loadOpenPurchase(publishableKey);
       expect(second).not.toBe(first);
       await settle();
       expect(dom.appended).toHaveLength(2);
-      dom.window.Hyper = vi.fn<HyperFactory>(() => ({ version: "1.2.3" }) as Hyper);
+      dom.window.OpenPurchase = vi.fn<OpenPurchaseFactory>(
+        () => ({ version: "1.2.3" }) as OpenPurchase,
+      );
       appendedScript(dom, 1).fire("load");
       await expect(second).resolves.not.toBeNull();
     });

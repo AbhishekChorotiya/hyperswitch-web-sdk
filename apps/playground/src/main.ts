@@ -1,6 +1,6 @@
 // Wires up the playground page: create a payment, then load the SDK and start a payment session.
-import type { PaymentSession } from "@hyperswitch/hyper-js";
-import { IntegrationError, isHyperError, loadHyper } from "@hyperswitch/hyper-js";
+import type { PaymentSession } from "@openpurchase/js";
+import { IntegrationError, isOpenPurchaseError, loadOpenPurchase } from "@openpurchase/js";
 
 import { createPayment, getBackends } from "./merchant-api.js";
 import type { BackendName, Backends } from "./merchant-api.js";
@@ -104,12 +104,12 @@ const startSession = async (): Promise<void> => {
   session?.destroy();
 
   try {
-    const hyper = await loadHyper(value(sessionForm, "publishableKey"), {
-      sdkOrigin: import.meta.env.VITE_HS_SDK_ORIGIN,
-      version: import.meta.env.VITE_HS_SDK_VERSION,
+    const openPurchase = await loadOpenPurchase(value(sessionForm, "publishableKey"), {
+      sdkOrigin: import.meta.env.VITE_OP_SDK_ORIGIN,
+      version: import.meta.env.VITE_OP_SDK_VERSION,
       ...(apiBaseUrl && { apiBaseUrl }),
     });
-    const next = await hyper?.initPaymentSession({
+    const next = await openPurchase?.initPaymentSession({
       clientSecret: value(sessionForm, "clientSecret"),
     });
     session = next;
@@ -121,7 +121,7 @@ const startSession = async (): Promise<void> => {
     });
   } catch (error) {
     if (error instanceof IntegrationError) show(`IntegrationError ${error.code}: ${error.message}`);
-    else if (isHyperError(error)) show({ hyperError: error });
+    else if (isOpenPurchaseError(error)) show({ hyperError: error });
     else show(String(error));
   }
 };

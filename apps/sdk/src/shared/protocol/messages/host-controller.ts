@@ -1,5 +1,5 @@
 // Message schemas for the loader ↔ controller host link.
-import type { SessionSnapshot } from "@hyperswitch/core/session";
+import type { SessionSnapshot } from "@openpurchase/core/session";
 import * as z from "zod/mini";
 
 import type { Messages } from "./maps.js";

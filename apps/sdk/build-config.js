@@ -1,7 +1,7 @@
 // Validates HS_* build env vars with zod and produces the Vite `define` map for all SDK runtimes.
 import { z } from "zod";
 
-import hyperJsPkg from "@hyperswitch/hyper-js/package.json" with { type: "json" };
+import jsPkg from "@openpurchase/js/package.json" with { type: "json" };
 
 const httpsUrl = z
   .url({ protocol: /^https?$/ })
@@ -15,8 +15,8 @@ const httpsUrl = z
 const httpsOrigin = httpsUrl.transform((value) => new URL(value).origin);
 
 const buildConfigSchema = z.object({
-  HS_SDK_ORIGIN: httpsOrigin,
-  HS_API_ORIGINS: z
+  OP_SDK_ORIGIN: httpsOrigin,
+  OP_API_ORIGINS: z
     .string()
     .transform((value, ctx) => {
       try {
@@ -30,12 +30,12 @@ const buildConfigSchema = z.object({
       z.strictObject({ dev: httpsOrigin, integ: httpsOrigin, snd: httpsOrigin, prd: httpsOrigin }),
     ),
   // A full URL: OTLP collectors take logs on a path such as `/v1/logs`.
-  HS_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsUrl]).default(""),
+  OP_TELEMETRY_ENDPOINT: z.union([z.literal(""), httpsUrl]).default(""),
 });
 
 const DEVELOPMENT_DEFAULTS = {
-  HS_SDK_ORIGIN: "http://localhost:9050",
-  HS_API_ORIGINS: JSON.stringify({
+  OP_SDK_ORIGIN: "http://localhost:9050",
+  OP_API_ORIGINS: JSON.stringify({
     dev: "https://integ-api.hyperswitch.io",
     integ: "https://integ-api.hyperswitch.io",
     snd: "https://sandbox.hyperswitch.io",
@@ -43,8 +43,8 @@ const DEVELOPMENT_DEFAULTS = {
   }),
 };
 
-// The `@hyperswitch/hyper-js` release version; this package itself is never published or bumped.
-export const VERSION = hyperJsPkg.version;
+// The `@openpurchase/js` release version; this package itself is never published or bumped.
+export const VERSION = jsPkg.version;
 export const OUT_DIR = `dist/v${VERSION}`;
 
 export function sdkDefines(mode) {
@@ -55,12 +55,12 @@ export function sdkDefines(mode) {
   }
   const config = result.data;
   return {
-    __HS_VERSION__: JSON.stringify(VERSION),
-    __HS_SDK_ORIGIN__: JSON.stringify(config.HS_SDK_ORIGIN),
-    __HS_API_ORIGINS__: JSON.stringify(config.HS_API_ORIGINS),
-    __HS_TELEMETRY_ENDPOINT__: JSON.stringify(config.HS_TELEMETRY_ENDPOINT),
+    __OP_VERSION__: JSON.stringify(VERSION),
+    __OP_SDK_ORIGIN__: JSON.stringify(config.OP_SDK_ORIGIN),
+    __OP_API_ORIGINS__: JSON.stringify(config.OP_API_ORIGINS),
+    __OP_TELEMETRY_ENDPOINT__: JSON.stringify(config.OP_TELEMETRY_ENDPOINT),
     // Development builds accept an http://localhost `apiBaseUrl` (the playground mock backend).
-    __HS_ALLOW_LOCAL_API__: JSON.stringify(mode !== "production"),
+    __OP_ALLOW_LOCAL_API__: JSON.stringify(mode !== "production"),
   };
 }
 

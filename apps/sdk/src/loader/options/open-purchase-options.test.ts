@@ -1,30 +1,30 @@
-// Tests for parseHyperOptions: validates Hyper() options input.
-import { IntegrationError } from "@hyperswitch/core/public";
+// Tests for parseOpenPurchaseOptions: validates OpenPurchase() options input.
+import { IntegrationError } from "@openpurchase/core/public";
 import { describe, expect, it } from "vitest";
 
-import { parseHyperOptions } from "./hyper-options.js";
+import { parseOpenPurchaseOptions } from "./open-purchase-options.js";
 
 function failure(options: unknown): IntegrationError {
   try {
-    parseHyperOptions(options);
+    parseOpenPurchaseOptions(options);
   } catch (error) {
     if (error instanceof IntegrationError) return error;
   }
-  throw new Error("expected parseHyperOptions to throw an IntegrationError");
+  throw new Error("expected parseOpenPurchaseOptions to throw an IntegrationError");
 }
 
-describe("parseHyperOptions", () => {
+describe("parseOpenPurchaseOptions", () => {
   it("defaults to no options", () => {
-    expect(parseHyperOptions()).toEqual({});
-    expect(parseHyperOptions({})).toEqual({});
+    expect(parseOpenPurchaseOptions()).toEqual({});
+    expect(parseOpenPurchaseOptions({})).toEqual({});
   });
 
   it("accepts a locale and an allowed API origin", () => {
-    expect(parseHyperOptions({ locale: "en-GB" })).toEqual({ locale: "en-GB" });
-    expect(parseHyperOptions({ apiBaseUrl: "https://sandbox.hyperswitch.io" })).toEqual({
+    expect(parseOpenPurchaseOptions({ locale: "en-GB" })).toEqual({ locale: "en-GB" });
+    expect(parseOpenPurchaseOptions({ apiBaseUrl: "https://sandbox.hyperswitch.io" })).toEqual({
       apiBaseUrl: "https://sandbox.hyperswitch.io",
     });
-    expect(parseHyperOptions({ apiBaseUrl: "http://localhost:5252" })).toEqual({
+    expect(parseOpenPurchaseOptions({ apiBaseUrl: "http://localhost:5252" })).toEqual({
       apiBaseUrl: "http://localhost:5252",
     });
   });

@@ -1,4 +1,4 @@
-// Vite build for hyper.js, built apart from the frames so frame chunking never touches it.
+// Vite build for openpurchase.js, built apart from the frames so frame chunking never touches it.
 import { defineConfig } from "vite";
 
 import { OUT_DIR, sdkDefines } from "./build-config.js";
@@ -14,9 +14,9 @@ export default defineConfig(({ mode, isPreview }) => ({
     sourcemap: true,
     lib: {
       entry: "src/loader/main.ts",
-      name: "HyperswitchLoader",
+      name: "OpenPurchaseLoader",
       formats: ["iife"],
-      fileName: () => "hyper.js",
+      fileName: () => "openpurchase.js",
     },
   },
 }));

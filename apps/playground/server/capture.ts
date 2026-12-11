@@ -109,7 +109,7 @@ async function createPayment(request: Record<string, unknown>): Promise<Recorded
       profile_id: profileId,
       capture_method: "automatic",
       return_url: "http://localhost:5252/",
-      description: "Hyperswitch playground",
+      description: "OpenPurchase playground",
       ...request,
     }),
   });

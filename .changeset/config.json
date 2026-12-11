@@ -7,7 +7,7 @@
     }
   ],
   "commit": false,
-  "fixed": [["@hyperswitch/*"]],
+  "fixed": [["@openpurchase/*"]],
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
@@ -15,5 +15,5 @@
     "version": false,
     "tag": false
   },
-  "ignore": ["@repo/*", "@hyperswitch/sdk"]
+  "ignore": ["@repo/*", "@openpurchase/sdk"]
 }

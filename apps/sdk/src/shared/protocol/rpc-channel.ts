@@ -1,10 +1,10 @@
 // Wraps a MessagePort into a typed, schema-validated request/response + event channel.
-import type { NoSensitive } from "@hyperswitch/core/lib";
+import type { NoSensitive } from "@openpurchase/core/lib";
 import {
   IntegrationError,
   type IntegrationErrorCode,
-  isHyperError,
-} from "@hyperswitch/core/public";
+  isOpenPurchaseError,
+} from "@openpurchase/core/public";
 import type * as z from "zod/mini";
 
 import {
@@ -290,9 +290,14 @@ function toErrorPayload(error: unknown): ErrorPayload {
   if (error instanceof IntegrationError) {
     return { error: { code: error.code, message: error.message, name: error.name } };
   }
-  if (isHyperError(error)) {
+  if (isOpenPurchaseError(error)) {
     return {
-      error: { code: error.code, message: error.message, name: "HyperError", hyperError: error },
+      error: {
+        code: error.code,
+        message: error.message,
+        name: "OpenPurchaseError",
+        hyperError: error,
+      },
     };
   }
   // SECURITY: unexpected errors may contain anything; only a fixed message crosses the boundary.
@@ -303,7 +308,8 @@ function toError({ error }: ErrorPayload): unknown {
   if (error.name === "IntegrationError") {
     return new IntegrationError(error.code as IntegrationErrorCode, error.message);
   }
-  if (error.name === "HyperError" && isHyperError(error.hyperError)) return error.hyperError;
+  if (error.name === "OpenPurchaseError" && isOpenPurchaseError(error.hyperError))
+    return error.hyperError;
   return new RpcError(error.code, error.message);
 }
 
