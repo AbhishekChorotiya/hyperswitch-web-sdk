@@ -1,4 +1,4 @@
-// Validates HS_* build env vars with zod and produces the Vite `define` map for all SDK runtimes.
+// Validates OP_* build env vars with zod and produces the Vite `define` map for all SDK runtimes.
 import { z } from "zod";
 
 import jsPkg from "@openpurchase/js/package.json" with { type: "json" };

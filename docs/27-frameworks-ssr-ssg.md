@@ -46,7 +46,7 @@ const opPromise = loadOpenPurchase('pk_snd_…', { profileId: 'pro_…' });
 'use client';
 import { OpProvider, PaymentSessionProvider, PaymentElement, usePaymentSession } from '@openpurchase/react';
 
-const opPromise = loadOpenPurchase(process.env.NEXT_PUBLIC_HYPERSWITCH_KEY!);
+const opPromise = loadOpenPurchase(process.env.NEXT_PUBLIC_HYPERSWITCH_PUBLISHABLE_KEY!);
 
 export function Checkout({ clientSecret }: { clientSecret: string }) {
   return (
