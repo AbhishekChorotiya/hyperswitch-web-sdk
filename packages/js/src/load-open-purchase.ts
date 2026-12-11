@@ -43,11 +43,11 @@ async function createOpenPurchase(
   publishableKey: string,
   options: LoadOpenPurchaseOptions,
 ): Promise<OpenPurchase> {
-  const { version, integrity, nonce, sdkOrigin, ...hyperOptions } = options;
+  const { version, integrity, nonce, sdkOrigin, ...openPurchaseOptions } = options;
   // Inside the async function, so option errors reject like every other failure.
   const src = scriptUrl(sdkOrigin ?? __OP_DEFAULT_SDK_ORIGIN__, version, integrity);
   const factory = await loadScript(src, { integrity, nonce });
-  return factory(publishableKey, hyperOptions);
+  return factory(publishableKey, openPurchaseOptions);
 }
 
 function scriptUrl(

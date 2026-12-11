@@ -296,7 +296,7 @@ function toErrorPayload(error: unknown): ErrorPayload {
         code: error.code,
         message: error.message,
         name: "OpenPurchaseError",
-        hyperError: error,
+        openPurchaseError: error,
       },
     };
   }
@@ -308,8 +308,8 @@ function toError({ error }: ErrorPayload): unknown {
   if (error.name === "IntegrationError") {
     return new IntegrationError(error.code as IntegrationErrorCode, error.message);
   }
-  if (error.name === "OpenPurchaseError" && isOpenPurchaseError(error.hyperError))
-    return error.hyperError;
+  if (error.name === "OpenPurchaseError" && isOpenPurchaseError(error.openPurchaseError))
+    return error.openPurchaseError;
   return new RpcError(error.code, error.message);
 }
 

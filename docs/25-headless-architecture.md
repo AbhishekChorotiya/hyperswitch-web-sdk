@@ -14,7 +14,7 @@
              │ handleNextAction · refresh · events                                                │
              └───────────────────────────────────────┬────────────────────────────────────────────┘
                                                      ▼
-             ┌──────────────── Session engine (@hyperswitch/core, platform-agnostic) ──────────────┐
+             ┌──────────────── Session engine (@openpurchase/core, platform-agnostic) ──────────────┐
              │ session machine · gateway (v1/v2) · form compiler · payment-method registry ·        │
              │ confirm pipeline · next-action resolver · wallet orchestration · telemetry           │
              └───────────────────────────────────────┬────────────────────────────────────────────┘
@@ -50,7 +50,7 @@
 
 On React Native the engine runs **in-process**. There is no cross-origin boundary in a native app, so the proxy layer disappears and the Session API binds directly to the engine. The API is the same.
 
-The public `PaymentSession` interface ([07 §5](./07-merchant-api.md#5-sessions)) is defined once, in `@hyperswitch/core/public` (re-exported by `@hyperswitch/hyper-js`). The web loader implements it as an RPC proxy; React Native implements it by binding directly to the engine. Both pass the same type checks, so the API cannot drift between platforms.
+The public `PaymentSession` interface ([07 §5](./07-merchant-api.md#5-sessions)) is defined once, in `@openpurchase/core/public` (re-exported by `@openpurchase/js`). The web loader implements it as an RPC proxy; React Native implements it by binding directly to the engine. Both pass the same type checks, so the API cannot drift between platforms.
 
 ## 4. Capability providers
 
@@ -61,7 +61,7 @@ interface SecureInputProvider {
   /** Collect sensitive parts from the inputs bound to this request; never exposes values to callers outside the engine. */
   collect(request: { flowId: FlowId; parts: SecurePart[] }): Promise<Result<Sensitive<SecureParts>, FieldErrors>>;
 }
-// Today (core/session/confirm.ts): collect() returns the whole card or a validation_error HyperError.
+// Today (core/session/confirm.ts): collect() returns the whole card or a validation_error OpenPurchaseError.
 // `parts` and FieldErrors arrive with the secure fields and saved card + CVC (M1).
 type SecurePart = 'cardNumber' | 'cardExpiry' | 'cardCvc' | 'cardholderName';
 ```
@@ -152,7 +152,7 @@ created ──init──► loading ──► ready ⇄ busy(flow) ──► com
                               destroyed (from any state)
 ```
 
-- **Public state.** `session.state` exposes `ready`, `busy`, `completed`, `expired` and `destroyed`. `created` and `loading` are internal, because `initPaymentSession` resolves only after loading (framework bindings show them as `'loading'`, [27 §4](./27-frameworks-ssr-ssg.md#4-react-hyperswitchreact)). `failed` is never exposed: `initPaymentSession` rejects instead.
+- **Public state.** `session.state` exposes `ready`, `busy`, `completed`, `expired` and `destroyed`. `created` and `loading` are internal, because `initPaymentSession` resolves only after loading (framework bindings show them as `'loading'`, [27 §4](./27-frameworks-ssr-ssg.md#4-react-openpurchasereact)). `failed` is never exposed: `initPaymentSession` rejects instead.
 - `confirm()` while `busy` rejects with `IntegrationError('flow_in_progress')`.
 - `completed` is entered when the payment reaches a terminal status. `confirm()` then returns the existing result without calling the API. This makes double-clicks idempotent.
 - `refresh()` re-fetches the list, SDK config and wallet tokens, recompiles forms, and emits `paymentmethodschange`. Selections stay where still valid.

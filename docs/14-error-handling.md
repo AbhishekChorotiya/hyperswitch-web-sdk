@@ -2,24 +2,24 @@
 
 ## 1. Principles
 
-1. **Expected failures are values; programmer errors are exceptions.** One exception: `initPaymentSession` has no session to return a value on, so a network or server failure **rejects with the `HyperError` object** ([07 §5.2](./07-merchant-api.md#52-payment-session)).
-   - Core returns `Result<T, HyperError>`. Public methods resolve with `{ error }` for declines, validation problems and expiry.
+1. **Expected failures are values; programmer errors are exceptions.** One exception: `initPaymentSession` has no session to return a value on, so a network or server failure **rejects with the `OpenPurchaseError` object** ([07 §5.2](./07-merchant-api.md#52-payment-session)).
+   - Core returns `Result<T, OpenPurchaseError>`. Public methods resolve with `{ error }` for declines, validation problems and expiry.
    - `throw` (or a rejected promise) is only for integration mistakes and internal invariants.
    - This matches the common TS/JS practice for libraries (for example the Fetch API resolves on HTTP errors and rejects only on network or usage errors).
-2. **One public error shape.** `HyperError` has a stable `code`, a localized `message`, a `type`, and correlation data.
+2. **One public error shape.** `OpenPurchaseError` has a stable `code`, a localized `message`, a `type`, and correlation data.
 3. **No sensitive data in errors.** Messages are templated. Backend text comes only through `unified_message`.
 4. **Fail loudly in development.** Integration errors throw `IntegrationError` with a `docsUrl`, and are printed to the console.
-5. **Log once**, at the boundary where an error becomes a `HyperError`.
+5. **Log once**, at the boundary where an error becomes an `OpenPurchaseError`.
 
 ## 2. Types
 
 ```ts
-type Result<T, E = HyperError> = { ok: true; value: T } | { ok: false; error: E };
+type Result<T, E = OpenPurchaseError> = { ok: true; value: T } | { ok: false; error: E };
 
-interface HyperError {
+interface OpenPurchaseError {
   type: 'validation_error' | 'card_error' | 'payment_error' | 'authentication_error' | 'session_error'
       | 'api_error' | 'network_error' | 'wallet_error';
-  code: HyperErrorCode;
+  code: OpenPurchaseErrorCode;
   message: string;            // localized, customer-safe
   field?: FieldId | SecurePart;
   declineCode?: string;       // unified_code
@@ -44,7 +44,7 @@ class IntegrationError extends Error {   // thrown / rejected
 - `wallet_activation_lost`, `profile_id_required`
 - `browser_unsupported` (reported through `loaderror`, see [02 §12](./02-architecture.md#12-non-functional-targets))
 
-**`HyperError` (returned):**
+**`OpenPurchaseError` (returned):**
 
 | Code | Type | Message key |
 |---|---|---|
@@ -67,7 +67,7 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 
 ## 4. Mapping backend errors
 
-`mapApiFailure(responseOrTransportError, messages)` in `core/api/map-api-failure.ts` returns an `ApiFailure`: a `HyperError`, an `IntegrationError`, or "reconcile".
+`mapApiFailure(responseOrTransportError, messages)` in `core/api/map-api-failure.ts` returns an `ApiFailure`: an `OpenPurchaseError`, an `IntegrationError`, or "reconcile".
 1. Read only `body.error.code`; the envelope's `type` and `message` are not used.
 2. Map by code:
 
@@ -94,7 +94,7 @@ Each code has a docs page (`/sdk/errors#<code>`) and a locale key `error.<code>`
 | Situation | Channel |
 |---|---|
 | Bad arguments | sync throw / rejection (`IntegrationError`) |
-| Session could not load | `initPaymentSession` rejects with `IntegrationError` (bad credential) or with a `HyperError` (network / server after retries; check with `isHyperError`), or resolves with `state: 'expired'` |
+| Session could not load | `initPaymentSession` rejects with `IntegrationError` (bad credential) or with an `OpenPurchaseError` (network / server after retries; check with `isOpenPurchaseError`), or resolves with `state: 'expired'` |
 | Element failed to load | `loaderror` event + error UI with retry |
 | Confirm / tokenize | `{ error }` result |
 | Field validation | inline UI, `change.error`, `{ error: validation_error, field }` |

@@ -78,7 +78,7 @@ Researched in [`juspay/hyperswitch`](https://github.com/juspay/hyperswitch) and 
 
 ## 3. Architecture
 
-A compiler pipeline. Pure stages live in `@hyperswitch/core/forms`, and renderers are per platform.
+A compiler pipeline. Pure stages live in `@openpurchase/core/forms`, and renderers are per platform.
 
 ```
  Sources                       Core (pure, shared web + RN)                           Consumers
@@ -183,7 +183,7 @@ The payment may route to any connector in the eligible set (`payment_methods[].c
 | `state` | **dependent**: `optionsFrom: { kind: 'subdivisions', of: <country field id> }`, filtered by `options` when given; resets when the country changes |
 | `postal_code` | validation rule chosen by the country (dependent rule) |
 | `select` (`Dropdown`) | options as given; no default selection unless only one option |
-| `bank` (`BankNamesSelect`) | options mapped to display names and logos from `@hyperswitch/assets` |
+| `bank` (`BankNamesSelect`) | options mapped to display names and logos from `@openpurchase/assets` |
 | `date_of_birth` / `date` | React Aria `DatePicker` on web (localized segments, accessible), native picker on RN; output ISO 8601 `YYYY-MM-DD`; min-age rule |
 | `crypto_currency` → `crypto_network` | dependent options |
 | `language_preference` | **derived**: not rendered; value = resolved locale |

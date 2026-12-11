@@ -6,7 +6,7 @@
 4. `pnpm dev` starts the SDK origin and the playground.
 5. Follow [AGENTS.md](./AGENTS.md) and the [design docs](./docs/README.md).
 6. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (checked by a git hook).
-7. If your change affects `@hyperswitch/hyper-js`, run `pnpm changeset` and commit the generated file.
+7. If your change affects `@openpurchase/js`, run `pnpm changeset` and commit the generated file.
 
 ## Changing core
 

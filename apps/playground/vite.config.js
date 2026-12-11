@@ -1,7 +1,7 @@
 // Vite config for the playground's browser code; server/server.ts serves it together with the merchant API.
 import { defineConfig } from "vite";
 
-import hyperJsPkg from "@openpurchase/js/package.json" with { type: "json" };
+import jsPkg from "@openpurchase/js/package.json" with { type: "json" };
 
 export default defineConfig({
   define: {
@@ -9,6 +9,6 @@ export default defineConfig({
       process.env.OP_SDK_ORIGIN ?? "http://localhost:9050",
     ),
     // The local SDK build serves dist/v<version>/; same source as apps/sdk/build-config.js.
-    "import.meta.env.VITE_OP_SDK_VERSION": JSON.stringify(hyperJsPkg.version),
+    "import.meta.env.VITE_OP_SDK_VERSION": JSON.stringify(jsPkg.version),
   },
 });

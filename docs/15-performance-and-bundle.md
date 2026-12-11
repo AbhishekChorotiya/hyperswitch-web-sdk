@@ -5,7 +5,7 @@
 **We measure user-facing speed, not bytes.** We pick libraries for maintainability, correctness and developer experience ([26](./26-tech-stack.md)). Bundle size is tracked to catch accidents, such as a library pulled into the wrong runtime or a chunk doubling in a PR. It does not block reasonable features.
 
 The two rules that matter most for speed are not about size:
-1. **The merchant page stays light.** `hyper.js` is the only SDK code on the merchant page, and it has no framework ([26 §2](./26-tech-stack.md#2-summary)).
+1. **The merchant page stays light.** `openpurchase.js` is the only SDK code on the merchant page, and it has no framework ([26 §2](./26-tech-stack.md#2-summary)).
 2. **Work runs in parallel and loads lazily.** API calls start before UI code finishes downloading. Each payment method, wallet and next-action view is its own chunk.
 
 ## 2. Targets (p75, real users)
@@ -22,13 +22,13 @@ These are measured with telemetry spans ([08 §9](./08-observability.md#9-perfor
 
 ## 3. Size tracking (guardrails)
 
-`size-limit` measures every artifact on every PR (`apps/sdk/package.json`). `pnpm check` fails when `hyper.js` is over its limit and prints every artifact's size. A PR comment with the diff against `main` comes later.
+`size-limit` measures every artifact on every PR (`apps/sdk/package.json`). `pnpm check` fails when `openpurchase.js` is over its limit and prints every artifact's size. A PR comment with the diff against `main` comes later.
 
 Sizes are brotli-compressed, as size-limit measures them.
 
 | Artifact | Guardrail | Notes |
 |---|---|---|
-| `hyper.js` (merchant page) | 15 kB | **Hard limit.** It runs on every merchant page. Raising it needs maintainer approval |
+| `openpurchase.js` (merchant page) | 15 kB | **Hard limit.** It runs on every merchant page. Raising it needs maintainer approval |
 | Controller (engine, XState, Zod, gateway, resolvers, telemetry) | ~90 kB | Hidden, loads in parallel with the API calls |
 | Element runtime (React, React Aria subset, Tailwind CSS, theme, i18n) | ~120 kB | Shared by all element types; cached across merchants (same CDN URL) |
 | Payment element shell + form renderer | ~50 kB | |
@@ -36,13 +36,13 @@ Sizes are brotli-compressed, as size-limit measures them.
 | Each locale | ~10 kB | |
 
 - A PR that grows any artifact by **more than 10%** gets a `size-review` label and needs a one-line reason in the description. It is not blocked.
-- Only `hyper.js` has a hard limit.
+- Only `openpurchase.js` has a hard limit.
 
 ## 4. Loading timeline
 
 ```
-<script hyper.js async> or loadHyper()   preconnect SDK + API origins
-Hyper(pk)                                prefetch controller.html + its chunks
+<script openpurchase.js async> or loadOpenPurchase()   preconnect SDK + API origins
+OpenPurchase(pk)                         prefetch controller.html + its chunks
 initPaymentSession(credential)           create controller → E1 ‖ E2 ‖ E3 (parallel)
 session.elements().create(...)           create element iframe hidden (code loads in parallel with the API)
 mount()                                  show iframe; prerendered skeleton paints at once (no layout shift)
@@ -52,7 +52,7 @@ session view arrives                     render → 'ready'
 **Techniques:**
 - **Parallel work:** API calls (controller) and element code downloads happen at the same time.
 - **Prerendered frame shells:** each element HTML contains a static skeleton built at build time ([27 §5](./27-frameworks-ssr-ssg.md#5-inside-the-sdk-frames)).
-- **Resource hints** from SSR frameworks start connections while HTML streams ([27 §4](./27-frameworks-ssr-ssg.md#4-react-hyperswitchreact)).
+- **Resource hints** from SSR frameworks start connections while HTML streams ([27 §4](./27-frameworks-ssr-ssg.md#4-react-openpurchasereact)).
 - **Iframes are never moved in the DOM.** Moving an iframe reloads it, so the loader moves the wrapper instead.
 - **`modulepreload`** for each runtime's chunk graph.
 - **Immutable, hashed, versioned assets** (`Cache-Control: public, max-age=31536000, immutable`). Because every merchant uses the same CDN URLs for a version, returning customers usually have the runtime cached.

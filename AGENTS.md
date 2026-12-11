@@ -6,25 +6,25 @@ AI assistants: load the `pragmatic-implementation` skill before any coding work.
 
 ## Commands
 
-| Command                       | What it does                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `pnpm install`                | Install (Node 26, pnpm 12; both pinned in `package.json`)                       |
-| `pnpm build`                  | Build every package and the SDK (development config)                            |
-| `pnpm dev`                    | SDK origin on http://localhost:9050 and playground on http://localhost:5252     |
-| `pnpm check`                  | Typecheck, lint, tests, package checks and size limits                          |
-| `pnpm format`                 | Prettier                                                                        |
-| `pnpm changeset`              | Describe a change to `@hyperswitch/hyper-js` for the changelog and version bump |
-| `pnpm core:pin <ref>`         | Pin `core/` to a core commit, branch or tag (`main`) and stage the pointer      |
-| `node scripts/setup-hooks.js` | Reinstall the git hooks here and in `core/` (`pnpm install` runs it)            |
+| Command                       | What it does                                                                |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| `pnpm install`                | Install (Node 26, pnpm 12; both pinned in `package.json`)                   |
+| `pnpm build`                  | Build every package and the SDK (development config)                        |
+| `pnpm dev`                    | SDK origin on http://localhost:9050 and playground on http://localhost:5252 |
+| `pnpm check`                  | Typecheck, lint, tests, package checks and size limits                      |
+| `pnpm format`                 | Prettier                                                                    |
+| `pnpm changeset`              | Describe a change to `@openpurchase/js` for the changelog and version bump  |
+| `pnpm core:pin <ref>`         | Pin `core/` to a core commit, branch or tag (`main`) and stage the pointer  |
+| `node scripts/setup-hooks.js` | Reinstall the git hooks here and in `core/` (`pnpm install` runs it)        |
 
-Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need `HS_SDK_ORIGIN` and `HS_API_ORIGINS` (doc 19 §3). A missing or invalid value fails the build.
+Release builds of the SDK (`pnpm --filter @openpurchase/sdk build:release`) need `OP_SDK_ORIGIN` and `OP_API_ORIGINS` (doc 19 §3). A missing or invalid value fails the build.
 
 ## Rules
 
-- **The loader runs on the merchant page** (`apps/sdk/src/loader`). No framework, `hyper.js` ≤ 15 kB (size-limit), no card data or credentials, and only `zod/mini` for validation.
-- **Packages are SSR-safe** (doc 27): no DOM access at import time; `loadHyper()` returns `null` without a DOM.
-- **Public types are authored in `@hyperswitch/core/public`** and re-exported by `@hyperswitch/hyper-js` (doc 07 §11).
-- **Expected failures are values** (`HyperError`); integration mistakes throw `IntegrationError` (doc 14).
+- **The loader runs on the merchant page** (`apps/sdk/src/loader`). No framework, `openpurchase.js` ≤ 15 kB (size-limit), no card data or credentials, and only `zod/mini` for validation.
+- **Packages are SSR-safe** (doc 27): no DOM access at import time; `loadOpenPurchase()` returns `null` without a DOM.
+- **Public types are authored in `@openpurchase/core/public`** and re-exported by `@openpurchase/js` (doc 07 §11).
+- **Expected failures are values** (`OpenPurchaseError`); integration mistakes throw `IntegrationError` (doc 14).
 - **Imports:** another top-level folder of `src` only through its `index.ts` (`../shared/index.js`); files in the same folder import each other directly. Lint enforces it (doc 03 §5).
 - **Names** follow doc 04: kebab-case files, named exports only, no enums, `is/has/can…` booleans.
 - **Unit tests are colocated** (`foo.test.ts` next to `foo.ts`, Vitest); new parsing, mapping or protocol behavior comes with them (doc 18). `pnpm test` runs every package's, core's included.
@@ -37,9 +37,9 @@ Release builds of the SDK (`pnpm --filter @hyperswitch/sdk build:release`) need 
 ## Layout
 
 ```
-apps/sdk/            CDN artifact; src/loader = hyper.js (merchant page)
+apps/sdk/            CDN artifact; src/loader = openpurchase.js (merchant page)
 apps/playground/     demo merchant page (different origin from the SDK) + merchant server (mock or sandbox, .env)
-packages/hyper-js/   @hyperswitch/hyper-js: loadHyper() + public types
+packages/js/         @openpurchase/js: loadOpenPurchase() + public types
 core/                git submodule: hyperswitch-sdk-core (core packages, wire check, shared tooling)
 scripts/             ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
 docs/                design docs

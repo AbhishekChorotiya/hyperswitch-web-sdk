@@ -59,8 +59,8 @@ There is no compatibility layer in the SDK itself. Merchants move with a short, 
 
 | Old integration step | New integration step |
 |---|---|
-| `Hyper(pk)` | `Hyper(pk, { profileId })` |
-| `hyper.elements({ clientSecret, appearance })` | `const session = await hyper.initPaymentSession({ clientSecret }); const elements = session.elements({ appearance })` |
+| `Hyper(pk)` | `OpenPurchase(pk, { profileId })` |
+| `hyper.elements({ clientSecret, appearance })` | `const session = await openPurchase.initPaymentSession({ clientSecret }); const elements = session.elements({ appearance })` |
 | `elements.create('payment', options)` | Same call. Options renamed by owner ([07 §6.3](./07-merchant-api.md#63-options-by-element-type-only-what-an-element-owns)) |
 | `hyper.confirmPayment({ elements, confirmParams: { return_url } })` | `session.confirm({ returnUrl })`. `returnUrl` is optional when set on the payment server-side |
 | Wallet-specific elements (`applePay`, `googlePay`, …) | `create('expressCheckout', { wallets: { apple_pay: 'show' } })` |
@@ -69,4 +69,4 @@ There is no compatibility layer in the SDK itself. Merchants move with a short, 
 | Appearance `variables` / `rules` | `appearance.tokens` / `appearance.parts` ([16](./16-theming-localization-accessibility.md)) |
 | Events `paymentComplete`, `confirmTriggered`, … | `session.confirm()` result; element events in [07 §6.2](./07-merchant-api.md#62-element-events) |
 
-A codemod (`npx @hyperswitch/migrate`) is planned for the common patterns (P1).
+A codemod (`npx @openpurchase/migrate`) is planned for the common patterns (P1).

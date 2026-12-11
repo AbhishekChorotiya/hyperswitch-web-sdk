@@ -45,7 +45,7 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 - **Decision:** React 19 (+ React Compiler) and React Aria Components in frames; Tailwind v4 + tailwind-variants; XState v5 for flows; Zustand for data; TanStack Form; Zod v4; openapi-typescript for the spec check (ADR-024, ADR-025); FormatJS. Selection criteria and alternatives in doc 26. The merchant-page loader stays framework-free.
 - **Consequences:** Larger frame bundles (tracked, not capped; doc 15). Shared React hooks with the RN team. Each new runtime dependency must pass the doc 26 §1 checklist. Supersedes the earlier "Preact + in-house store + Valibot" proposal.
 
-### ADR-016 · Shared code as npm packages (`@hyperswitch/core`, `@hyperswitch/core-react`, `@hyperswitch/assets`) — superseded by ADR-026
+### ADR-016 · Shared code as npm packages (`@openpurchase/core`, `@openpurchase/core-react`, `@openpurchase/assets`) — superseded by ADR-026
 - Built in the `hyperswitch-sdk-core` repo (ADR-023). Now included as a git submodule instead of npm packages (ADR-026).
 
 ### ADR-017 · Headless wallet sheets run in the merchant page via the loader bridge; tokens forwarded sealed — accepted
@@ -62,8 +62,8 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-021 · SSR / SSG-safe packages and first-party framework bindings — accepted
 - **Context:** Merchants use Next.js, Remix / React Router, Nuxt, SvelteKit, Angular SSR, Astro and static sites.
-- **Decision:** All npm packages are safe to import on servers and edge runtimes. `@hyperswitch/react` (P0) supports RSC and hydration without mismatch; Vue (P1), Angular and Svelte (P2) follow. Payment UI still runs only in the browser, in our iframes (doc 27).
-- **Consequences:** Example apps per framework run in CI. Bindings stay thin over `hyper-js`.
+- **Decision:** All npm packages are safe to import on servers and edge runtimes. `@openpurchase/react` (P0) supports RSC and hydration without mismatch; Vue (P1), Angular and Svelte (P2) follow. Payment UI still runs only in the browser, in our iframes (doc 27).
+- **Consequences:** Example apps per framework run in CI. Bindings stay thin over `js`.
 
 ### ADR-022 · Anti-corruption layer for the backend contract — accepted
 - **Context:** The backend contract changes often. The SDK flows also change often.
@@ -77,21 +77,31 @@ Format: **Context → Decision → Consequences**. Status: `accepted` | `propose
 
 ### ADR-024 · Own HTTP client over `HttpPort` instead of openapi-fetch — accepted
 - **Context:** Core must run unchanged on web and React Native, with no DOM types (doc 17 §3). openapi-fetch builds `Request` / `Response` / `Headers` objects and calls the global `fetch`.
-- **Decision:** `@hyperswitch/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`). Response bodies are read by Zod readers typed by the wire types. Wire types and endpoint paths are checked against the spec (ADR-025).
+- **Decision:** `@openpurchase/core` sends plain-data requests through `HttpPort` with a small client of its own (`core/api/http/api-client.ts`). Response bodies are read by Zod readers typed by the wire types. Wire types and endpoint paths are checked against the spec (ADR-025).
 - **Consequences:** One less runtime dependency in core. The client is about 130 lines that we own. If core ever drops React Native support, openapi-fetch can replace it behind the same `createApiClient` interface.
 
 ### ADR-025 · Hand-written wire types, checked against the OpenAPI spec — accepted
 - **Context:** Wire types were generated from the pinned backend spec, and readers were bound to them. The SDK also needs fields that the spec does not have yet: backend changes developed in parallel, and endpoints the spec misses (SDK config, `calculate_tax`). Generated files cannot be edited, and pinning an unreleased spec blocks wire-sync.
-- **Decision:** Wire types are hand-written in `core/api/wire`, with only the fields the SDK uses. The private `@hyperswitch/wire` package generates types from the pinned spec and checks every wire type and endpoint against them in `pnpm check` (doc 28 §3.1). A field or endpoint the spec does not have is optional and listed in a `…NotInSpec` type with its backend PR; the check fails when an unlisted one appears, a listed one lands in the spec, or a type differs.
-- **Consequences:** Working ahead of the backend is one optional field plus one list entry. Drift is still a compile error, named by field. `@hyperswitch/wire` is no longer published and core has no dependency on it. Considered: spec overlays (more ceremony), pinning to a backend commit (blocks wire-sync), and hand-written types without a check (drift found only at runtime).
+- **Decision:** Wire types are hand-written in `core/api/wire`, with only the fields the SDK uses. The private `@openpurchase/hyperswitch-wire` package generates types from the pinned spec and checks every wire type and endpoint against them in `pnpm check` (doc 28 §3.1). A field or endpoint the spec does not have is optional and listed in a `…NotInSpec` type with its backend PR; the check fails when an unlisted one appears, a listed one lands in the spec, or a type differs.
+- **Consequences:** Working ahead of the backend is one optional field plus one list entry. Drift is still a compile error, named by field. `@openpurchase/hyperswitch-wire` is no longer published and core has no dependency on it. Considered: spec overlays (more ceremony), pinning to a backend commit (blocks wire-sync), and hand-written types without a check (drift found only at runtime).
 
 ### ADR-026 · Core as a git submodule, not npm packages — accepted
 - **Context:** Publishing core to npm means a release (or a preview/canary pipeline) before every core change reaches the SDKs. Core has only two consumers, web and React Native, both owned by us.
-- **Decision:** `hyperswitch-sdk-core` is included in the web and RN repos as a git submodule at `core/`. Its packages are private and never published. In the web repo, `core/packages/*` and `core/tooling/*` are pnpm workspace packages, so core resolves as `workspace:*` and the shared presets are used in place. After each push to core `main`, the `bump-consumers` workflow opens a PR in each consumer that moves the pointer. Published merchant packages bundle the core code they use (`hyper-js`: error classes and a `.d.ts` roll-up).
+- **Decision:** `hyperswitch-sdk-core` is included in the web and RN repos as a git submodule at `core/`. Its packages are private and never published. In the web repo, `core/packages/*` and `core/tooling/*` are pnpm workspace packages, so core resolves as `workspace:*` and the shared presets are used in place. After each push to core `main`, the `bump-consumers` workflow opens a PR in each consumer that moves the pointer. Published merchant packages bundle the core code they use (`js`: error classes and a `.d.ts` roll-up).
 - **Consequences:** A core change reaches web in one bump PR, with no release. Each SDK pins an exact, reviewed core commit. Contributors clone with `--recurse-submodules` and commit core before the pointer. Core no longer has semver or a changelog; its git history is the record. Supersedes ADR-016 and the npm parts of ADR-023.
 
 ### ADR-027 · API origins are fixed at build time — accepted
 - **Context:** `apiBaseUrl` comes from the merchant page, which is not trusted with secrets. If any https origin were accepted, a script on that page could point the controller at its own server and receive the credential and, from M1, card data collected by our own frames (doc 09 T15). Stripe.js, Adyen, Braintree and Checkout.com all tie the API endpoint to the key or a fixed list.
-- **Decision:** `apiBaseUrl` must be one of the build's `HS_API_ORIGINS`; the loader checks it and the controller checks it again. Development builds also allow `http://localhost` for the playground mock backend.
-- **Consequences:** The hosted SDK cannot be used with a self-hosted backend; self-hosters build the SDK with their own `HS_API_ORIGINS` (doc 19 §4). `apiBaseUrl` only chooses among the build's origins.
+- **Decision:** `apiBaseUrl` must be one of the build's `OP_API_ORIGINS`; the loader checks it and the controller checks it again. Development builds also allow `http://localhost` for the playground mock backend.
+- **Consequences:** The hosted SDK cannot be used with a self-hosted backend; self-hosters build the SDK with their own `OP_API_ORIGINS` (doc 19 §4). `apiBaseUrl` only chooses among the build's origins.
+
+### ADR-028 · Product name OpenPurchase — accepted
+- **Context:** The SDK is open source and may support other backends later, so its product name should not be the backend's name; renaming is free before the first public release.
+- **Decision:** The product is named OpenPurchase (npm scope `@openpurchase`, `window.OpenPurchase`, `loadOpenPurchase()`, `OpenPurchaseError`, `openpurchase.js`, `openpurchase.*` telemetry, `OP_*` build variables). Names that describe the Hyperswitch backend keep "hyperswitch" (backend API types in `@openpurchase/hyperswitch-wire`, API origins, `X-Client-Source` values, backend env vars).
+- **Consequences:** Breaking rename of every public name before first publish. The npm scope and GitHub org must be claimed. A formal trademark search, the repo renames, and the hosting domains (default SDK origin and docs URL still point at hyperswitch.io) are follow-ups. Considered: OpenCheckout (clearest, but the `@opencheckout` npm scope is already claimed), OpenPay (used by three payments companies), UnifiedOpenPay / OpenXPurchase / OpenXCheckout (contain other brands; OpenXCheckout is one letter from the claimed `@opencheckout` scope, a typosquatting risk).
+
+### ADR-029 · Hyperswitch is the only backend for now; backend-agnostic support is deferred — accepted
+- **Context:** Making the SDK work with other backends was evaluated; it is feasible but multi-month, and PCI SAQ-A rules mean card capture differs per backend.
+- **Decision:** Build against Hyperswitch only, following the current docs, while keeping every Hyperswitch-specific piece (wire types, readers, endpoints, credential format, Superposition decoding, `next_action` parsing, request-body mapping) behind the API layer (`PaymentsGateway`); the engine and UI use SDK-owned domain types; the engine owns the lifecycle and safety logic (no confirm auto-retry, reconciliation, the unknown outcome); the engine receives its gateway instead of constructing it. Revisit when a concrete second backend is requested or before GA.
+- **Consequences:** Recorded direction for later: build-time backend adapters (one SDK build per backend, a separate origin per adapter, no merchant-supplied backend URLs), adapters as platform-neutral packages in core so React Native can reuse them, adapters translate while the engine runs the flow, and new adapters arrive by pull request with conformance tests. Reference ADR-001 (Hyperswitch backend fixed) as still in force for now.
 

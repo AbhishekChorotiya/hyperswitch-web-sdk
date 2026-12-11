@@ -62,7 +62,7 @@ Every fallback emits `contract.unknown_value { location, value }`. Enum values a
 
 The SDK's wire types (`core/api/wire/*.ts`, `snake_case`, suffix `Wire`) are **written by hand** and list only the fields the SDK reads or sends. They are the source of truth for the SDK. The backend OpenAPI spec is a **check** (ADR-025):
 
-- `@hyperswitch/wire` (private, never published) generates types from the spec pinned in `packages/wire/backend.json`, and `packages/wire/src/checks/` compares every SDK wire type and every endpoint with them. `pnpm check` runs it.
+- `@openpurchase/hyperswitch-wire` (private, never published) generates types from the spec pinned in `packages/wire/backend.json`, and `packages/wire/src/checks/` compares every SDK wire type and every endpoint with them. `pnpm check` runs it.
 - A field whose spec type does not fit the SDK type fails: `differs: intent_data.amount`. This covers renamed, retyped and newly nullable fields.
 - A field the spec does not have must be **optional** and listed in the type's `…NotInSpec` list with the backend PR, for example `| "intent_data.routed_connector" // juspay/hyperswitch#9876`. A missing entry fails (`not in spec, add it…`).
 - When the spec gets the field, the check fails until the entry is removed (`in spec now, remove it…`). So the list is always exactly "what we use that is not released yet, or missing from the spec".
@@ -101,7 +101,7 @@ export function buildConfirmRequest(ctx: ConfirmContext): PaymentsRequestWire {
 ## 5. Backend versions
 
 - There is no runtime feature detection. The SDK uses an endpoint or field once every backend in the support window has it.
-- **Support window:** each SDK release supports backend releases from the **last 12 months**. Older self-hosted backends use a pinned SDK version (`/vX.Y.Z/hyper.js`). The compatibility matrix is published with every release.
+- **Support window:** each SDK release supports backend releases from the **last 12 months**. Older self-hosted backends use a pinned SDK version (`/vX.Y.Z/openpurchase.js`). The compatibility matrix is published with every release.
 
 ## 6. Making SDK flow changes easy
 
@@ -157,7 +157,7 @@ Registries are typed as `Record<Name, Definition>`, so a missing entry is a comp
 
 | Check | When | What it does |
 |---|---|---|
-| **Wire sync bot** | nightly + on each backend release tag | Pins the latest backend release, regenerates the spec types in `@hyperswitch/wire`, and opens a PR "chore(wire): sync to backend X". **The spec check (§3.1) names every SDK wire type that no longer matches**, and every `…NotInSpec` entry that has landed. v1 today; v2 when the SDK uses it |
+| **Wire sync bot** | nightly + on each backend release tag | Pins the latest backend release, regenerates the spec types in `@openpurchase/hyperswitch-wire`, and opens a PR "chore(wire): sync to backend X". **The spec check (§3.1) names every SDK wire type that no longer matches**, and every `…NotInSpec` entry that has landed. v1 today; v2 when the SDK uses it |
 | **Relevant-change filter** (planned) | same PR | An `oasdiff` changelog filtered to the **contract manifest**: the endpoints and fields the SDK actually uses |
 | **Contract manifest** | generated at build | JSON Schema of every reader schema (Zod v4 `z.toJSONSchema`) + every contributor's output type + endpoint list. Source: `CONTRACT` in `core/api/contract.ts`. Committed as `packages/wire/contract-manifest.json` (`pnpm contract`); CI fails when it is stale (`pnpm contract:check`). Contributors are added with the request composer's first real contributors (M1) |
 | **Live contract smoke test** | nightly | Runs the readers against the backend sandbox, including endpoints missing from the OpenAPI spec (SDK config, `calculate_tax`). Catches undocumented changes |
@@ -187,5 +187,5 @@ Registries are typed as `Record<Name, Definition>`, so a missing entry is a comp
 
 ## 9. Ownership
 
-- `core/api`, `@hyperswitch/wire` and `contract-manifest.json` have CODEOWNERS from the SDK team, plus a named backend reviewer for contract PRs.
+- `core/api`, `@openpurchase/hyperswitch-wire` and `contract-manifest.json` have CODEOWNERS from the SDK team, plus a named backend reviewer for contract PRs.
 - Each wire-sync PR is triaged within one working day: merge (no impact), fix (impact), or open a backend issue (unintended break).

@@ -121,7 +121,7 @@ const startSession = async (): Promise<void> => {
     });
   } catch (error) {
     if (error instanceof IntegrationError) show(`IntegrationError ${error.code}: ${error.message}`);
-    else if (isOpenPurchaseError(error)) show({ hyperError: error });
+    else if (isOpenPurchaseError(error)) show({ openPurchaseError: error });
     else show(String(error));
   }
 };

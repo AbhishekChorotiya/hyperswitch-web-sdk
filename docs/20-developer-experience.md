@@ -17,7 +17,7 @@ pnpm ssr:smoke  # import every built package in plain Node (after pnpm build)
 git submodule update --remote core   # move core/ to the latest core main, then commit `core`
 
 # inside core/ (the core repo)
-pnpm --filter @hyperswitch/wire generate   # regenerate the spec types the wire check uses; wire-sync runs it nightly
+pnpm --filter @openpurchase/hyperswitch-wire generate   # regenerate the spec types the wire check uses; wire-sync runs it nightly
 pnpm contract   # rebuild contract-manifest.json (pnpm contract:check in CI)
 
 # later
@@ -48,9 +48,9 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, â€
 | TypeScript strict (+ `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `isolatedDeclarations` for packages) | correctness, fast declaration emit |
 | ESLint flat + typescript-eslint `strict-type-checked` + `@typescript-eslint/naming-convention` | style ([04](./04-naming-conventions.md)) |
 | `eslint-plugin-boundaries` (`dependency-cruiser` planned) | architecture rules |
-| `@repo/eslint-plugin` (ours, rules prefixed `hyperswitch/`) | security and architecture rules below |
+| `@repo/eslint-plugin` (ours, rules prefixed `openpurchase/`) | security and architecture rules below |
 | Prettier | formatting |
-| size-limit | size tracking (hard limit for `hyper.js`) |
+| size-limit | size tracking (hard limit for `openpurchase.js`) |
 | Storybook (M1) | component development, a11y checks |
 | publint, Are The Types Wrong | package exports, `'use client'` directives |
 | Renovate | dependency updates |
@@ -87,14 +87,14 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, â€
 - [ ] Security checklist ([09 Â§10](./09-security-and-privacy.md#10-pr-security-checklist)) if frames, protocol, URLs, telemetry, builders or forms are touched.
 - [ ] Telemetry events for new states and errors.
 - [ ] Public API change â†’ API report, docs, changeset, two approvals.
-- [ ] Size report reviewed (`hyper.js` limit passes; >10% growth explained).
+- [ ] Size report reviewed (`openpurchase.js` limit passes; >10% growth explained).
 - [ ] Fixtures added for new endpoints and configs.
 - [ ] `/docs` updated when behaviour or contracts change.
 
 ## 4. Debugging
 
 - `logLevel: 'debug'` prints protocol traffic (type, direction, size; **no payloads**) and flow transitions with timing.
-- In development builds, `globalThis.__HYPERSWITCH_DEVTOOLS__` in each frame shows its store snapshots. It is not present in production.
+- In development builds, `globalThis.__OPENPURCHASE_DEVTOOLS__` in each frame shows its store snapshots. It is not present in production.
 
 ## 5. How-to guides (in `CONTRIBUTING.md`)
 
@@ -102,7 +102,7 @@ pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, â€
 1. Builder in `core/payment-methods/<type>.ts` (variant skeleton + reference to the Rust struct).
 2. Register it.
 3. Add field-kind semantics if needed.
-4. Icon and strings in `@hyperswitch/assets`.
+4. Icon and strings in `@openpurchase/assets`.
 5. Fixtures.
 
 The UI comes from the form schema. A custom view is needed only when the method needs special UI.

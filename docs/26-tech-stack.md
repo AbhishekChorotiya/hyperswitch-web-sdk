@@ -47,7 +47,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | Merchant style sanitizer | **@csstools/css-tokenizer** | ~135M | Frames |
 | Telemetry attribute names | **@opentelemetry/semantic-conventions** | ~160M | Core |
 | Error reporting (optional) | **@sentry/react** (SDK frames only) | ~44M | Frames |
-| Merchant page loader (`hyper.js`) | **No framework** (vanilla TypeScript) | – | Merchant page |
+| Merchant page loader (`openpurchase.js`) | **No framework** (vanilla TypeScript) | – | Merchant page |
 
 **Why the loader stays framework-free:** the loader runs on the merchant's page, next to the merchant's own framework. Shipping React there could clash with the merchant's React version and would add weight to every page. The loader only creates iframes and passes messages, so it does not need a framework. This choice is about isolation, not bundle size.
 
@@ -55,7 +55,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 
 **Why React:**
 - It is the most widely used UI library. Contributors know it, and AI assistants write the best code for it.
-- **The React Native team uses React too.** Hooks that bind the core to UI (`useSessionSnapshot`, `useFormField`, `useNextActionView`) can be shared through a small package (`@hyperswitch/core-react`, [17](./17-shared-core-and-react-native.md)). Only the visual components differ per platform.
+- **The React Native team uses React too.** Hooks that bind the core to UI (`useSessionSnapshot`, `useFormField`, `useNextActionView`) can be shared through a small package (`@openpurchase/core-react`, [17](./17-shared-core-and-react-native.md)). Only the visual components differ per platform.
 - It has the largest ecosystem for accessibility, forms, testing and Storybook.
 - **React Compiler** (stable since 1.0) memoizes automatically, so contributors don't hand-write `useMemo` / `useCallback`.
 - React 19's `preconnect` / `preinit` APIs and `useSyncExternalStore` (with a server snapshot) make the merchant-side React bindings SSR-friendly ([27](./27-frameworks-ssr-ssg.md)).
@@ -91,15 +91,15 @@ We use it for: `TextField`, `NumberField`, `Select`, `ComboBox` (searchable coun
 ## 5. Styling: Tailwind CSS v4 + tailwind-variants
 
 - **Tailwind v4** generates static CSS at build time, so there is no runtime styling engine and no `'unsafe-inline'` in our CSP.
-- Tailwind v4 is built on **CSS custom properties**. Its `@theme` block is generated from our DTCG tokens by Style Dictionary, so every utility (`bg-surface`, `text-primary`, `rounded-control`) resolves to a public token variable (`--hs-color-surface-default`). Merchant token overrides therefore restyle everything automatically.
+- Tailwind v4 is built on **CSS custom properties**. Its `@theme` block is generated from our DTCG tokens by Style Dictionary, so every utility (`bg-surface`, `text-primary`, `rounded-control`) resolves to a public token variable (`--op-color-surface-default`). Merchant token overrides therefore restyle everything automatically.
 - **tailwind-variants** defines component variants and slots in one typed object (`size`, `state`, `layout`).
 - Assistants write Tailwind fluently, and it keeps style next to markup, which makes review easy.
 
 **How merchant `parts` overrides win:** we use CSS **cascade layers**, in this order:
 ```css
-@layer hs.base, hs.components, hs.utilities, hs.theme, hs.merchant;
+@layer op.base, op.components, op.utilities, op.theme, op.merchant;
 ```
-Sanitized merchant `parts` rules go into `hs.merchant`, which beats Tailwind utilities without `!important` ([16 §3.3](./16-theming-localization-accessibility.md#33-delivery-inside-frames)).
+Sanitized merchant `parts` rules go into `op.merchant`, which beats Tailwind utilities without `!important` ([16 §3.3](./16-theming-localization-accessibility.md#33-delivery-inside-frames)).
 
 **Considered:** CSS Modules (fine, but more files and less AI fluency), runtime CSS-in-JS such as Emotion or styled-components (runtime cost and CSP conflicts), vanilla-extract / Panda (good, smaller communities).
 
@@ -120,7 +120,7 @@ There are two kinds of state, and each gets the tool built for it:
 - Framework-agnostic and works on React Native.
 
 **Zustand v5:**
-- `zustand/vanilla` `createStore` has **no React dependency**, so it can live in `@hyperswitch/core`. React and RN bind with `useStore(store, selector)`.
+- `zustand/vanilla` `createStore` has **no React dependency**, so it can live in `@openpurchase/core`. React and RN bind with `useStore(store, selector)`.
 - It is the most widely used small store, has a tiny API, and AI writes it well.
 
 **Considered:** Redux Toolkit (heavier and more boilerplate for per-frame state), Jotai (atom sprawl makes ownership unclear), MobX (implicit reactivity is harder to review), our own store (more code with no benefit).
@@ -165,7 +165,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 ## 9. Backend types and HTTP: hand-written, checked against OpenAPI
 
 - **Wire types are hand-written** in `core/api/wire/` and list only the fields the SDK uses (ADR-025). That covers endpoints the spec misses (SDK config, `calculate_tax`) and backend changes that are not released yet, in the same way.
-- The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates types from the pinned spec inside the private `@hyperswitch/wire` package, which only **checks** our wire types and endpoints against them (doc 28 §3.1). A backend change shows up as a failing check that names the field.
+- The backend publishes OpenAPI specs (`api-reference/v1/openapi_spec_v1.json`, `v2/openapi_spec_v2.json`). **openapi-typescript** generates types from the pinned spec inside the private `@openpurchase/hyperswitch-wire` package, which only **checks** our wire types and endpoints against them (doc 28 §3.1). A backend change shows up as a failing check that names the field.
 - **HTTP client: our own, small** (`core/api/http/api-client.ts`, about 130 lines, ADR-024). It sends plain-data requests through `HttpPort` (doc 28 §6.3).
   - **Considered: openapi-fetch.** Rejected during M0: it needs the Fetch API globals (`Request`, `Response`, `Headers`), which core cannot assume (doc 17 §3: no DOM types, and React Native's `fetch` differs). Our readers parse responses with Zod anyway, so its typed responses would add little.
 - Our confirm **builders** decide which fields we send (allowlist, [10](./10-backend-api-contracts.md)); the spec only checks their types.
@@ -207,7 +207,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 | Components | Storybook (React + Vite) with the a11y and interactions addons |
 | Mock backend | A small Node server in the playground ([18 §3](./18-testing-readiness.md#3-mock-backend)); MSW for tests |
 | Tests (later) | Vitest, Testing Library (React), axe-core, Playwright |
-| Bundle size | size-limit (hard limit for `hyper.js`, prints every artifact's size); a bundle visualizer later |
+| Bundle size | size-limit (hard limit for `openpurchase.js`, prints every artifact's size); a bundle visualizer later |
 | Dead code | knip |
 | Versioning | Changesets |
 | Dependency updates | Renovate (pnpm catalogs, 3-day release delay) |
@@ -227,8 +227,8 @@ Choosing mainstream libraries is half of it. The repositories also make the conv
 
 ## 14. React Native (mobile team)
 
-- **Shared unchanged:** `@hyperswitch/core` (XState machines, Zustand stores, TanStack form core, Zod schemas, rules, FormatJS messages) and `@hyperswitch/assets`.
-- **Shared hooks:** `@hyperswitch/core-react` (React bindings for core). It works in React DOM and React Native.
+- **Shared unchanged:** `@openpurchase/core` (XState machines, Zustand stores, TanStack form core, Zod schemas, rules, FormatJS messages) and `@openpurchase/assets`.
+- **Shared hooks:** `@openpurchase/core-react` (React bindings for core). It works in React DOM and React Native.
 - **Per platform:** visual components (RN components vs React DOM + React Aria) and native providers (secure input, PassKit / Google Pay, 3DS SDK).
 - Tokens: Style Dictionary emits CSS variables / Tailwind theme for web and JS objects for RN from the same DTCG files.
 

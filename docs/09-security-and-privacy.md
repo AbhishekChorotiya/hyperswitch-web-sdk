@@ -31,7 +31,7 @@ Security is the top priority. The code is open source, so we assume attackers re
 | T12 | Credential replay | Server session expiry; credential kept out of URLs, storage and telemetry |
 | T13 | Reverse tab-nabbing | `noopener` popups unless the flow needs the opener, and then origin-checked messages |
 | T14 | Resource exhaustion | Bounded polling and retries with `AbortSignal` |
-| T15 | Script on the merchant page points `apiBaseUrl` at its own server, so our frames send it the credential and CHD | `apiBaseUrl` must be one of the build's `HS_API_ORIGINS`, checked again in the controller (ADR-027); CSP `connect-src` (§5) |
+| T15 | Script on the merchant page points `apiBaseUrl` at its own server, so our frames send it the credential and CHD | `apiBaseUrl` must be one of the build's `OP_API_ORIGINS`, checked again in the controller (ADR-027); CSP `connect-src` (§5) |
 
 ## 3. PCI DSS
 
@@ -63,7 +63,7 @@ connect-src <api origins> <telemetry endpoint> <wallet API origins>;
 frame-src <api origins> https:;                     # ACS/DDC/PSP pages are arbitrary HTTPS origins
 form-action https:;                                 # 3DS creq POST
 base-uri 'none'; object-src 'none';
-require-trusted-types-for 'script'; trusted-types hyperswitch;
+require-trusted-types-for 'script'; trusted-types openpurchase;
 report-to csp;
 ```
 
@@ -88,7 +88,7 @@ All URLs pass `core/lib/url-policy.ts`:
 
 | Use | Rule |
 |---|---|
-| `returnUrl` (merchant or server default) | Valid URL. `https:`; `http:` only for `localhost` / `127.0.0.1`. Custom app schemes only if listed in `Hyper` option `allowedAppSchemes` (webviews). No credentials. ≤ 2048 characters. |
+| `returnUrl` (merchant or server default) | Valid URL. `https:`; `http:` only for `localhost` / `127.0.0.1`. Custom app schemes only if listed in `OpenPurchase` option `allowedAppSchemes` (webviews). No credentials. ≤ 2048 characters. |
 | `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials. Logged as origin only. |
 | URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment. |
 | Font sources | `https:` on an allowlisted host |

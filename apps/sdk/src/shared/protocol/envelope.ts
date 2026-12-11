@@ -27,7 +27,7 @@ export const envelopeSchema = z.object({
 
 const optionalString = z.exactOptional(z.string().check(z.maxLength(256)));
 
-const hyperErrorSchema = z.object({
+const openPurchaseErrorSchema = z.object({
   type: z.string(),
   code: z.string(),
   message: z.string().check(z.maxLength(512)),
@@ -43,7 +43,7 @@ export const errorPayloadSchema = z.object({
     code: z.string(),
     message: z.string(),
     name: z.optional(z.string()),
-    hyperError: z.exactOptional(hyperErrorSchema),
+    openPurchaseError: z.exactOptional(openPurchaseErrorSchema),
   }),
 });
 

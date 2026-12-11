@@ -22,7 +22,7 @@ The browser's only real isolation boundary is the **origin**. So secrets and car
 │ handleNextAction · refresh · events                                                 │
 └──────────────────────────────────────────┬─────────────────────────────────────────┘
                                            ▼
-┌──────────────────────── Session engine (@hyperswitch/core) ────────────────────────┐
+┌──────────────────────── Session engine (@openpurchase/core) ───────────────────────┐
 │ session machine · gateways (v1/v2) · form compiler · payment-method registry ·      │
 │ confirm pipeline · next-action resolvers · wallet orchestration · telemetry         │
 └───────────────┬───────────────────────────────────────────────┬────────────────────┘
@@ -38,8 +38,8 @@ The browser's only real isolation boundary is the **origin**. So secrets and car
 
 ```
 ┌────────────────────────── Merchant page (host origin; untrusted for secrets) ─────────────────────────┐
-│ hyper.js (Loader)                                                                                      │
-│  • public API objects (Hyper, PaymentSession proxy, Elements, Element)                                 │
+│ openpurchase.js (Loader)                                                                               │
+│  • public API objects (OpenPurchase, PaymentSession proxy, Elements, Element)                          │
 │  • creates/positions iframes, emits merchant events, performs validated top-level navigation           │
 │  • wallet sheet bridge for headless `session.wallets.start()` (Apple Pay / Google Pay)                 │
 │                                                                                                        │
@@ -88,9 +88,9 @@ Threat model: [09](./09-security-and-privacy.md).
 ```
 surfaces (web UI / RN UI / loader API)      ← platform-specific
 runtime (frame bootstraps, protocol, providers, ports impl)  ← platform-specific
-session engine features (session, forms, confirm, next-action, wallets, telemetry) ← @hyperswitch/core
-domain (money, status, payment methods, card brands, validation) ← @hyperswitch/core
-ports (interfaces)                                              ← @hyperswitch/core
+session engine features (session, forms, confirm, next-action, wallets, telemetry) ← @openpurchase/core
+domain (money, status, payment methods, card brands, validation) ← @openpurchase/core
+ports (interfaces)                                              ← @openpurchase/core
 ```
 
 Dependencies point downward only, and lint enforces it ([03 §5](./03-repository-and-folder-structure.md#5-dependency-rules)).
@@ -141,16 +141,16 @@ There is one build. The engine picks `V1Gateway` or `V2Gateway` from the credent
 
 ```
 hyperswitch-sdk-core     (new; pnpm + Turborepo workspace, doc 29; a git submodule of the SDK repos)
-  packages/core            @hyperswitch/core        engine, domain, forms, api, telemetry (TS, no DOM, no React)
-  packages/core-react      @hyperswitch/core-react  React hooks over core (web frames and React Native)
-  packages/assets          @hyperswitch/assets      locales (ICU), design tokens (DTCG), ISO 3166-2 subdivisions, icons
-  packages/wire            @hyperswitch/wire        private: checks core's wire types against the OpenAPI spec
+  packages/core            @openpurchase/core              engine, domain, forms, api, telemetry (TS, no DOM, no React)
+  packages/core-react      @openpurchase/core-react        React hooks over core (web frames and React Native)
+  packages/assets          @openpurchase/assets            locales (ICU), design tokens (DTCG), ISO 3166-2 subdivisions, icons
+  packages/wire            @openpurchase/hyperswitch-wire  private: checks core's wire types against the OpenAPI spec
 
 hyperswitch-web-sdk      (new; pnpm + Turborepo workspace, doc 29)
   core/                    git submodule → hyperswitch-sdk-core
   apps/sdk                 loader + controller + elements + overlay (CDN artifact)
   apps/playground          demo merchant + scripted mock backend
-  packages/hyper-js        @hyperswitch/hyper-js    loadHyper() + public types (SSR-safe)
+  packages/js              @openpurchase/js         loadOpenPurchase() + public types (SSR-safe)
   packages/react, vue, angular, svelte              merchant bindings (doc 27)
   examples/*               Next.js, React Router, Vite, Nuxt, SvelteKit, Angular, Astro, plain HTML
   docs/                    these design docs
@@ -207,7 +207,7 @@ Full reasoning: [26](./26-tech-stack.md). SSR / SSG / framework support: [27](./
 
 | NFR | Target |
 |---|---|
-| `hyper.js` (merchant page) | ≤ 15 kB compressed (other artifacts are tracked, not capped: [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails)) |
+| `openpurchase.js` (merchant page) | ≤ 15 kB compressed (other artifacts are tracked, not capped: [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails)) |
 | SSR / SSG | All npm packages import safely on the server; zero hydration mismatches ([27](./27-frameworks-ssr-ssg.md)) |
 | Session ready (p75, warm CDN, 4G) | ≤ 800 ms after `initPaymentSession` |
 | Element ready after mount (p75) | ≤ 1.2 s cold, ≤ 400 ms when the session is already ready |

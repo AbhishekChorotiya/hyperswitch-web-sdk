@@ -7,7 +7,7 @@
 3. **Flows are explicit finite state machines.** Session, confirm, next action and field state have named states, with pure transitions and effects described as data.
 4. **Derive, don't store.** Computed values are selectors.
 5. **Sensitive data is local and short-lived.** Card input lives only in the secure field's component state. It is copied into a request during `collect` and dropped after the call.
-6. **Framework-agnostic.** Stores and machines are in `@hyperswitch/core`, and UI frameworks only bind to them.
+6. **Framework-agnostic.** Stores and machines are in `@openpurchase/core`, and UI frameworks only bind to them.
 
 These are the patterns of unidirectional data flow (Flux/Elm architecture) and statecharts (Harel). We use **XState v5** for flows and **Zustand** (`zustand/vanilla`) for readable data, both framework-agnostic ([26 §6](./26-tech-stack.md#6-state-xstate-for-flows-zustand-for-data)).
 
@@ -62,7 +62,7 @@ export function createSnapshotStore(initial: SessionSnapshot) {
 - Owners export only the read-only view plus intent functions. `setState` never leaves the owning module.
 - Machines publish to stores: a machine's state changes are projected into the snapshot store, so readers never reach into actors.
 - Bindings:
-  - React / React Native: `useStore(store, selector)` from `zustand` and `useSelector(actor, selector)` from `@xstate/react`, wrapped in `@hyperswitch/core-react` hooks.
+  - React / React Native: `useStore(store, selector)` from `zustand` and `useSelector(actor, selector)` from `@xstate/react`, wrapped in `@openpurchase/core-react` hooks.
   - Merchant bindings for other frameworks: `subscribe` + `getSnapshot` ([27](./27-frameworks-ssr-ssg.md)).
   - Vanilla JS: `subscribe`.
 - **Form values** are held by one TanStack `FormApi` per rendered form, created through `createFormController(schema)` ([26 §7](./26-tech-stack.md#7-forms-tanstack-form)). The element owns it; the engine reads it only through `form.collect`.

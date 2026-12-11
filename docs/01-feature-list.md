@@ -7,15 +7,15 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 
 | ID | Feature | Pri | Notes |
 |---|---|---|---|
-| A1 | `Hyper(publishableKey, options)` | P0 | The key prefix (`pk_dev_`, `pk_integ_`, `pk_snd_`, `pk_prd_`) selects the default API origin |
+| A1 | `OpenPurchase(publishableKey, options)` | P0 | The key prefix (`pk_dev_`, `pk_integ_`, `pk_snd_`, `pk_prd_`) selects the default API origin |
 | A2 | Independent instances, no global singleton | P0 | |
 | A3 | `profileId` (required for v2) | P0 | |
 | A4 | Self-hosting: SDK origin and API origins at build time; `apiBaseUrl` picks one of the build's API origins (ADR-027) | P0 | HTTPS only |
 | A5 | Early connection setup (preconnect to the API and SDK origins, prefetch the controller) | P0 | |
 | A6 | Secure-context check (HTTPS or localhost) | P0 | |
 | A7 | Merchant console logging (`logLevel`) | P0 | Redacted |
-| A8 | npm loader `@hyperswitch/hyper-js` with public types | P0 | The script itself always loads from the CDN. Safe to import on the server |
-| A9 | React bindings `@hyperswitch/react` (RSC / SSR ready) | P0 | [27](./27-frameworks-ssr-ssg.md) |
+| A8 | npm loader `@openpurchase/js` with public types | P0 | The script itself always loads from the CDN. Safe to import on the server |
+| A9 | React bindings `@openpurchase/react` (RSC / SSR ready) | P0 | [27](./27-frameworks-ssr-ssg.md) |
 | A10 | SSR, SSG and edge-runtime safe packages; no hydration mismatch; resource hints | P0 | [27](./27-frameworks-ssr-ssg.md) |
 | A11 | Vue / Nuxt bindings | P1 | |
 | A12 | Angular, Svelte bindings; web components | P2 | |
@@ -24,7 +24,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 
 | ID | Feature | Pri |
 |---|---|---|
-| B1 | `hyper.initPaymentSession({ clientSecret \| sdkAuthorization })` | P0 |
+| B1 | `openPurchase.initPaymentSession({ clientSecret \| sdkAuthorization })` | P0 |
 | B2 | `session.paymentMethods`: available methods with networks, banks, save capability and experiences | P0 |
 | B3 | `session.savedPaymentMethods`: masked saved methods, default and last-used flags, CVC requirement | P0 |
 | B4 | `session.payment`: read-only summary (amount, currency, kind, status, merchant name) | P0 |
@@ -34,7 +34,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 | B8 | `nextActionUi: 'merchant'`: next-action views for merchants who render their own screens | P1 |
 | B9 | `session.handleNextAction()` after a server-side confirm | P1 |
 | B10 | `session.refresh()` after the merchant updated the payment on its server | P0 |
-| B11 | `hyper.retrievePayment()` on the return page | P0 |
+| B11 | `openPurchase.retrievePayment()` on the return page | P0 |
 | B12 | Session events: `statuschange`, `paymentmethodschange`, `nextaction`, `expire`, `error` | P0 |
 
 ## C. Payment element
@@ -74,7 +74,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 
 | ID | Feature | Pri |
 |---|---|---|
-| E1 | `hyper.initPaymentMethodSession()` → secure fields → `session.tokenize()` (v2) | P0 |
+| E1 | `openPurchase.initPaymentMethodSession()` → secure fields → `session.tokenize()` (v2) | P0 |
 | E2 | Setup payments (zero amount / mandate) through the normal payment session | P0 |
 | E3 | Next actions during tokenization (3DS) | P0 |
 
@@ -155,6 +155,6 @@ Every `NextActionData` variant in `api_models/src/payments.rs`:
 | K1 | Typed, redacted, OTel-style telemetry with flow correlation | P0 |
 | K2 | `X-Request-Id` + `traceparent` on every API call | P0 |
 | K3 | Strict CSP, Trusted Types, SRI for pinned versions | P0 |
-| K4 | Bundle size tracking in CI (hard limit only for `hyper.js`) | P0 |
+| K4 | Bundle size tracking in CI (hard limit only for `openpurchase.js`) | P0 |
 | K5 | Playground with a scripted mock backend | P0 |
 | K6 | Optional Sentry in SDK frames only | P1 |

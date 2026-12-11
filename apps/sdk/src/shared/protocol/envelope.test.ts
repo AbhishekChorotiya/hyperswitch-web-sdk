@@ -32,7 +32,7 @@ describe("envelopeSchema", () => {
 });
 
 describe("errorPayloadSchema", () => {
-  const hyperError = {
+  const openPurchaseError = {
     type: "card_error",
     code: "card_declined",
     message: "Card declined",
@@ -47,7 +47,14 @@ describe("errorPayloadSchema", () => {
     ],
     [
       "a OpenPurchaseError",
-      { error: { code: "card_declined", message: "m", name: "OpenPurchaseError", hyperError } },
+      {
+        error: {
+          code: "card_declined",
+          message: "m",
+          name: "OpenPurchaseError",
+          openPurchaseError,
+        },
+      },
     ],
   ])("accepts %s", (name, value) => {
     expect(errorPayloadSchema.safeParse(value).success).toBe(true);
@@ -57,13 +64,23 @@ describe("errorPayloadSchema", () => {
     ["a missing code", { error: { message: "m" } }],
     ["a missing message", { error: { code: "c" } }],
     [
-      "a hyperError without isRetryable",
-      { error: { code: "c", message: "m", hyperError: { ...hyperError, isRetryable: undefined } } },
+      "an openPurchaseError without isRetryable",
+      {
+        error: {
+          code: "c",
+          message: "m",
+          openPurchaseError: { ...openPurchaseError, isRetryable: undefined },
+        },
+      },
     ],
     [
-      "a message over 512 chars in hyperError",
+      "a message over 512 chars in openPurchaseError",
       {
-        error: { code: "c", message: "m", hyperError: { ...hyperError, message: "x".repeat(513) } },
+        error: {
+          code: "c",
+          message: "m",
+          openPurchaseError: { ...openPurchaseError, message: "x".repeat(513) },
+        },
       },
     ],
   ])("rejects %s", (name, value) => {

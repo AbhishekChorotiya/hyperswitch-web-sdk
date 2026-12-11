@@ -112,8 +112,8 @@ The merchant API follows **web platform conventions** first (they are what every
 
 - Event names: `<domain>.<object>.<action>`, lowercase with dots and underscores. Examples: `payment.confirm.started`, `http.client.request`, `three_ds.challenge.completed`. The full list is the typed catalog in [08 §5](./08-observability.md#5-event-catalog).
 - Attribute keys use OTel registry names where one exists: `http.request.method`, `http.response.status_code`, `url.template` (the route template, never the URL), `error.type`, `user_agent.original` (**never sent**, see doc 08), `browser.brands`, `browser.platform`, `session.id`.
-- SDK-specific attributes are namespaced `hyperswitch.*`: `hyperswitch.payment.id`, `hyperswitch.element.type`, `hyperswitch.flow.id`.
-- Metric names: `hyperswitch.<thing>.<unit-suffix>`, e.g. `hyperswitch.element.ready.duration` (unit `ms` in metadata, per OTel).
+- SDK-specific attributes are namespaced `openpurchase.*`: `openpurchase.payment.id`, `openpurchase.element.type`, `openpurchase.flow.id`.
+- Metric names: `openpurchase.<thing>.<unit-suffix>`, e.g. `openpurchase.element.ready.duration` (unit `ms` in metadata, per OTel).
 
 ## 9. HTTP headers we create
 
@@ -137,7 +137,7 @@ The **normal flow is written first, as if every browser, connector and backend b
  *
  * @see https://webkit.org/blog/14445/webkit-features-in-safari-17-0/
  * @remarks Remove when Safari < 17 is below 0.5% of Apple Pay sessions
- *   (metric: `hyperswitch.workaround.applied{name="safari16-apple-pay"}`).
+ *   (metric: `openpurchase.workaround.applied{name="safari16-apple-pay"}`).
  */
 export function withSafari16ApplePayBridge(runtime: WalletRuntime): WalletRuntime { … }
 ```

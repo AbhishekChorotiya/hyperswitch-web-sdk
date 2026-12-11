@@ -87,7 +87,7 @@ Loader                                                        Frame (SDK origin 
 
 ```
 Element (S)                                                         Controller (S)
-  const target = parent.frames[`hs-ctl-${controllerId}`]
+  const target = parent.frames[`op-ctl-${controllerId}`]
   const { port1, port2 } = new MessageChannel()
   target.postMessage({protocol:1,type:'link.hello',frameId,controllerId,linkNonce}, S, [port2]) ─►
                                                                     verify origin === S, controllerId matches,
@@ -133,11 +133,11 @@ interface Envelope<Type extends string, Payload> {
   flowId?: string;
   payload: Payload;
 }
-interface ErrorPayload { error: { code: string; message: string; name?: string; hyperError?: HyperError } }
+interface ErrorPayload { error: { code: string; message: string; name?: string; openPurchaseError?: OpenPurchaseError } }
 ```
 
 - `createRpcChannel(port, { name, incoming, outgoing, timeoutMs?, maxBytesByType?, onReject? })` (`shared/protocol/rpc-channel.ts`) gives typed `request(type, payload, { signal })`, `emit(type, payload)`, `handle(type, handler)`, `on(type, listener)` and `close()`. `incoming` and `outgoing` are `{ requests, events }` message sets (`messages/*.ts`, one per direction, for example `hostToController`): this side answers and accepts `incoming`, sends `outgoing`, and checks the peer's responses against `outgoing.requests`.
-- **Sensitivity in the type system** (`Sensitive` / `NoSensitive` live in `@hyperswitch/core/lib`):
+- **Sensitivity in the type system** (`Sensitive` / `NoSensitive` live in `@openpurchase/core/lib`):
 
 ```ts
 declare const sensitiveBrand: unique symbol;
@@ -152,7 +152,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 - Every inbound message is checked against the Zod schema registered for its `type`. Failures are dropped and logged as `security.message_rejected { channel, type, reason }`.
 - Errors thrown by a request handler cross the link as `ErrorPayload`, and only two kinds keep their data:
   - `IntegrationError` keeps its code and message and is rebuilt on the other side.
-  - A `HyperError` (a plain, customer-safe object) is passed through as is.
+  - An `OpenPurchaseError` (a plain, customer-safe object) is passed through as is.
   - Any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
 - An aborted `request()` rejects with the signal's `reason`, like `fetch`.
 - Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
@@ -166,7 +166,7 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 
 | Type | Dir | Payload / response |
 |---|---|---|
-| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks again that it is one of the build's API origins (ADR-027). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `HyperError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `HyperError` |
+| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks again that it is one of the build's API origins (ADR-027). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `OpenPurchaseError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `OpenPurchaseError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
@@ -233,7 +233,7 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 
 | Frame | `sandbox` | `allow` | Other |
 |---|---|---|---|
-| Controller | `allow-scripts allow-same-origin` | – | `name="hs-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
+| Controller | `allow-scripts allow-same-origin` | – | `name="op-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
 | Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"` |
 | Overlay | same as element | `payment; clipboard-write` | Popover API (`popover="manual"`) when supported, else `position: fixed` at max z-index |
 | Nested ACS/DDC/PSP | inherits overlay sandbox | – | `referrerpolicy="no-referrer"` |

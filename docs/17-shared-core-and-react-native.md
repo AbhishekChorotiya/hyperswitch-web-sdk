@@ -2,7 +2,7 @@
 
 ## 1. What is shared
 
-| Concern | `@hyperswitch/core` (shared) | Web | React Native |
+| Concern | `@openpurchase/core` (shared) | Web | React Native |
 |---|---|---|---|
 | Domain (money, status, payment methods, card brands) | ✓ | | |
 | Validation and masking | ✓ | | |
@@ -13,8 +13,8 @@
 | Next-action resolvers + poll policies | ✓ | Overlay / merchant presenters | Native presenter (+ 3DS SDK) |
 | Wallet token parsing, sheet requests, `sdk_next_action` routing | ✓ | Apple Pay JS / Google Pay JS runtimes | PassKit / Google Pay native runtimes |
 | Telemetry (catalog, redaction, batching) | ✓ | fetch (keepalive) transport | native HTTP transport |
-| Locales, design tokens, subdivisions, icons | `@hyperswitch/assets` | | |
-| React hooks over core | `@hyperswitch/core-react` | used by frames | used by RN screens |
+| Locales, design tokens, subdivisions, icons | `@openpurchase/assets` | | |
+| React hooks over core | `@openpurchase/core-react` | used by frames | used by RN screens |
 | UI components | ✗ | React DOM + React Aria + Tailwind | RN components |
 | Iframe protocol | ✗ | ✓ | – |
 
@@ -41,11 +41,11 @@ const result = await createSessionEngine(
   { publishableKey, credential, apiBaseUrl, locale, client, ports: { http, clock, device }, nextId, logger },
   { signal },
 );
-if (!result.ok) throw result.error;            // HyperError: network or server failure
+if (!result.ok) throw result.error;            // OpenPurchaseError: network or server failure
 const engine = result.value;                   // { snapshot: ReadableStore<SessionSnapshot>, destroy() }
 ```
 
-- Port interfaces are exported from `@hyperswitch/core/ports`. Provider interfaces get their own subpath when they are added.
+- Port interfaces are exported from `@openpurchase/core/ports`. Provider interfaces get their own subpath when they are added.
 - `createSessionEngine` resolves with `Result<SessionEngine>`. It rejects with `IntegrationError` for a bad credential.
 - In M0 the config takes the ports `http`, `clock` and `device`. The caller creates the telemetry logger and owns it. M0's `DevicePort` has only `browserName()` (for the client headers); `browser_info` data is added with confirm. The other ports (`storage`, `visibility`) and the providers are added in M1, when the features that use them land.
 
@@ -63,7 +63,7 @@ On RN the public `PaymentSession` binds directly to the engine. On web the loade
 
 - Shared code lives in `hyperswitch-sdk-core`, included in the web and RN repos as a git submodule at `core/` ([29 §3](./29-repository-build-and-toolchain.md#3-repository-layout), ADR-026). Each SDK pins a core commit.
 - Every merge to core `main` opens a bump PR in each SDK repo; that repo's CI tests it. Breaking core changes are planned with both platform teams and land together with the consumers' fixes ([29 §3.2](./29-repository-build-and-toolchain.md#32-making-cross-repo-changes-easy)).
-- RN builds core from the submodule with Metro: point Metro's `watchFolders` at `core/packages` and resolve `@hyperswitch/core` to `core/packages/core` (package `exports` enabled). Core's built ESM output also works.
+- RN builds core from the submodule with Metro: point Metro's `watchFolders` at `core/packages` and resolve `@openpurchase/core` to `core/packages/core` (package `exports` enabled). Core's built ESM output also works.
 - **RN never imports from the web repo.** The iframe protocol (`apps/sdk/src/shared/protocol`) is web-only (§1); anything both platforms need moves into core behind a port first, never via a cross-repo source import.
 - Shared fixtures in core: anonymized backend responses, CAC conformance cases, golden form schemas.
 

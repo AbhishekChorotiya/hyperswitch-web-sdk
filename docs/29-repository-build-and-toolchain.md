@@ -8,7 +8,7 @@ This doc decides how the code is organized into repositories and packages, and w
 |---|---|---|
 | R1 | A change that spans core and the web SDK (for example a backend contract change) is quick: both sides can be developed, tested and released together without manual publishing | [28](./28-contract-evolution-and-changeability.md) |
 | R2 | React Native reuses core without copying code | [17](./17-shared-core-and-react-native.md) |
-| R3 | Merchant npm packages (`hyper-js`, bindings) **and** a CDN artifact, each with its own release rules; core shared by two SDK repos | [19](./19-versioning-release-deployment.md), [27](./27-frameworks-ssr-ssg.md) |
+| R3 | Merchant npm packages (`js`, bindings) **and** a CDN artifact, each with its own release rules; core shared by two SDK repos | [19](./19-versioning-release-deployment.md), [27](./27-frameworks-ssr-ssg.md) |
 | R4 | Supply-chain safety: pinned, reviewed, delayed dependency updates; provenance | [09](./09-security-and-privacy.md) |
 | R5 | Fast feedback: only affected packages are rebuilt and tested; one command runs every check | [20](./20-developer-experience.md) |
 | R6 | Mainstream, maintained tools that contributors and AI assistants know | [26 §1](./26-tech-stack.md#1-how-we-choose) |
@@ -37,19 +37,19 @@ This doc decides how the code is organized into repositories and packages, and w
 
 | Repo | Contents | Published as |
 |---|---|---|
-| **`hyperswitch-sdk-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@hyperswitch/wire`); shared tooling presets | Not published: a git submodule (`core/`) of the web and RN repos. All packages are `private` |
-| **`hyperswitch-web-sdk`** | Web runtimes (loader, controller, elements, overlay), merchant packages and bindings, playground, examples, **and the design docs** | CDN artifact `hyper.js` + npm: `@hyperswitch/hyper-js`, `@hyperswitch/react`, `@hyperswitch/vue`, … |
+| **`hyperswitch-sdk-core`** | Platform-neutral TypeScript: session engine, domain, API contract layer, forms, next-action resolvers, telemetry, React hooks over core, design tokens, locales; the backend spec check (`@openpurchase/hyperswitch-wire`); shared tooling presets | Not published: a git submodule (`core/`) of the web and RN repos. All packages are `private` |
+| **`hyperswitch-web-sdk`** | Web runtimes (loader, controller, elements, overlay), merchant packages and bindings, playground, examples, **and the design docs** | CDN artifact `openpurchase.js` + npm: `@openpurchase/js`, `@openpurchase/react`, `@openpurchase/vue`, … |
 | `hyperswitch-client-core` (existing) | React Native SDK | – |
 
 ```
 hyperswitch-sdk-core/                        hyperswitch-web-sdk/
 ├─ packages/                                 ├─ core/        git submodule → hyperswitch-sdk-core
-│  ├─ core/        @hyperswitch/core          ├─ apps/
-│  ├─ core-react/  @hyperswitch/core-react    │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
-│  ├─ assets/      @hyperswitch/assets        │  └─ playground/ demo merchant + mock backend
+│  ├─ core/        @openpurchase/core         ├─ apps/
+│  ├─ core-react/  @openpurchase/core-react   │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
+│  ├─ assets/      @openpurchase/assets       │  └─ playground/ demo merchant + mock backend
 │  └─ wire/        backend spec check         ├─ packages/
-├─ tooling/        tsconfig, ESLint config    │  ├─ hyper-js/   @hyperswitch/hyper-js (npm)
-│                  + plugin, Vite presets     │  ├─ react/      @hyperswitch/react (npm)
+├─ tooling/        tsconfig, ESLint config    │  ├─ js/         @openpurchase/js (npm)
+│                  + plugin, Vite presets     │  ├─ react/      @openpurchase/react (npm)
 ├─ scripts/        contract manifest          │  └─ vue/ · angular/ · svelte/
 ├─ fixtures/       shared backend fixtures,   ├─ examples/     next-app-router, react-router, vite-spa, nuxt, …
 │                  CAC conformance cases      ├─ scripts/      ssr-smoke.js, check-catalog-sync.js
@@ -63,10 +63,10 @@ hyperswitch-sdk-core/                        hyperswitch-web-sdk/
 - React Native uses core the same way the web SDK does, so neither platform is "first class".
 
 **Why a submodule, not npm packages** (ADR-026): a core change must reach the SDKs without a release for every small change. The submodule pins an exact core commit in each SDK repo, the pointer change shows up in review, and both SDKs build core from source with the same toolchain.
-- Web's pnpm workspace includes `core/packages/*` and `core/tooling/*`, so `@hyperswitch/core` resolves as `workspace:*`, and the shared presets (tsconfig, ESLint, Vite) come from `core/tooling`. There is no copy to keep in sync.
-- Core is a source-only workspace package: its `exports` point at `src/<module>/index.ts`, so there is no core build or `dist/`. The SDK apps' Vite builds compile and tree-shake it; `@hyperswitch/hyper-js` emits core's declarations only for its `.d.ts` roll-up (§8).
+- Web's pnpm workspace includes `core/packages/*` and `core/tooling/*`, so `@openpurchase/core` resolves as `workspace:*`, and the shared presets (tsconfig, ESLint, Vite) come from `core/tooling`. There is no copy to keep in sync.
+- Core is a source-only workspace package: its `exports` point at `src/<module>/index.ts`, so there is no core build or `dist/`. The SDK apps' Vite builds compile and tree-shake it; `@openpurchase/js` emits core's declarations only for its `.d.ts` roll-up (§8).
 - Core keeps its own CI (lint, typecheck, knip, spec check). The web repo does not lint or format `core/`, but its `pnpm check` runs core's unit tests: the web lockfile resolves core's dependencies on its own, so a submodule bump is tested against this repo's resolution.
-- Merchant packages must not depend on core, since it is not on npm: `@hyperswitch/hyper-js` bundles the core code it uses (the error classes, about 3 kB) and ships one `.d.ts` roll-up with the core types inlined (§8).
+- Merchant packages must not depend on core, since it is not on npm: `@openpurchase/js` bundles the core code it uses (the error classes, about 3 kB) and ships one `.d.ts` roll-up with the core types inlined (§8).
 
 **Both repos use the same toolchain** (§4–§9): pnpm, Turborepo, Vite, TypeScript, Vitest, Lefthook, Renovate and GitHub Actions. Changesets runs only in the web repo.
 
@@ -90,7 +90,7 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 | Dependencies between workspace packages use `workspace:*` | pnpm |
 | Every third-party version is defined once per repo, in the **catalog**. The web catalog also covers everything core's packages use (they are workspace packages there) | `catalog:` in each `package.json`; `catalogMode: strict` makes pnpm refuse a raw version |
 | The two catalogs agree: core builds against the same versions standalone and as the submodule. Renovate updates each repo on its own, so a bump lands in both before it merges here | `pnpm catalog:check` (`scripts/check-catalog-sync.js`) in web CI compares shared catalog entries, supply-chain settings and `.node-version` |
-| Packages depend on each other only in the allowed direction (`core` ← `core-react`; core packages ← `apps/sdk`; `hyper-js` ← bindings) | `eslint-plugin-boundaries` + TS project references |
+| Packages depend on each other only in the allowed direction (`core` ← `core-react`; core packages ← `apps/sdk`; `js` ← bindings) | `eslint-plugin-boundaries` + TS project references |
 | Published packages: ESM + CJS, `exports` map, `sideEffects: false`, `types` first in each condition | publint + Are The Types Wrong in CI |
 | Private packages have `"private": true`: every core package, and the web apps | Changesets versions only the published web packages |
 
@@ -99,9 +99,9 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 | Repo | Packages | Consumers | Cadence |
 |---|---|---|---|
 | `hyperswitch-sdk-core` | None (all private). Consumers pin a commit through the submodule | web SDK, React Native | Every merge to `main` opens a bump PR in each consumer |
-| `hyperswitch-web-sdk` | `hyper-js`, `react`, `vue`, `angular`, `svelte` + the CDN artifact `apps/sdk` (one `fixed` group) | Merchants | Per release ([19](./19-versioning-release-deployment.md)) |
+| `hyperswitch-web-sdk` | `js`, `react`, `vue`, `angular`, `svelte` + the CDN artifact `apps/sdk` (one `fixed` group) | Merchants | Per release ([19](./19-versioning-release-deployment.md)) |
 
-- Merchants see one version for the script and the npm packages (`hyper.js` 1.4.2 ↔ `@hyperswitch/react` 1.4.2).
+- Merchants see one version for the script and the npm packages (`openpurchase.js` 1.4.2 ↔ `@openpurchase/react` 1.4.2).
 - The web SDK and RN each pin a core commit and upgrade through bump PRs. The core commit used by a web build is recorded in its `manifest.json` and in telemetry resource attributes.
 
 ## 4. Package manager: pnpm
@@ -192,12 +192,12 @@ Vite (with its Rolldown bundler and Oxc transforms) builds every JavaScript arti
 
 | Artifact | Vite mode | Output |
 |---|---|---|
-| `hyper.js` loader | library mode, `formats: ['iife']`, single file, no framework | `dist/v{version}/hyper.js` |
+| `openpurchase.js` loader | library mode, `formats: ['iife']`, single file, no framework | `dist/v{version}/openpurchase.js` |
 | Controller, element, overlay runtimes | multi-page app (`controller.html`, `element.html`, `overlay.html`) with code splitting | hashed chunks + HTML with `modulepreload` |
 | Published packages | library mode, `preserveModules`, ESM + CJS | `dist/` per package; `'use client'` directives kept for `react` |
 
 - The loader and the frames are **separate Vite builds** (`apps/sdk/vite.loader.config.js`, `vite.frames.config.js`), so frame chunking never changes the loader.
-- **Per-environment config** (`HS_SDK_ORIGIN`, `HS_API_ORIGINS`, …) is validated and injected at build time ([19 §3](./19-versioning-release-deployment.md#3-configuration)).
+- **Per-environment config** (`OP_SDK_ORIGIN`, `OP_API_ORIGINS`, …) is validated and injected at build time ([19 §3](./19-versioning-release-deployment.md#3-configuration)).
 - **Small in-repo Vite plugins** (planned, in `tooling/vite-config` next to the library preset): prerender frame skeletons ([27 §5](./27-frameworks-ssr-ssg.md#5-inside-the-sdk-frames)), write `manifest.json` with sha384 hashes, check that no `style` attribute or HTML sink reaches the output.
 - CSS: Tailwind v4 through `@tailwindcss/vite`; Vite uses Lightning CSS for transforms and minification.
 
@@ -207,16 +207,16 @@ Vite (with its Rolldown bundler and Oxc transforms) builds every JavaScript arti
 
 | Generator | Repo | Input | Output |
 |---|---|---|---|
-| Style Dictionary | core | `packages/assets/tokens/*.tokens.json` | CSS variables, Tailwind `@theme`, RN token objects, token-name types (published in `@hyperswitch/assets`) |
-| `@formatjs/cli` | core | `packages/assets/locales/*.json` | precompiled catalogs + `MessageKey` type (published in `@hyperswitch/assets`) |
+| Style Dictionary | core | `packages/assets/tokens/*.tokens.json` | CSS variables, Tailwind `@theme`, RN token objects, token-name types (published in `@openpurchase/assets`) |
+| `@formatjs/cli` | core | `packages/assets/locales/*.json` | precompiled catalogs + `MessageKey` type (published in `@openpurchase/assets`) |
 | openapi-typescript | core | backend OpenAPI spec (pinned backend version) | `packages/wire/src/generated` (used only by the spec check) |
 | contract manifest | core | reader schemas + contributor types | `packages/wire/contract-manifest.json` ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
 
-Generated files are committed when they are reviewed as part of a change (spec types, contract manifest), and git-ignored when they are pure build outputs (CSS, compiled catalogs). The committed ones are not part of `gen`: they have their own commands (`pnpm --filter @hyperswitch/wire generate`, `pnpm contract`).
+Generated files are committed when they are reviewed as part of a change (spec types, contract manifest), and git-ignored when they are pure build outputs (CSS, compiled catalogs). The committed ones are not part of `gen`: they have their own commands (`pnpm --filter @openpurchase/hyperswitch-wire generate`, `pnpm contract`).
 
 **The spec check in practice** (doc 28 §3.1):
-- Wire types are hand-written in `packages/core/src/api/wire`. `@hyperswitch/wire` is a private package with no build output; its `typecheck` task is the check.
-- `packages/wire/backend.json` pins the backend tag and the SHA-256 of the spec. `pnpm --filter @hyperswitch/wire generate [tag]` downloads the spec for that tag from GitHub and regenerates `src/generated/v1.ts`. `HS_BACKEND_DIR=../hyperswitch` uses a local checkout instead (for example a backend PR branch), without changing the pin.
+- Wire types are hand-written in `packages/core/src/api/wire`. `@openpurchase/hyperswitch-wire` is a private package with no build output; its `typecheck` task is the check.
+- `packages/wire/backend.json` pins the backend tag and the SHA-256 of the spec. `pnpm --filter @openpurchase/hyperswitch-wire generate [tag]` downloads the spec for that tag from GitHub and regenerates `src/generated/v1.ts`. `HS_BACKEND_DIR=../hyperswitch` uses a local checkout instead (for example a backend PR branch), without changing the pin.
 - `src/checks/*.ts` has one line per SDK wire type and one for `ENDPOINTS`. Errors name the field: `differs: intent_data.amount`, `not in spec, add it to the NotInSpec list: …`, `in spec now, remove it from the NotInSpec list: …`.
 - The generated file is excluded from Prettier and ESLint and marked `linguist-generated` (collapsed in PR diffs). openapi-typescript 7 declares a `typescript ^5` peer; it works with TS 6, allowed by `peerDependencyRules`.
 - `wire-sync` (§10) runs this nightly against the latest backend release and opens a PR with the check result.
@@ -230,11 +230,11 @@ Generated files are committed when they are reviewed as part of a change (spec t
 
 - **TypeScript 6.0** is the compiler for now: typescript-eslint (peer range `<6.1.0`) and API Extractor (bundles 6.0.3) both need the compiler API that TypeScript 7.0 does not ship yet.
 - `tsc -b` with **project references** checks the whole repo incrementally and emits declarations. `isolatedDeclarations: true` in packages keeps declarations fast to produce and readable.
-- **API Extractor** writes the committed API report of each public package (`hyper-js`, `react`, …) to `etc/<name>.api.md` ([07 §11](./07-merchant-api.md#11-governance)):
-  - `hyper-js` reads the built `dist/index.d.ts` with `bundledPackages: ["@hyperswitch/core"]`, so the report shows the real shapes of the core types, not re-export lines.
-  - The same run writes the `.d.ts` roll-up `dist/hyper-js.d.ts` (and a `.d.cts` copy) with those types inlined. `exports` points at it, because core is not on npm (§3.1).
-  - After changing a public type, run `pnpm --filter @hyperswitch/hyper-js api:update` and commit the report. `api:check` (part of `check:package`) fails when the report differs, so CI fails on drift.
-  - `ae-forgotten-export` is an error: every type merchants see must be exported (fix it in `@hyperswitch/core/public`). Release tags (`@public`, `@beta`) are not used yet.
+- **API Extractor** writes the committed API report of each public package (`js`, `react`, …) to `etc/<name>.api.md` ([07 §11](./07-merchant-api.md#11-governance)):
+  - `js` reads the built `dist/index.d.ts` with `bundledPackages: ["@openpurchase/core"]`, so the report shows the real shapes of the core types, not re-export lines.
+  - The same run writes the `.d.ts` roll-up `dist/openpurchase.d.ts` (and a `.d.cts` copy) with those types inlined. `exports` points at it, because core is not on npm (§3.1).
+  - After changing a public type, run `pnpm --filter @openpurchase/js api:update` and commit the report. `api:check` (part of `check:package`) fails when the report differs, so CI fails on drift.
+  - `ae-forgotten-export` is an error: every type merchants see must be exported (fix it in `@openpurchase/core/public`). Release tags (`@public`, `@beta`) are not used yet.
   - Every public symbol has TSDoc; `(undocumented)` in the report is a review finding.
 - Shared presets live in `tooling/tsconfig` (`base`, `library`, `dom`, `core` with `lib: ["ES2022"]` and no DOM, [17 §3](./17-shared-core-and-react-native.md#3-rules-for-core-compatibility)).
 - **Moving to TypeScript 7** (native, ~10× faster type checking): our configs avoid options that TS 7 removed, so the move is a catalog change once typescript-eslint and API Extractor support 7.x. Until then, contributors may use the native preview in their editor.
@@ -248,7 +248,7 @@ Generated files are committed when they are reviewed as part of a change (spec t
 | Unit / component tests | Vitest + Testing Library + axe | Per package through turbo; web `pnpm test` runs core's too (§3.1) |
 | E2E | Playwright | Against the playground and examples |
 | Package checks | publint, Are The Types Wrong, API Extractor | `check:package` task |
-| SSR import smoke test | `scripts/ssr-smoke.js` (`pnpm ssr:smoke`) | Imports each published package's built ESM and CJS entry in plain Node with throwing `window` / `document` / `navigator` / `location` getters; `loadHyper()` must resolve to `null` ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)) |
+| SSR import smoke test | `scripts/ssr-smoke.js` (`pnpm ssr:smoke`) | Imports each published package's built ESM and CJS entry in plain Node with throwing `window` / `document` / `navigator` / `location` getters; `loadOpenPurchase()` must resolve to `null` ([27 §9](./27-frameworks-ssr-ssg.md#9-verification-in-ci)) |
 | Size | size-limit | [15 §3](./15-performance-and-bundle.md#3-size-tracking-guardrails) |
 | Dead code / unused dependencies | knip | Workspace-aware |
 | Git hooks | Lefthook | pre-commit: Prettier + ESLint on staged files; commit-msg: commitlint. In web, `pnpm install` runs `scripts/setup-hooks.js`, which installs them for web and for the `core/` submodule (setting `core.hooksPath` to each repo's git folder, because a submodule's `.git` is a file). Skipped in CI |

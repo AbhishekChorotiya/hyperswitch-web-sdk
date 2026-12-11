@@ -1,4 +1,4 @@
-# Hyperswitch Web SDK (TypeScript) — Design Docs
+# OpenPurchase (TypeScript) — Design Docs
 
 > These docs live in [`hyperswitch-web-sdk`](https://github.com/AbhishekChorotiya/hyperswitch-web-sdk) (`docs/`). The shared packages live in [`hyperswitch-sdk-core`](https://github.com/AbhishekChorotiya/hyperswitch-sdk-core).
 
@@ -7,6 +7,8 @@
 ## What this is
 
 A **new** client-side payments SDK for Hyperswitch, written in TypeScript and designed from first principles.
+
+OpenPurchase was formerly called the Hyperswitch Web SDK; Hyperswitch is its backend (the first and currently only one).
 
 - It is **not a migration or port** of the ReScript SDK ([`juspay/hyperswitch-web`](https://github.com/juspay/hyperswitch-web)). It has its own public API, internal contracts, naming, and architecture.
 - It covers **most of the capabilities** of the ReScript SDK (see the coverage matrix in [23](./23-feature-coverage.md)). It does **not** keep the ReScript SDK's merchant API, options, event names or iframe protocol.
@@ -76,7 +78,7 @@ A **new** client-side payments SDK for Hyperswitch, written in TypeScript and de
 | 24 | [Form builder](./24-form-builder.md) | Superposition → schema → renderers |
 | 25 | [Headless architecture](./25-headless-architecture.md) | Reusable, scalable session core |
 | 26 | [Tech stack and library choices](./26-tech-stack.md) | Libraries for UI, styling, state, forms, validation, i18n, and why |
-| 27 | [Frameworks, SSR and SSG](./27-frameworks-ssr-ssg.md) | `loadHyper`, React/Vue/Angular/Svelte bindings, SSR/SSG recipes |
+| 27 | [Frameworks, SSR and SSG](./27-frameworks-ssr-ssg.md) | `loadOpenPurchase`, React/Vue/Angular/Svelte bindings, SSR/SSG recipes |
 | 28 | [Contract evolution and changeability](./28-contract-evolution-and-changeability.md) | Absorbing backend changes; changing SDK flows safely |
 | 29 | [Repository, build and toolchain](./29-repository-build-and-toolchain.md) | Monorepo layout, pnpm, Turborepo, Vite, TypeScript, releases, CI |
 
@@ -100,8 +102,8 @@ A **new** client-side payments SDK for Hyperswitch, written in TypeScript and de
 
 | Term | Meaning |
 |---|---|
-| **Host page** | The merchant page that loads `hyper.js`. Trusted to start payments; **not** trusted with secrets. |
-| **Loader** | `hyper.js`, the small script in the host page. It exposes the API, creates iframes, and forwards commands. It holds no card data and makes no payment API calls. |
+| **Host page** | The merchant page that loads `openpurchase.js`. Trusted to start payments; **not** trusted with secrets. |
+| **Loader** | `openpurchase.js`, the small script in the host page. It exposes the API, creates iframes, and forwards commands. It holds no card data and makes no payment API calls. |
 | **Controller** | A hidden iframe on the SDK origin, one per session. It runs the session engine: API calls, confirm, next actions, form compilation and logging. |
 | **Element** | A visible SDK-origin iframe that renders UI, such as the payment element, a card field or express checkout. |
 | **Overlay** | A lazily created full-viewport SDK-origin iframe for 3DS challenges, QR codes, vouchers, bank transfer details and wait screens. |

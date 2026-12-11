@@ -17,9 +17,9 @@ The trees below are the target layout. Folders and files that do not exist yet a
 
 ```
 packages/
-├─ core/                                  @hyperswitch/core  (no DOM, no React; lib: ES2022)
+├─ core/                                  @openpurchase/core  (no DOM, no React; lib: ES2022)
 │  └─ src/
-│     ├─ public/                          public API types (PaymentSession, ConfirmParams, HyperError, NextActionView, …), re-exported by hyper-js
+│     ├─ public/                          public API types (PaymentSession, ConfirmParams, OpenPurchaseError, NextActionView, …), re-exported by js
 │     ├─ ports/                           http.ts, clock.ts, random.ts, telemetry-transport.ts, device.ts (storage.ts, visibility.ts in M1)
 │     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet.ts (interfaces; added with their features, M1)
 │     ├─ domain/
@@ -37,7 +37,7 @@ packages/
 │     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
 │     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file; added with confirm, M1)
 │     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain
-│     │  ├─ map-api-failure.ts            error envelope / transport failure → HyperError
+│     │  ├─ map-api-failure.ts            error envelope / transport failure → OpenPurchaseError
 │     │  └─ contract.ts                   readers + endpoints for contract-manifest.json
 │     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand)
 │     ├─ forms/                           (doc 24)
@@ -56,16 +56,16 @@ packages/
 │     ├─ wallets/                         session-token parsing, sdk-next-action routing, amount checks
 │     ├─ flags/                           registry.ts: on/off remote flags from checkout_sdk.* (doc 28 §6.4; added with the first flag)
 │     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts
-│     ├─ errors/                          hyper-error.ts, integration-error.ts, codes.ts
+│     ├─ errors/                          open-purchase-error.ts, integration-error.ts, codes.ts
 │     └─ lib/                             result.ts, async.ts (timeout, retry with AbortSignal; poll added with polling), ids.ts (uuid v7 via RandomPort), sensitive.ts
-├─ core-react/                            @hyperswitch/core-react: hooks over core (useSessionSnapshot, useFormField,
+├─ core-react/                            @openpurchase/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native
-├─ assets/                                @hyperswitch/assets
+├─ assets/                                @openpurchase/assets
 │  ├─ locales/<bcp47>.json                ICU messages
 │  ├─ tokens/                             DTCG: base.tokens.json, themes/<name>.<scheme>.tokens.json
 │  ├─ geo/subdivisions/<cc>.json          ISO 3166-2
 │  └─ icons/                              card-brands/, payment-methods/, banks/ (SVG)
-└─ wire/                                  @hyperswitch/wire (private: checks core/api/wire against the spec, doc 28 §3.1)
+└─ wire/                                  @openpurchase/hyperswitch-wire (private: checks core/api/wire against the spec, doc 28 §3.1)
    ├─ backend.json                        pinned backend tag + spec SHA-256
    ├─ src/generated/                      openapi-typescript output of the pinned spec (synced by wire-sync, doc 28 §7)
    ├─ src/checks/                         one check per wire type + one for ENDPOINTS
@@ -76,9 +76,9 @@ fixtures/                                 anonymized backend responses, CAC conf
 AGENTS.md · CONTRIBUTING.md · SECURITY.md
 ```
 
-The SDK repos include this repo as a git submodule at `core/` (ADR-026); its packages are workspace packages there, imported as `@hyperswitch/core/…`.
+The SDK repos include this repo as a git submodule at `core/` (ADR-026); its packages are workspace packages there, imported as `@openpurchase/core/…`.
 
-`exports` subpaths: `@hyperswitch/core/{public,ports,lib,api,session,telemetry}` today; `providers`, `flags`, `forms`, `validation` and `next-action` are added with those features. Error and domain types reach other packages through `public`. `sideEffects: false`.
+`exports` subpaths: `@openpurchase/core/{public,ports,lib,api,session,telemetry}` today; `providers`, `flags`, `forms`, `validation` and `next-action` are added with those features. Error and domain types reach other packages through `public`. `sideEffects: false`.
 
 ## 3. `hyperswitch-web-sdk`
 
@@ -87,8 +87,8 @@ apps/
 ├─ sdk/
 │  └─ src/
 │     ├─ loader/                          HOST origin (strictest rules)
-│     │  ├─ main.ts                       IIFE: defines window.Hyper
-│     │  ├─ api/                          hyper.ts, payment-session-proxy.ts, payment-method-session-proxy.ts,
+│     │  ├─ main.ts                       IIFE: defines window.OpenPurchase
+│     │  ├─ api/                          open-purchase.ts, payment-session-proxy.ts, payment-method-session-proxy.ts,
 │     │  │                                elements.ts, element.ts, wallets-proxy.ts
 │     │  ├─ options/                      merchant option schemas + normalization
 │     │  ├─ frames/                       create-controller-frame.ts, preconnect.ts, frame-registry.ts, overlay-host.ts, auto-height.ts
@@ -127,8 +127,8 @@ apps/
 │     └─ html/                            controller.html, element.html, overlay.html (+ build-time prerendered skeletons)
 └─ playground/
 packages/
-├─ hyper-js/                              @hyperswitch/hyper-js: loadHyper() + re-export of the public types from @hyperswitch/core/public (SSR-safe)
-├─ react/                                 @hyperswitch/react: providers, element components, hooks ('use client')
+├─ js/                                    @openpurchase/js: loadOpenPurchase() + re-export of the public types from @openpurchase/core/public (SSR-safe)
+├─ react/                                 @openpurchase/react: providers, element components, hooks ('use client')
 └─ vue/ · angular/ · svelte/              merchant bindings (P1/P2)
 core/                                     git submodule → hyperswitch-sdk-core (its tooling/ provides the ESLint, tsconfig and Vite presets)
 scripts/                                  ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
@@ -142,7 +142,7 @@ docs/                                     design docs
 ```
 next-action/
 ├─ index.ts                     public surface
-├─ views.ts                     NextActionView union (public type re-exported by hyper-js)
+├─ views.ts                     NextActionView union (public type re-exported by js)
 ├─ resolve-next-action.ts       wire next_action → NextActionView + engine plan (poll, follow-up call)
 ├─ resolvers/
 │  ├─ redirect-to-url.ts
@@ -155,13 +155,13 @@ next-action/
 
 The target rules (the `boundaries()` lint helper enforces the runtime folders today, [20 §2](./20-developer-experience.md#2-tooling); finer `shared/*` and `core/*` subpath rules are added as those folders appear):
 
-| From ↓ / may import → (`core/*` = the `@hyperswitch/core` package) | core/domain | core features | shared/protocol | shared/ui,theme,i18n | loader | controller | element | overlay |
+| From ↓ / may import → (`core/*` = the `@openpurchase/core` package) | core/domain | core features | shared/protocol | shared/ui,theme,i18n | loader | controller | element | overlay |
 |---|---|---|---|---|---|---|---|---|
 | core/domain | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | core features | ✓ | ✓ (via index, acyclic) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | loader | types | `public` (types + `IntegrationError`); `session` types | ✓ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | controller | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ | ✗ |
-| element | ✓ | `validation`, `formatting`, `forms` (runtime only), `domain`, `public`; `@hyperswitch/core-react` | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
+| element | ✓ | `validation`, `formatting`, `forms` (runtime only), `domain`, `public`; `@openpurchase/core-react` | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
 | overlay | ✓ | `public` (NextActionView) | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
 
 Also enforced:
@@ -174,8 +174,8 @@ Also enforced:
 ## 6. Build outputs (CDN)
 
 ```
-/v1/hyper.js                      evergreen within major (short cache)
-/v1.4.2/hyper.js                  pinned, immutable, SRI published
+/v1/openpurchase.js               evergreen within major (short cache)
+/v1.4.2/openpurchase.js           pinned, immutable, SRI published
 /v1.4.2/{controller,element,overlay}.html
 /v1.4.2/assets/[name]-[hash].{js,css}
 /v1.4.2/locales/[lang].[hash].json

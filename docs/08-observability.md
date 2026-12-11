@@ -24,7 +24,7 @@ The SDK emits OTLP-compatible JSON from a thin logger of its own. It uses `@open
 
 | Signal | What | Destination |
 |---|---|---|
-| Events (log records with `EventName`) | Typed lifecycle, API, flow, user and security events | Collector (`HS_TELEMETRY_ENDPOINT`) |
+| Events (log records with `EventName`) | Typed lifecycle, API, flow, user and security events | Collector (`OP_TELEMETRY_ENDPOINT`) |
 | Spans (lightweight) | `session.init`, `element.load`, `payment.confirm`, `http.client` (start/end/status) | Same batch, as OTLP spans |
 | Metrics | Derived at the collector from events and spans, not computed in the browser | Backend |
 | Merchant console | Human-readable, redacted, gated by `logLevel` | `console` |
@@ -41,13 +41,13 @@ interface TelemetryRecord {
   attributes: SafeAttributes;             // typed per event, see catalog
 }
 // Resource attributes (sent once per batch):
-// service.name="hyperswitch-web", service.version, telemetry.sdk.language="webjs",
-// session.id, hyperswitch.merchant.id, hyperswitch.profile.id, hyperswitch.api.version, hyperswitch.backend.version (x-hyperswitch-version),
-// browser.brands / browser.platform / browser.mobile (Client Hints, low-entropy), hyperswitch.surface
+// service.name="openpurchase-web", service.version, telemetry.sdk.language="webjs",
+// session.id, openpurchase.merchant.id, openpurchase.profile.id, openpurchase.api.version, openpurchase.backend.version (x-hyperswitch-version),
+// browser.brands / browser.platform / browser.mobile (Client Hints, low-entropy), openpurchase.surface
 ```
 
 - **Never collected:** `user_agent.original`, IP addresses, URLs with query strings, form values, request or response bodies of payment calls.
-- **Allowed business identifiers:** `hyperswitch.payment.id`, `hyperswitch.merchant.id`, `hyperswitch.profile.id`. These are not personal data.
+- **Allowed business identifiers:** `openpurchase.payment.id`, `openpurchase.merchant.id`, `openpurchase.profile.id`. These are not personal data.
 
 ## 5. Event catalog
 
@@ -55,40 +55,40 @@ Names are `<domain>.<object>.<action>` ([04 §8](./04-naming-conventions.md#8-te
 
 ```ts
 interface TelemetryCatalog {
-  'sdk.initialized':                  { 'hyperswitch.options.keys': string[] };
-  'session.state.changed':            { 'hyperswitch.session.from': string; 'hyperswitch.session.to': string };
+  'sdk.initialized':                  { 'openpurchase.options.keys': string[] };
+  'session.state.changed':            { 'openpurchase.session.from': string; 'openpurchase.session.to': string };
   'session.expired':                  { reason: 'timer' | 'backend' };
-  'session.ready':                    { 'hyperswitch.payment_method.count': number; 'hyperswitch.saved_method.count': number; duration_ms: number };
-  'element.mounted':                  { 'hyperswitch.element.type': ElementType };
-  'element.ready':                    { 'hyperswitch.element.type': ElementType; duration_ms: number };
-  'element.load_failed':              { 'hyperswitch.element.type': ElementType; 'error.type': string };
-  'frame.handshake_failed':           { 'hyperswitch.runtime': string; reason: string };
+  'session.ready':                    { 'openpurchase.payment_method.count': number; 'openpurchase.saved_method.count': number; duration_ms: number };
+  'element.mounted':                  { 'openpurchase.element.type': ElementType };
+  'element.ready':                    { 'openpurchase.element.type': ElementType; duration_ms: number };
+  'element.load_failed':              { 'openpurchase.element.type': ElementType; 'error.type': string };
+  'frame.handshake_failed':           { 'openpurchase.runtime': string; reason: string };
   'http.client.request':              { 'http.request.method': string; 'url.template': string; 'http.response.status_code'?: number;
-                                        duration_ms: number; 'error.type'?: string; 'hyperswitch.backend.code'?: string };
-  'user.payment_method.selected':     { 'hyperswitch.payment_method.type': string; source: 'list' | 'saved' | 'wallet' };
-  'user.form.first_interaction':      { 'hyperswitch.element.type': ElementType };
-  'payment.confirm.started':          { 'hyperswitch.payment_method.type': string; trigger: 'merchant' | 'wallet' | 'headless' };
+                                        duration_ms: number; 'error.type'?: string; 'openpurchase.backend.code'?: string };
+  'user.payment_method.selected':     { 'openpurchase.payment_method.type': string; source: 'list' | 'saved' | 'wallet' };
+  'user.form.first_interaction':      { 'openpurchase.element.type': ElementType };
+  'payment.confirm.started':          { 'openpurchase.payment_method.type': string; trigger: 'merchant' | 'wallet' | 'headless' };
   'payment.flow.transition':          { from: string; to: string };
-  'payment.confirm.completed':        { 'hyperswitch.payment.status': string; duration_ms: number; 'hyperswitch.next_actions': string[] };
+  'payment.confirm.completed':        { 'openpurchase.payment.status': string; duration_ms: number; 'openpurchase.next_actions': string[] };
   'payment.confirm.failed':           { 'error.type': string; duration_ms: number };
-  'next_action.received':             { 'hyperswitch.next_action.type': string };
-  'next_action.presented':            { 'hyperswitch.next_action.type': string; presenter: 'overlay' | 'merchant' | 'native' | 'navigation' };
-  'next_action.completed':            { 'hyperswitch.next_action.type': string; outcome: string; duration_ms: number };
-  'next_action.unsupported':          { 'hyperswitch.next_action.type': string };
+  'next_action.received':             { 'openpurchase.next_action.type': string };
+  'next_action.presented':            { 'openpurchase.next_action.type': string; presenter: 'overlay' | 'merchant' | 'native' | 'navigation' };
+  'next_action.completed':            { 'openpurchase.next_action.type': string; outcome: string; duration_ms: number };
+  'next_action.unsupported':          { 'openpurchase.next_action.type': string };
   'three_ds.method.completed':        { indicator: 'Y' | 'N' | 'U'; duration_ms: number };
   'three_ds.authentication.completed':{ 'trans_status': string; challenged: boolean };
   'three_ds.challenge.completed':     { duration_ms: number };
   'poll.completed':                   { kind: string; attempts: number; outcome: string };
-  'wallet.availability':              { 'hyperswitch.wallet.type': string; available: boolean; reason?: string };
-  'wallet.sheet.opened' | 'wallet.sheet.cancelled' | 'wallet.sheet.authorized': { 'hyperswitch.wallet.type': string };
-  'wallet.script.load_failed':        { 'hyperswitch.wallet.type': string };
-  'forms.schema_compiled':            { 'hyperswitch.payment_method.type': string; field_count: number; duration_ms: number; sources: string[] };
+  'wallet.availability':              { 'openpurchase.wallet.type': string; available: boolean; reason?: string };
+  'wallet.sheet.opened' | 'wallet.sheet.cancelled' | 'wallet.sheet.authorized': { 'openpurchase.wallet.type': string };
+  'wallet.script.load_failed':        { 'openpurchase.wallet.type': string };
+  'forms.schema_compiled':            { 'openpurchase.payment_method.type': string; field_count: number; duration_ms: number; sources: string[] };
   'forms.config_unavailable':         { 'error.type': string };
   'forms.rule_unknown' | 'forms.kind_unknown' | 'forms.target_rejected': { id: string };   // rule id / kind / target root
-  'forms.field_error_shown':          { 'hyperswitch.field.id': string; 'error.type': string };  // sampled; never the value
+  'forms.field_error_shown':          { 'openpurchase.field.id': string; 'error.type': string };  // sampled; never the value
   'navigation.redirect':              { reason: string };
   'security.message_rejected':        { channel: string; type: string; reason: string };
-  'security.host_origin_mismatch':    { 'hyperswitch.runtime': string };
+  'security.host_origin_mismatch':    { 'openpurchase.runtime': string };
   'security.url_rejected':            { context: string; reason: string };          // never the URL
   'integration.option_invalid':       { option: string; reason: string };
   'integration.deprecated_used':      { api: string };
@@ -131,26 +131,26 @@ logger ─► scrub ─► batcher ─► OTLP/HTTP JSON
 - **Failures:** a failed send is ignored and not retried (best-effort). `logger.destroy()` sends what is buffered first.
 - **Platform duties:** core has no page lifecycle. The platform calls `logger.flush({ isUnloading: true })` on `visibilitychange` / `pagehide` (web) or when the app goes to the background (RN), and its `TelemetryTransportPort` then sends with `keepalive`. Choosing `level: 'DEBUG'` (debug log level + test key) is also the caller's decision.
 - **Sampling:** DEBUG off in production unless the merchant enabled `logLevel: 'debug'` **and** uses a test key. INFO: funnel events 100%, `http.client.request` 25%. WARN/ERROR 100%.
-- **Endpoint:** `HS_TELEMETRY_ENDPOINT` is set at build time. If empty, nothing is sent (the default for self-hosters).
+- **Endpoint:** `OP_TELEMETRY_ENDPOINT` is set at build time. If empty, nothing is sent (the default for self-hosters).
 - ❓ Backend ask B5: a stable ingest endpoint. The backend analytics today query `sdk_events` by `event_name` (SCREAMING_SNAKE, e.g. `PAYMENT_ATTEMPT`, `APP_RENDERED`). A collector-side mapping table can feed the existing dashboards until they move to the new schema. That mapping lives in the collector, never in the SDK.
 
 ## 8. Correlation and tracing
 
 - `X-Request-Id` (uuid v7) on every API call; the backend already logs it.
 - `traceparent`: each flow (`payment.confirm`, `session.init`) is a trace. Each HTTP call is a child span, and its id goes in `traceparent`, so backend spans join the same trace.
-- `session.id` correlates everything for one `Hyper()` instance.
+- `session.id` correlates everything for one `OpenPurchase()` instance.
 
 ## 9. Performance marks
 
-`performance.mark` / `measure` names start with `hyperswitch:` (for example `hyperswitch:session.ready`, `hyperswitch:element.ready`, `hyperswitch:payment.confirm`), so they are easy to see in DevTools. Long tasks over 100 ms in SDK frames are reported with the current phase. Web Vitals of the merchant page are not collected.
+`performance.mark` / `measure` names start with `openpurchase:` (for example `openpurchase:session.ready`, `openpurchase:element.ready`, `openpurchase:payment.confirm`), so they are easy to see in DevTools. Long tasks over 100 ms in SDK frames are reported with the current phase. Web Vitals of the merchant page are not collected.
 
 ## 10. Merchant console
 
 ```
-[Hyperswitch] session ready in 420ms · 7 payment methods · 2 saved
-[Hyperswitch] element(payment) ready in 610ms
-[Hyperswitch] confirm (card) → three_ds_invoke → challenge shown
-[Hyperswitch] ⚠ unknown option "wallets.applePay" (did you mean "apple_pay"?)
+[OpenPurchase] session ready in 420ms · 7 payment methods · 2 saved
+[OpenPurchase] element(payment) ready in 610ms
+[OpenPurchase] confirm (card) → three_ds_invoke → challenge shown
+[OpenPurchase] ⚠ unknown option "wallets.applePay" (did you mean "apple_pay"?)
 ```
 
 ## 11. Error reporting (optional Sentry)

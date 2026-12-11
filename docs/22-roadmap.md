@@ -6,22 +6,22 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Repos `hyperswitch-sdk-core` and `hyperswitch-web-sdk` per [29](./29-repository-build-and-toolchain.md): pnpm workspace + catalog, Turborepo, Vite presets, TS project references, Changesets, Lefthook, Renovate, GitHub Actions (`ci`, gated `release`). Core is a git submodule of the web repo (ADR-026), with a `bump-consumers` PR per core merge.
 - [ ] Repos, remaining (moved to M1, needs accounts and infrastructure): self-hosted Turborepo remote cache, npm scope + trusted publishing for the merchant packages (enable `NPM_PUBLISH_ENABLED`), `CONSUMERS_TOKEN` secret for `bump-consumers`.
 - [x] Tooling: tsconfig presets, ESLint + naming-convention + platform-neutral core rules, size-limit, knip, publint + Are The Types Wrong, Renovate, `AGENTS.md`.
-- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in core's `tooling/eslint-config`), custom security rules (core's `tooling/eslint-plugin`), API Extractor (committed `hyper-js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
+- [x] Tooling, part 2: `eslint-plugin-boundaries` (layer rules, shared helper in core's `tooling/eslint-config`), custom security rules (core's `tooling/eslint-plugin`), API Extractor (committed `js` API report, checked in `pnpm check`). Storybook moved to M1, with the first design-system components.
 - [x] Core lib: result, async (abort/timeout/retry), ids. `poll` comes with polling (M1).
 - [x] Core lib, part 2: session lifecycle as an XState machine on `ClockPort` (`startSessionMachine`), snapshot store on `zustand/vanilla` (engine is the only writer), Zod readers typed by the wire types.
-- [x] Contract layer, part 1: hand-written wire types checked against the pinned backend spec (`@hyperswitch/wire`, ADR-025), `HttpPort`, API client (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
+- [x] Contract layer, part 1: hand-written wire types checked against the pinned backend spec (`@openpurchase/hyperswitch-wire`, ADR-025), `HttpPort`, API client (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
 - [x] Contract layer, part 2: `contract-manifest.json` (generated, checked in CI). The request composer and the remote flag registry come with their first users (M1).
-- [x] Errors (`HyperError`, `IntegrationError`, codes).
+- [x] Errors (`OpenPurchaseError`, `IntegrationError`, codes).
 - [x] Telemetry (catalog, redaction, batcher, logger, `TelemetryTransportPort`), web transport in the controller (`fetch` keepalive, JSON). Loader and element telemetry arrive with their first events (M1).
 - [x] Ports: clock, random, http, telemetry transport, device (browser name). The storage and visibility ports, `browser_info` and the provider interfaces (`SecureInputProvider`, `NextActionPresenter`, `WalletProvider` / `WalletRuntime`) come with their features (M1+).
 - [x] Protocol, part 1: envelope, typed RPC channel with per-type schemas, boot params, host-link handshake, `Sensitive` / `NoSensitive` typing, credential parsing.
 - [x] Protocol, part 2: sibling-link handshake (controller ↔ element, with `frame.expect` / `frame.gone`), element runtime stub, per-type size limits.
 - [x] Protocol, part 3: rejected messages reported as `security.message_rejected` telemetry (controller).
-- [x] Loader skeleton, part 1: `Hyper()` with key and option validation, preconnect; `@hyperswitch/hyper-js` `loadHyper()` (SSR-safe, memoized).
+- [x] Loader skeleton, part 1: `OpenPurchase()` with key and option validation, preconnect; `@openpurchase/js` `loadOpenPurchase()` (SSR-safe, memoized).
 - [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy (first over a stub engine, now over the real one, below).
 - [x] Playground with mock backend (`apps/playground/server/mock-backend.ts`: E1, E2, E5, real error envelopes) and an `initPaymentSession` page.
-- [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `HyperError`; controller telemetry (`fetch` keepalive, `security.message_rejected`, `contract.*`).
-- **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `hyper.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
+- [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `OpenPurchaseError`; controller telemetry (`fetch` keepalive, `security.message_rejected`, `contract.*`).
+- **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `openpurchase.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
 
 ## M1 · Session engine + cards (v1)
 - [ ] Carried over from M0: Storybook (React + Vite, a11y and interactions addons, in `apps/sdk`); self-hosted Turborepo remote cache; npm scope + trusted publishing for the merchant packages.
@@ -32,7 +32,7 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [ ] Confirm builder (allowlist, browser info, customer acceptance).
 - [ ] Next actions: `redirect_to_url`, `three_ds_invoke`, `invoke_hidden_iframe`, `invoke_ddc`; overlay presenter; `listenToForeignWindow` and backend redirect-page schemas (05 §4.3).
 - [ ] Theming (Style Dictionary → Tailwind theme, parts, sanitizer, cascade layers); React Aria design-system components; FormatJS; `en` + one RTL locale.
-- [ ] `@hyperswitch/react` (providers, card elements, hooks) + Next.js and Vite examples.
+- [ ] `@openpurchase/react` (providers, card elements, hooks) + Next.js and Vite examples.
 - **Exit:** sandbox card payments (frictionless, challenge, redirect) via split fields **and** headless saved card + CVC.
 
 ## M2 · Forms + payment element

@@ -1,8 +1,8 @@
 # 07 · Merchant API and Props
 
-The public API is a **contract**. This doc is the source for the `@hyperswitch/hyper-js` types.
+The public API is a **contract**. This doc is the source for the `@openpurchase/js` types.
 It is designed from first principles: **put each input where the data is owned.** It does not copy the ReScript SDK or any other SDK.
-This doc describes the target API. Items are added with their features ([22](./22-roadmap.md)); the code in `@hyperswitch/core/public` shows what exists today.
+This doc describes the target API. Items are added with their features ([22](./22-roadmap.md)); the code in `@openpurchase/core/public` shows what exists today.
 
 ---
 
@@ -13,8 +13,8 @@ Every value a payment needs has one rightful owner. The API accepts a value **on
 | Owner | What it decides | Where it is set | Why there |
 |---|---|---|---|
 | **Merchant server** | Amount, currency, customer, capture method, `setup_future_usage`, mandate terms, `authentication_type`, metadata, order details, profile, default `return_url`, iframe-redirect preference, allowed PM types | Payment creation API (secret key). **Never in the SDK.** | The browser is untrusted. The backend also rejects many of these with client auth (e.g. `feature_metadata.multi_currency_processing`, `settlement_conclusion_applied`, `customer_id` mismatch → `GenericUnauthorized`). |
-| **Integration (page)** | Publishable key, profile, API endpoint (self-host), default locale, telemetry level | `Hyper(publishableKey, options)` | Same for every payment on the page |
-| **Payment session** | Which payment: the credential (`clientSecret` / `sdkAuthorization`), how next actions are presented | `hyper.initPaymentSession(options)` | The credential is bound to one payment. Everything else in the session (data, actions) derives from it. |
+| **Integration (page)** | Publishable key, profile, API endpoint (self-host), default locale, telemetry level | `OpenPurchase(publishableKey, options)` | Same for every payment on the page |
+| **Payment session** | Which payment: the credential (`clientSecret` / `sdkAuthorization`), how next actions are presented | `openPurchase.initPaymentSession(options)` | The credential is bound to one payment. Everything else in the session (data, actions) derives from it. |
 | **Presentation group** | Look and language shared by all UI of a session: appearance, fonts, locale override | `session.elements(options)` | Several elements must look consistent |
 | **Element** | Layout and field-level behaviour of one UI piece | `elements.create(type, options)` / `element.update()` | Different per element |
 | **Customer** | Card data, billing/contact details, consent to save, wallet authorization | Typed into elements or wallet sheets | PCI and privacy: the merchant page never touches card data |
@@ -27,11 +27,11 @@ Every value a payment needs has one rightful owner. The API accepts a value **on
 ## 2. API shape at a glance
 
 ```ts
-const hyper = Hyper('pk_snd_…', { profileId: 'pro_…' });
+const openPurchase = OpenPurchase('pk_snd_…', { profileId: 'pro_…' });
 
 // The session is the core. It works with no UI (headless) and is the single
 // source of data and actions for any UI built on it.
-const session = await hyper.initPaymentSession({ clientSecret });
+const session = await openPurchase.initPaymentSession({ clientSecret });
 
 // Optional UI: elements are views bound to the session.
 const elements = session.elements({ appearance });
@@ -46,7 +46,7 @@ payButton.onclick = async () => {
 Headless (same session, no elements):
 
 ```ts
-const session = await hyper.initPaymentSession({ clientSecret });
+const session = await openPurchase.initPaymentSession({ clientSecret });
 const [card] = session.savedPaymentMethods;
 const cvc = session.elements().create('cardCvc', { brand: card.card?.brand });  // only CHD needs a secure field
 cvc.mount('#cvc');
@@ -55,7 +55,7 @@ await session.confirm({ paymentMethod: { savedPaymentMethodId: card.id, cvc } })
 
 Full headless design: [25-headless-architecture.md](./25-headless-architecture.md).
 
-Loading from npm (SSR / SSG safe) and framework bindings such as `@hyperswitch/react`: [27](./27-frameworks-ssr-ssg.md). The bindings are thin wrappers over this API and add no options of their own.
+Loading from npm (SSR / SSG safe) and framework bindings such as `@openpurchase/react`: [27](./27-frameworks-ssr-ssg.md). The bindings are thin wrappers over this API and add no options of their own.
 
 ## 3. Conventions
 
@@ -72,17 +72,17 @@ Loading from npm (SSR / SSG safe) and framework bindings such as `@hyperswitch/r
 | Immutability | All returned objects are frozen snapshots. Updates arrive as events. |
 | Sensitive data | Never returned or emitted: no PAN, CVC, wallet tokens or credentials. |
 
-## 4. `Hyper(publishableKey, options?)`
+## 4. `OpenPurchase(publishableKey, options?)`
 
 ```ts
-declare function Hyper(publishableKey: string, options?: HyperOptions): Hyper;
+declare function OpenPurchase(publishableKey: string, options?: OpenPurchaseOptions): OpenPurchase;
 
-interface HyperOptions {
+interface OpenPurchaseOptions {
   /** Business profile. Required for v2 sessions. Sent as `X-Profile-Id` (v2). */
   profileId?: string;
   /** Default UI language (BCP 47) or 'auto' (navigator.languages). */
   locale?: string | 'auto';
-  /** API origin; one of the SDK build's API origins (`HS_API_ORIGINS`, doc 19 §3). Defaults from the key environment. */
+  /** API origin; one of the SDK build's API origins (`OP_API_ORIGINS`, doc 19 §3). Defaults from the key environment. */
   apiBaseUrl?: string;
   /** Merchant console verbosity. Never affects data sent to Hyperswitch. */
   logLevel?: 'silent' | 'error' | 'warn' | 'info' | 'debug';
@@ -94,7 +94,7 @@ interface HyperOptions {
 `profileId`, `logLevel` and `allowedAppSchemes` are the planned API; they are added with the features that use them (v2 sessions, merchant console logging, app-scheme return URLs).
 
 ```ts
-interface Hyper {
+interface OpenPurchase {
   readonly version: string;
   initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
   initPaymentMethodSession(options: PaymentMethodSessionOptions): Promise<PaymentMethodSession>;
@@ -104,7 +104,7 @@ interface Hyper {
 ```
 
 - The key prefix selects the default API origin: `pk_dev_`, `pk_integ_`, `pk_snd_`, `pk_prd_` (backend `prefix_for_env`).
-- `Hyper()` is synchronous and cheap. It validates and preconnects. Instances are independent; there is no singleton.
+- `OpenPurchase()` is synchronous and cheap. It validates and preconnects. Instances are independent; there is no singleton.
 
 ## 5. Sessions
 
@@ -123,10 +123,10 @@ interface Session extends EventTarget {
   /** Form definition for a method: the fields the server requires for this payment (doc 24). Server prefill excluded. */
   getFormSchema(paymentMethodType: PaymentMethodType, options?: { billingCountry?: string; fields?: FieldPolicy }): Promise<FormSchema>;
   /** Validate merchant-collected values with the same rules the SDK UI uses. */
-  validateForm(paymentMethodType: PaymentMethodType, values: Record<FieldId, string>): Promise<Record<FieldId, HyperError>>;
+  validateForm(paymentMethodType: PaymentMethodType, values: Record<FieldId, string>): Promise<Record<FieldId, OpenPurchaseError>>;
 
   /** Re-fetch after the merchant changed the payment on its server. */
-  refresh(options?: { signal?: AbortSignal }): Promise<{ error?: HyperError }>;
+  refresh(options?: { signal?: AbortSignal }): Promise<{ error?: OpenPurchaseError }>;
 
   /** Wallet capability and headless launching (doc 12, 25). */
   readonly wallets: Wallets;
@@ -198,16 +198,16 @@ interface PaymentSummary {
 
 `initPaymentSession` resolves when the required data is ready. It rejects:
 - with `IntegrationError` for a bad credential (`invalid_credential`, `credential_key_mismatch`, `invalid_publishable_key`);
-- with a **`HyperError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries, or when the SDK frames did not answer in time (handshake or request timeout: a retryable `internal_error`). Its `isRetryable` flag says whether trying again can help. A `HyperError` is a plain object, not an `Error`; tell the two apart with `isHyperError(error)` (exported by `@hyperswitch/hyper-js`);
+- with an **`OpenPurchaseError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries, or when the SDK frames did not answer in time (handshake or request timeout: a retryable `internal_error`). Its `isRetryable` flag says whether trying again can help. An `OpenPurchaseError` is a plain object, not an `Error`; tell the two apart with `isOpenPurchaseError(error)` (exported by `@openpurchase/js`);
 - with the signal's abort reason when `signal` is aborted.
 
 An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`. A payment that is already terminal (for example `succeeded`) resolves with `state: 'completed'`.
 
 ```ts
 try {
-  session = await hyper.initPaymentSession({ clientSecret });
+  session = await openPurchase.initPaymentSession({ clientSecret });
 } catch (error) {
-  if (isHyperError(error)) showRetry(error.message);   // network / server failure
+  if (isOpenPurchaseError(error)) showRetry(error.message);   // network / server failure
   else throw error;                                     // IntegrationError: fix the integration
 }
 ```
@@ -243,7 +243,7 @@ The same elements, the same form schema and the same next-action engine are used
 interface ElementsOptions {
   appearance?: Appearance;        // doc 16
   fonts?: FontSource[];
-  locale?: string | 'auto';       // overrides Hyper() default
+  locale?: string | 'auto';       // overrides OpenPurchase() default
   /** Plain-text string overrides per locale (doc 16 §4). */
   localeOverrides?: Record<string, Partial<Record<MessageKey, string>>>;
 }
@@ -253,7 +253,7 @@ interface Elements {
   get<T extends ElementType>(type: T): ElementByType[T] | null;   // like querySelector
   update(options: ElementsOptions): void;
   /** Validate all mounted inputs and show errors; no network. */
-  validate(): Promise<{ complete: boolean; error?: HyperError }>;
+  validate(): Promise<{ complete: boolean; error?: OpenPurchaseError }>;
 }
 
 type ElementType =
@@ -388,11 +388,11 @@ There is **no** variant that takes raw card numbers or CVC strings. Card data ca
 ```ts
 type ConfirmResult =
   | { status: 'succeeded' | 'processing' | 'requires_capture' | 'requires_customer_action'; payment: PaymentSummary; error?: undefined }
-  | { status: 'failed' | 'requires_payment_method' | 'expired' | 'unknown'; payment?: PaymentSummary; error: HyperError };
+  | { status: 'failed' | 'requires_payment_method' | 'expired' | 'unknown'; payment?: PaymentSummary; error: OpenPurchaseError };
 ```
 
 - `unknown` (`payment_outcome_unknown`): the confirm response was lost and retrieving the payment failed too, so the payment may have gone through. Do not let the customer pay again until your server has checked the payment.
-- If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `hyper.retrievePayment`.
+- If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `openPurchase.retrievePayment`.
 - `requires_customer_action` as a final result only happens for display-type actions that the customer completes later (voucher, bank transfer details), after the view is dismissed or handed to the merchant (`nextActionUi: 'merchant'`). See [11 §7](./11-payment-flow-and-next-actions.md#7-result-mapping).
 
 ### 7.3 Return URL precedence
@@ -413,10 +413,10 @@ Two kinds, never mixed:
 
 ```ts
 /** Expected failures (declines, validation, expiry). Returned as data: `{ error }`. A plain object, safe to serialize. */
-interface HyperError {
+interface OpenPurchaseError {
   type: 'validation_error' | 'card_error' | 'payment_error' | 'authentication_error' | 'session_error'
       | 'api_error' | 'network_error' | 'wallet_error';
-  code: HyperErrorCode;         // stable snake_case, documented
+  code: OpenPurchaseErrorCode;         // stable snake_case, documented
   message: string;              // localized, safe to display
   field?: FieldId | SecurePart; // validation_error
   declineCode?: string;         // unified_code
@@ -464,7 +464,7 @@ Full behaviour, including where the sheet runs: [12](./12-wallets-and-express-ch
 
 ## 11. Governance
 
-- Public types are authored **once**, in `@hyperswitch/core/public` (so the web loader and React Native implement the same interfaces), and re-exported by `@hyperswitch/hyper-js`, the package merchants install. The API Extractor report is generated from `hyper-js` and committed (`packages/hyper-js/etc/hyper-js.api.md`; CI fails when it is out of date, [29 §8](./29-repository-build-and-toolchain.md#8-typescript)). Any change needs the `public-api` label and two maintainer approvals.
+- Public types are authored **once**, in `@openpurchase/core/public` (so the web loader and React Native implement the same interfaces), and re-exported by `@openpurchase/js`, the package merchants install. The API Extractor report is generated from `js` and committed (`packages/js/etc/js.api.md`; CI fails when it is out of date, [29 §8](./29-repository-build-and-toolchain.md#8-typescript)). Any change needs the `public-api` label and two maintainer approvals.
 - Every symbol has TSDoc with `@since` and `@example`.
 - `@deprecated` APIs emit a one-time console warning and a telemetry event. They are removed only in the next major version, at least 6 months later.
 - Before adding an option, check:

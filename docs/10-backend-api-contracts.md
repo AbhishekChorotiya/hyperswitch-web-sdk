@@ -18,7 +18,7 @@ Wire types live in `core/api/wire` (`*Wire` types, `snake_case`). They are hand-
 | `sdkAuthorization` (base64 `k=v,…` with `profile_id`, `publishable_key`, `client_secret`, optional `customer_id`, `payment_id`, `payment_method_session_id`, `client_session_id`) | base64 that decodes to `publishable_key=` | v1 or v2 (from the decoded `client_secret` form) |
 
 - Payment id from a v1 secret: the part before the **last** `_secret_`, the same rule as the backend's `rsplit_once("_secret_")` in `router/src/core/payments/helpers.rs`.
-- The SDK checks that `sdkAuthorization.publishable_key` equals the key given to `Hyper()`. On mismatch it raises `IntegrationError('credential_key_mismatch')`.
+- The SDK checks that `sdkAuthorization.publishable_key` equals the key given to `OpenPurchase()`. On mismatch it raises `IntegrationError('credential_key_mismatch')`.
 
 ### 1.2 Auth strategy per call
 
@@ -41,7 +41,7 @@ The strategy comes from the credential type. When the merchant passes `sdkAuthor
 | `traceparent` | W3C | all | tracing (CORS allows any header) |
 | `Accept-Language` | resolved SDK locale (BCP 47) | all | stored as `locale` → used for `unified_message` translation (`get_unified_translation`) and as `browser_info.accept_language` fallback |
 | `X-Client-Version` | SDK semver | all | stored on the attempt (`client_version`) |
-| `X-Client-Source` | `hyperswitch-web` / `hyperswitch-rn` | all | stored on the attempt (`client_source`). Headless is not a separate source (doc 25 §2); the surface is reported in telemetry (`hyperswitch.surface`) |
+| `X-Client-Source` | `hyperswitch-web` / `hyperswitch-rn` | all | stored on the attempt (`client_source`). Headless is not a separate source (doc 25 §2); the surface is reported in telemetry (`openpurchase.surface`) |
 | `x-client-platform` | `web` | all | **Session tokens:** decides the Apple Pay flow (`Web` → server creates the merchant session); **Samsung Pay** requires `x-merchant-domain` when `web` |
 | `x-browser-name` | `Safari` / `Chrome` / … | all | Apple Pay session flow selection (`session_flow.rs`) |
 | `x-merchant-domain` | host page `location.hostname` (from boot params) | `POST /payments/session_tokens` | Apple Pay merchant validation domain; Samsung Pay domain |
@@ -365,7 +365,7 @@ Each is checked by a schema that covers **only these fields** (unknown fields ar
 { "error": { "error_type": "invalid_request", "message": "…", "code": "IR_06" } }   // JSON body parse errors
 ```
 
-The SDK reads only `error.code` (the `type` / `error_type` and `message` fields are not used). The mapping to `HyperError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
+The SDK reads only `error.code` (the `type` / `error_type` and `message` fields are not used). The mapping to `OpenPurchaseError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
 
 ## 8. Network policy
 

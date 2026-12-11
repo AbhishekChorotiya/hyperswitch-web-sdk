@@ -1,19 +1,19 @@
-# Hyperswitch Web SDK (TypeScript)
+# OpenPurchase (TypeScript)
 
-A new client-side payments SDK for [Hyperswitch](https://github.com/juspay/hyperswitch), written in TypeScript and designed from first principles.
+OpenPurchase is a new client-side payments SDK for [Hyperswitch](https://github.com/juspay/hyperswitch) (the payments backend), written in TypeScript and designed from first principles.
 
 > **Status:** early development (milestone M0). Not published yet. Start with the [design docs](./docs/README.md).
 
 ## What is here
 
-| Path                        | Contents                                                                                                                      | Status                                                    |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| [`docs/`](./docs/README.md) | Design docs: architecture, merchant API, iframe protocol, backend contracts, security, forms, headless, tech stack, toolchain | Done                                                      |
-| `apps/sdk`                  | CDN artifact: loader (`hyper.js`), controller, elements, overlay                                                              | Loader skeleton: `Hyper()` with key and option validation |
-| `apps/playground`           | Demo merchant page on its own origin                                                                                          | Loads `hyper.js` and calls `Hyper()`                      |
-| `packages/hyper-js`         | `@hyperswitch/hyper-js`: SSR-safe `loadHyper()` and the public types                                                          | Done for M0                                               |
-| `packages/react`, `vue`, …  | Framework bindings                                                                                                            | Planned                                                   |
-| `examples/`                 | Next.js, React Router, Vite, Nuxt, SvelteKit, Angular, Astro, plain HTML                                                      | Planned                                                   |
+| Path                        | Contents                                                                                                                      | Status                                                           |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [`docs/`](./docs/README.md) | Design docs: architecture, merchant API, iframe protocol, backend contracts, security, forms, headless, tech stack, toolchain | Done                                                             |
+| `apps/sdk`                  | CDN artifact: loader (`openpurchase.js`), controller, elements, overlay                                                       | Loader skeleton: `OpenPurchase()` with key and option validation |
+| `apps/playground`           | Demo merchant page on its own origin                                                                                          | Loads `openpurchase.js` and calls `OpenPurchase()`               |
+| `packages/js`               | `@openpurchase/js`: SSR-safe `loadOpenPurchase()` and the public types                                                        | Done for M0                                                      |
+| `packages/react`, `vue`, …  | Framework bindings                                                                                                            | Planned                                                          |
+| `examples/`                 | Next.js, React Router, Vite, Nuxt, SvelteKit, Angular, Astro, plain HTML                                                      | Planned                                                          |
 
 ## Development
 

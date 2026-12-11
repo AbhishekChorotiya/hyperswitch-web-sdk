@@ -2,14 +2,14 @@
 
 ## 1. Versioning
 
-- **Semantic Versioning 2.0.0.** The public contract is the set of `@hyperswitch/hyper-js` types plus the documented behaviour.
+- **Semantic Versioning 2.0.0.** The public contract is the set of `@openpurchase/js` types plus the documented behaviour.
 - CDN:
-  - `/v1/hyper.js`: evergreen within major 1, with a short cache (5 min) + ETag. Fixes reach merchants automatically.
-  - `/v1.4.2/hyper.js`: pinned and immutable, with a published SRI (`sha384`) hash. For merchants who need script integrity (PCI DSS 6.4.3).
+  - `/v1/openpurchase.js`: evergreen within major 1, with a short cache (5 min) + ETag. Fixes reach merchants automatically.
+  - `/v1.4.2/openpurchase.js`: pinned and immutable, with a published SRI (`sha384`) hash. For merchants who need script integrity (PCI DSS 6.4.3).
 - All runtimes load from the loader's **exact** version path, so they never skew.
-- The CDN version folder (`apps/sdk/dist/v<version>/`) is the `@hyperswitch/hyper-js` release version: `loadHyper()` builds `/v<version>/hyper.js` URLs from it, the npm packages version together (Changesets `fixed`), and `apps/sdk` itself is never published — its build reads the version from `@hyperswitch/hyper-js/package.json`.
+- The CDN version folder (`apps/sdk/dist/v<version>/`) is the `@openpurchase/js` release version: `loadOpenPurchase()` builds `/v<version>/openpurchase.js` URLs from it, the npm packages version together (Changesets `fixed`), and `apps/sdk` itself is never published — its build reads the version from `@openpurchase/js/package.json`.
 - Protocol version (`protocol: 1` in the envelope): within one deploy everything matches. Messages with another major are dropped ([05 §5](./05-iframe-communication.md#5-message-envelope)), so a mismatched frame never completes the handshake and the loader reports `frame_handshake_timeout`.
-- The merchant npm packages (`@hyperswitch/hyper-js`, bindings) are versioned with Changesets and published with provenance (from M1). Core is not published; the SDK repos pin it as a git submodule (ADR-026).
+- The merchant npm packages (`@openpurchase/js`, bindings) are versioned with Changesets and published with provenance (from M1). Core is not published; the SDK repos pin it as a git submodule (ADR-026).
 
 ## 2. Release process
 
@@ -26,24 +26,24 @@
 
 | Key | Purpose |
 |---|---|
-| `HS_SDK_ORIGIN` | origin that serves the frames |
-| `HS_API_ORIGINS` | API origin per key environment (`dev`, `integ`, `snd`, `prd`): the default, and the only origins `apiBaseUrl` may choose (ADR-027) |
-| `HS_TELEMETRY_ENDPOINT` | OTLP/HTTP endpoint; empty = disabled |
-| `HS_FONT_ORIGINS` | allowlisted font hosts (M1) |
-| `HS_SENTRY_DSN` | optional (P1) |
+| `OP_SDK_ORIGIN` | origin that serves the frames |
+| `OP_API_ORIGINS` | API origin per key environment (`dev`, `integ`, `snd`, `prd`): the default, and the only origins `apiBaseUrl` may choose (ADR-027) |
+| `OP_TELEMETRY_ENDPOINT` | OTLP/HTTP endpoint; empty = disabled |
+| `OP_FONT_ORIGINS` | allowlisted font hosts (M1) |
+| `OP_SENTRY_DSN` | optional (P1) |
 
 - The values are validated with Zod in `apps/sdk/build-config.js` and injected with Vite `define`. A missing or invalid value fails the build.
-- `pnpm build` uses development defaults (SDK origin `http://localhost:9050`). `pnpm --filter @hyperswitch/sdk build:release` has no defaults: `HS_SDK_ORIGIN` and `HS_API_ORIGINS` must be set.
+- `pnpm build` uses development defaults (SDK origin `http://localhost:9050`). `pnpm --filter @openpurchase/sdk build:release` has no defaults: `OP_SDK_ORIGIN` and `OP_API_ORIGINS` must be set.
 - The SDK origin differs per environment, so we build **once per origin from the same commit**. The builds are reproducible and verified by matching manifests.
 
-**Runtime:** `Hyper()` options ([07 §4](./07-merchant-api.md#4-hyperpublishablekey-options)).
+**Runtime:** `OpenPurchase()` options ([07 §4](./07-merchant-api.md#4-openpurchasepublishablekey-options)).
 
 **Remote:** `checkout_sdk.*` keys in the Superposition SDK config can toggle features per profile. They only toggle behaviour that is already built; no remote code.
 
 ## 4. Self-hosting
 
-- `HS_SDK_ORIGIN=https://pay.example.com HS_API_ORIGINS='{"dev":…,"integ":…,"snd":…,"prd":"https://api.example.com"}' pnpm --filter @hyperswitch/sdk build:release` produces a static folder (`apps/sdk/dist/v<version>/`).
-- A self-hosted backend needs its own SDK build: `apiBaseUrl` accepts only the build's `HS_API_ORIGINS`.
+- `OP_SDK_ORIGIN=https://pay.example.com OP_API_ORIGINS='{"dev":…,"integ":…,"snd":…,"prd":"https://api.example.com"}' pnpm --filter @openpurchase/sdk build:release` produces a static folder (`apps/sdk/dist/v<version>/`).
+- A self-hosted backend needs its own SDK build: `apiBaseUrl` accepts only the build's `OP_API_ORIGINS`.
 - Header examples (CSP, Permissions-Policy, caching) for nginx, CloudFront and Cloudflare are in `deploy/examples/`.
 - No telemetry leaves the deployment unless an endpoint is configured.
 
