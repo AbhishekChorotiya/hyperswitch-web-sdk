@@ -1,5 +1,5 @@
 // Validates the options object passed to OpenPurchase().
-import { type OpenPurchaseOptions, IntegrationError } from "@openpurchase/core/public";
+import { type OpOptions, IntegrationError } from "@openpurchase/core/public";
 import * as z from "zod/mini";
 
 import { isAllowedApiOrigin } from "../../shared/index.js";
@@ -12,16 +12,16 @@ const optionsSchema = z.strictObject({
   apiBaseUrl: z.optional(apiUrl),
 });
 
-// Must accept exactly the keys of public `OpenPurchaseOptions`, or `ParsedOptions` becomes `never` and compilation fails below.
+// Must accept exactly the keys of public `OpOptions`, or `ParsedOptions` becomes `never` and compilation fails below.
 type SchemaOptions = z.infer<typeof optionsSchema>;
-type ParsedOptions = [keyof SchemaOptions] extends [keyof OpenPurchaseOptions]
-  ? [keyof OpenPurchaseOptions] extends [keyof SchemaOptions]
+type ParsedOptions = [keyof SchemaOptions] extends [keyof OpOptions]
+  ? [keyof OpOptions] extends [keyof SchemaOptions]
     ? SchemaOptions
     : never
   : never;
 
 // Unknown keys are rejected so typos surface early.
-export function parseOpenPurchaseOptions(options: unknown = {}): ParsedOptions {
+export function parseOpOptions(options: unknown = {}): ParsedOptions {
   const result = optionsSchema.safeParse(options);
   if (!result.success) {
     const issue = result.error.issues[0];

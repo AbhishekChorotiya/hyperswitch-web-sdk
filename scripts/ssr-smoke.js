@@ -74,10 +74,9 @@ async function withoutBrowserGlobals(load) {
 }
 
 async function checkModule(module) {
-  for (const name of ["loadOpenPurchase", "IntegrationError", "isOpenPurchaseError"]) {
+  for (const name of ["loadOpenPurchase", "IntegrationError", "isOpError"]) {
     if (typeof module[name] !== "function") throw new Error(`\`${name}\` is not exported`);
   }
-  const openPurchase = await module.loadOpenPurchase(publishableKey);
-  if (openPurchase !== null)
-    throw new Error(`loadOpenPurchase() resolved to ${String(openPurchase)}, expected null`);
+  const op = await module.loadOpenPurchase(publishableKey);
+  if (op !== null) throw new Error(`loadOpenPurchase() resolved to ${String(op)}, expected null`);
 }

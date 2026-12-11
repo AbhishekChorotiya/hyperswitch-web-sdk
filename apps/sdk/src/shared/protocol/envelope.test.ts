@@ -32,7 +32,7 @@ describe("envelopeSchema", () => {
 });
 
 describe("errorPayloadSchema", () => {
-  const openPurchaseError = {
+  const opError = {
     type: "card_error",
     code: "card_declined",
     message: "Card declined",
@@ -46,13 +46,13 @@ describe("errorPayloadSchema", () => {
       { error: { code: "invalid_option", message: "m", name: "IntegrationError" } },
     ],
     [
-      "a OpenPurchaseError",
+      "a OpError",
       {
         error: {
           code: "card_declined",
           message: "m",
-          name: "OpenPurchaseError",
-          openPurchaseError,
+          name: "OpError",
+          opError,
         },
       },
     ],
@@ -64,22 +64,22 @@ describe("errorPayloadSchema", () => {
     ["a missing code", { error: { message: "m" } }],
     ["a missing message", { error: { code: "c" } }],
     [
-      "an openPurchaseError without isRetryable",
+      "an opError without isRetryable",
       {
         error: {
           code: "c",
           message: "m",
-          openPurchaseError: { ...openPurchaseError, isRetryable: undefined },
+          opError: { ...opError, isRetryable: undefined },
         },
       },
     ],
     [
-      "a message over 512 chars in openPurchaseError",
+      "a message over 512 chars in opError",
       {
         error: {
           code: "c",
           message: "m",
-          openPurchaseError: { ...openPurchaseError, message: "x".repeat(513) },
+          opError: { ...opError, message: "x".repeat(513) },
         },
       },
     ],

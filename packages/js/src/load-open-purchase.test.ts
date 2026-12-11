@@ -1,7 +1,7 @@
 // Tests for loadOpenPurchase: SSR, option validation, script URL/attributes, loading, memoization.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { OpenPurchase, OpenPurchaseFactory } from "@openpurchase/core/public";
+import type { OpenPurchase, OpFactory } from "@openpurchase/core/public";
 
 const publishableKey = `pk_snd_${"a".repeat(32)}`;
 const integrationError = { name: "IntegrationError", code: "invalid_option" };
@@ -30,12 +30,12 @@ class FakeScript {
 
 interface FakeDom {
   readonly appended: FakeScript[];
-  readonly window: { OpenPurchase?: OpenPurchaseFactory };
+  readonly window: { OpenPurchase?: OpFactory };
 }
 
 function installDom(): FakeDom {
   const appended: FakeScript[] = [];
-  const fakeWindow: { OpenPurchase?: OpenPurchaseFactory } = {};
+  const fakeWindow: { OpenPurchase?: OpFactory } = {};
   vi.stubGlobal("document", {
     createElement: () => new FakeScript(),
     head: {
@@ -161,7 +161,7 @@ describe("loadOpenPurchase", () => {
       const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
       const instance = { version: "1.2.3" } as OpenPurchase;
-      const factory = vi.fn<OpenPurchaseFactory>(() => instance);
+      const factory = vi.fn<OpFactory>(() => instance);
       const promise = loadOpenPurchase(publishableKey, {
         version: "1.2.3",
         sdkOrigin: "https://cdn.example.com",
@@ -209,9 +209,7 @@ describe("loadOpenPurchase", () => {
       expect(second).toBe(first);
       await settle();
       expect(dom.appended).toHaveLength(1);
-      dom.window.OpenPurchase = vi.fn<OpenPurchaseFactory>(
-        () => ({ version: "1.2.3" }) as OpenPurchase,
-      );
+      dom.window.OpenPurchase = vi.fn<OpFactory>(() => ({ version: "1.2.3" }) as OpenPurchase);
       appendedScript(dom).fire("load");
       await expect(first).resolves.not.toBeNull();
     });
@@ -220,7 +218,7 @@ describe("loadOpenPurchase", () => {
       const otherKey = `pk_snd_${"b".repeat(32)}`;
       const loadOpenPurchase = await freshLoadOpenPurchase();
       const dom = installDom();
-      const factory = vi.fn<OpenPurchaseFactory>(() => ({ version: "1.2.3" }) as OpenPurchase);
+      const factory = vi.fn<OpFactory>(() => ({ version: "1.2.3" }) as OpenPurchase);
       const first = loadOpenPurchase(publishableKey);
       const second = loadOpenPurchase(otherKey);
       expect(second).not.toBe(first);
@@ -247,9 +245,7 @@ describe("loadOpenPurchase", () => {
       expect(second).not.toBe(first);
       await settle();
       expect(dom.appended).toHaveLength(2);
-      dom.window.OpenPurchase = vi.fn<OpenPurchaseFactory>(
-        () => ({ version: "1.2.3" }) as OpenPurchase,
-      );
+      dom.window.OpenPurchase = vi.fn<OpFactory>(() => ({ version: "1.2.3" }) as OpenPurchase);
       appendedScript(dom, 1).fire("load");
       await expect(second).resolves.not.toBeNull();
     });

@@ -24,7 +24,7 @@ Release builds of the SDK (`pnpm --filter @openpurchase/sdk build:release`) need
 - **The loader runs on the merchant page** (`apps/sdk/src/loader`). No framework, `openpurchase.js` ≤ 15 kB (size-limit), no card data or credentials, and only `zod/mini` for validation.
 - **Packages are SSR-safe** (doc 27): no DOM access at import time; `loadOpenPurchase()` returns `null` without a DOM.
 - **Public types are authored in `@openpurchase/core/public`** and re-exported by `@openpurchase/js` (doc 07 §11).
-- **Expected failures are values** (`OpenPurchaseError`); integration mistakes throw `IntegrationError` (doc 14).
+- **Expected failures are values** (`OpError`); integration mistakes throw `IntegrationError` (doc 14).
 - **Imports:** another top-level folder of `src` only through its `index.ts` (`../shared/index.js`); files in the same folder import each other directly. Lint enforces it (doc 03 §5).
 - **Names** follow doc 04: kebab-case files, named exports only, no enums, `is/has/can…` booleans.
 - **Unit tests are colocated** (`foo.test.ts` next to `foo.ts`, Vitest); new parsing, mapping or protocol behavior comes with them (doc 18). `pnpm test` runs every package's, core's included.

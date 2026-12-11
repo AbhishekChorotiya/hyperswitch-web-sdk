@@ -1,6 +1,6 @@
 // Wires up the playground page: create a payment, then load the SDK and start a payment session.
 import type { PaymentSession } from "@openpurchase/js";
-import { IntegrationError, isOpenPurchaseError, loadOpenPurchase } from "@openpurchase/js";
+import { IntegrationError, isOpError, loadOpenPurchase } from "@openpurchase/js";
 
 import { createPayment, getBackends } from "./merchant-api.js";
 import type { BackendName, Backends } from "./merchant-api.js";
@@ -104,12 +104,12 @@ const startSession = async (): Promise<void> => {
   session?.destroy();
 
   try {
-    const openPurchase = await loadOpenPurchase(value(sessionForm, "publishableKey"), {
+    const op = await loadOpenPurchase(value(sessionForm, "publishableKey"), {
       sdkOrigin: import.meta.env.VITE_OP_SDK_ORIGIN,
       version: import.meta.env.VITE_OP_SDK_VERSION,
       ...(apiBaseUrl && { apiBaseUrl }),
     });
-    const next = await openPurchase?.initPaymentSession({
+    const next = await op?.initPaymentSession({
       clientSecret: value(sessionForm, "clientSecret"),
     });
     session = next;
@@ -121,7 +121,7 @@ const startSession = async (): Promise<void> => {
     });
   } catch (error) {
     if (error instanceof IntegrationError) show(`IntegrationError ${error.code}: ${error.message}`);
-    else if (isOpenPurchaseError(error)) show({ openPurchaseError: error });
+    else if (isOpError(error)) show({ opError: error });
     else show(String(error));
   }
 };

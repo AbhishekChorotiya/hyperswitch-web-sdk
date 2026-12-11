@@ -11,7 +11,7 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Core lib, part 2: session lifecycle as an XState machine on `ClockPort` (`startSessionMachine`), snapshot store on `zustand/vanilla` (engine is the only writer), Zod readers typed by the wire types.
 - [x] Contract layer, part 1: hand-written wire types checked against the pinned backend spec (`@openpurchase/hyperswitch-wire`, ADR-025), `HttpPort`, API client (request id, auth strategies, client headers, timeout, retry), tolerant readers bound to wire types (E1), backend error mapping (doc 14 §4), v1 gateway (E1), wire-sync workflow, lint boundary for wire imports.
 - [x] Contract layer, part 2: `contract-manifest.json` (generated, checked in CI). The request composer and the remote flag registry come with their first users (M1).
-- [x] Errors (`OpenPurchaseError`, `IntegrationError`, codes).
+- [x] Errors (`OpError`, `IntegrationError`, codes).
 - [x] Telemetry (catalog, redaction, batcher, logger, `TelemetryTransportPort`), web transport in the controller (`fetch` keepalive, JSON). Loader and element telemetry arrive with their first events (M1).
 - [x] Ports: clock, random, http, telemetry transport, device (browser name). The storage and visibility ports, `browser_info` and the provider interfaces (`SecureInputProvider`, `NextActionPresenter`, `WalletProvider` / `WalletRuntime`) come with their features (M1+).
 - [x] Protocol, part 1: envelope, typed RPC channel with per-type schemas, boot params, host-link handshake, `Sensitive` / `NoSensitive` typing, credential parsing.
@@ -20,7 +20,7 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - [x] Loader skeleton, part 1: `OpenPurchase()` with key and option validation, preconnect; `@openpurchase/js` `loadOpenPurchase()` (SSR-safe, memoized).
 - [x] Loader skeleton, part 2: controller frame creation, controller link, `initPaymentSession` proxy (first over a stub engine, now over the real one, below).
 - [x] Playground with mock backend (`apps/playground/server/mock-backend.ts`: E1, E2, E5, real error envelopes) and an `initPaymentSession` page.
-- [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `OpenPurchaseError`; controller telemetry (`fetch` keepalive, `security.message_rejected`, `contract.*`).
+- [x] Engine over the API layer: the controller loads E1 through core's v1 gateway; `session.payment` / `session.paymentMethods`; expiry timer; network / server failures reject with `OpError`; controller telemetry (`fetch` keepalive, `security.message_rejected`, `contract.*`).
 - **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `openpurchase.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
 
 ## M1 · Session engine + cards (v1)

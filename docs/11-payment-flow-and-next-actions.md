@@ -102,7 +102,7 @@ The flow follows **EMV 3-D Secure Protocol 2.x**, browser channel:
 
 ### 6.1 Page redirect (default)
 
-The engine emits `navigate.request`. The loader re-checks the URL, flushes telemetry and navigates the top window. The `confirm()` promise does not settle. On `returnUrl` the merchant calls `openPurchase.retrievePayment({ clientSecret })`, or (better) checks on its server.
+The engine emits `navigate.request`. The loader re-checks the URL, flushes telemetry and navigates the top window. The `confirm()` promise does not settle. On `returnUrl` the merchant calls `op.retrievePayment({ clientSecret })`, or (better) checks on its server.
 
 ### 6.2 Frame redirect (`is_iframe_redirection_enabled`, set by the merchant server)
 

@@ -365,7 +365,7 @@ Each is checked by a schema that covers **only these fields** (unknown fields ar
 { "error": { "error_type": "invalid_request", "message": "…", "code": "IR_06" } }   // JSON body parse errors
 ```
 
-The SDK reads only `error.code` (the `type` / `error_type` and `message` fields are not used). The mapping to `OpenPurchaseError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
+The SDK reads only `error.code` (the `type` / `error_type` and `message` fields are not used). The mapping to `OpError` is in [14 §4](./14-error-handling.md#4-mapping-backend-errors).
 
 ## 8. Network policy
 

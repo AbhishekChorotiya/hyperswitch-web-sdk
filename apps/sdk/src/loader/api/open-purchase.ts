@@ -1,16 +1,12 @@
 // Implements window.OpenPurchase(): validates input and returns the merchant-facing OpenPurchase instance.
-import {
-  type OpenPurchase,
-  type OpenPurchaseFactory,
-  IntegrationError,
-} from "@openpurchase/core/public";
+import { type OpenPurchase, type OpFactory, IntegrationError } from "@openpurchase/core/public";
 
 import { preconnect } from "../frames/preconnect.js";
-import { parseOpenPurchaseOptions } from "../options/open-purchase-options.js";
+import { parseOpOptions } from "../options/op-options.js";
 import { parsePublishableKey } from "../options/publishable-key.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
 
-export const createOpenPurchase: OpenPurchaseFactory = (publishableKey, options) => {
+export const createOp: OpFactory = (publishableKey, options) => {
   if (!window.isSecureContext) {
     throw new IntegrationError(
       "insecure_context",
@@ -18,7 +14,7 @@ export const createOpenPurchase: OpenPurchaseFactory = (publishableKey, options)
     );
   }
   const environment = parsePublishableKey(publishableKey);
-  const { apiBaseUrl, locale } = parseOpenPurchaseOptions(options);
+  const { apiBaseUrl, locale } = parseOpOptions(options);
   const apiOrigin = apiBaseUrl ? new URL(apiBaseUrl).origin : __OP_API_ORIGINS__[environment];
 
   preconnect(__OP_SDK_ORIGIN__, { isAnonymous: false });
@@ -29,9 +25,9 @@ export const createOpenPurchase: OpenPurchaseFactory = (publishableKey, options)
     apiBaseUrl: apiOrigin,
     locale: locale === undefined || locale === "auto" ? navigator.language : locale,
   };
-  const openPurchase: OpenPurchase = {
+  const op: OpenPurchase = {
     version: __OP_VERSION__,
     initPaymentSession: (sessionOptions) => initPaymentSession(page, sessionOptions),
   };
-  return Object.freeze(openPurchase);
+  return Object.freeze(op);
 };

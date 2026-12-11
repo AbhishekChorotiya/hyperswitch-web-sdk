@@ -133,7 +133,7 @@ interface Envelope<Type extends string, Payload> {
   flowId?: string;
   payload: Payload;
 }
-interface ErrorPayload { error: { code: string; message: string; name?: string; openPurchaseError?: OpenPurchaseError } }
+interface ErrorPayload { error: { code: string; message: string; name?: string; opError?: OpError } }
 ```
 
 - `createRpcChannel(port, { name, incoming, outgoing, timeoutMs?, maxBytesByType?, onReject? })` (`shared/protocol/rpc-channel.ts`) gives typed `request(type, payload, { signal })`, `emit(type, payload)`, `handle(type, handler)`, `on(type, listener)` and `close()`. `incoming` and `outgoing` are `{ requests, events }` message sets (`messages/*.ts`, one per direction, for example `hostToController`): this side answers and accepts `incoming`, sends `outgoing`, and checks the peer's responses against `outgoing.requests`.
@@ -152,7 +152,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 - Every inbound message is checked against the Zod schema registered for its `type`. Failures are dropped and logged as `security.message_rejected { channel, type, reason }`.
 - Errors thrown by a request handler cross the link as `ErrorPayload`, and only two kinds keep their data:
   - `IntegrationError` keeps its code and message and is rebuilt on the other side.
-  - An `OpenPurchaseError` (a plain, customer-safe object) is passed through as is.
+  - An `OpError` (a plain, customer-safe object) is passed through as is.
   - Any other error becomes `internal_error` with a fixed message, so nothing unexpected leaks across the boundary.
 - An aborted `request()` rejects with the signal's `reason`, like `fetch`.
 - Messages over 256 KB are dropped, except `session.view` on sibling links (form schemas), which has a 1 MB limit.
@@ -166,7 +166,7 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 
 | Type | Dir | Payload / response |
 |---|---|---|
-| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks again that it is one of the build's API origins (ADR-027). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `OpenPurchaseError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `OpenPurchaseError` |
+| `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks again that it is one of the build's API origins (ADR-027). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `OpError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `OpError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |

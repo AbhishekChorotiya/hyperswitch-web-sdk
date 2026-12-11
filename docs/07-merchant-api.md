@@ -14,7 +14,7 @@ Every value a payment needs has one rightful owner. The API accepts a value **on
 |---|---|---|---|
 | **Merchant server** | Amount, currency, customer, capture method, `setup_future_usage`, mandate terms, `authentication_type`, metadata, order details, profile, default `return_url`, iframe-redirect preference, allowed PM types | Payment creation API (secret key). **Never in the SDK.** | The browser is untrusted. The backend also rejects many of these with client auth (e.g. `feature_metadata.multi_currency_processing`, `settlement_conclusion_applied`, `customer_id` mismatch → `GenericUnauthorized`). |
 | **Integration (page)** | Publishable key, profile, API endpoint (self-host), default locale, telemetry level | `OpenPurchase(publishableKey, options)` | Same for every payment on the page |
-| **Payment session** | Which payment: the credential (`clientSecret` / `sdkAuthorization`), how next actions are presented | `openPurchase.initPaymentSession(options)` | The credential is bound to one payment. Everything else in the session (data, actions) derives from it. |
+| **Payment session** | Which payment: the credential (`clientSecret` / `sdkAuthorization`), how next actions are presented | `op.initPaymentSession(options)` | The credential is bound to one payment. Everything else in the session (data, actions) derives from it. |
 | **Presentation group** | Look and language shared by all UI of a session: appearance, fonts, locale override | `session.elements(options)` | Several elements must look consistent |
 | **Element** | Layout and field-level behaviour of one UI piece | `elements.create(type, options)` / `element.update()` | Different per element |
 | **Customer** | Card data, billing/contact details, consent to save, wallet authorization | Typed into elements or wallet sheets | PCI and privacy: the merchant page never touches card data |
@@ -27,11 +27,11 @@ Every value a payment needs has one rightful owner. The API accepts a value **on
 ## 2. API shape at a glance
 
 ```ts
-const openPurchase = OpenPurchase('pk_snd_…', { profileId: 'pro_…' });
+const op = OpenPurchase('pk_snd_…', { profileId: 'pro_…' });
 
 // The session is the core. It works with no UI (headless) and is the single
 // source of data and actions for any UI built on it.
-const session = await openPurchase.initPaymentSession({ clientSecret });
+const session = await op.initPaymentSession({ clientSecret });
 
 // Optional UI: elements are views bound to the session.
 const elements = session.elements({ appearance });
@@ -46,7 +46,7 @@ payButton.onclick = async () => {
 Headless (same session, no elements):
 
 ```ts
-const session = await openPurchase.initPaymentSession({ clientSecret });
+const session = await op.initPaymentSession({ clientSecret });
 const [card] = session.savedPaymentMethods;
 const cvc = session.elements().create('cardCvc', { brand: card.card?.brand });  // only CHD needs a secure field
 cvc.mount('#cvc');
@@ -75,9 +75,9 @@ Loading from npm (SSR / SSG safe) and framework bindings such as `@openpurchase/
 ## 4. `OpenPurchase(publishableKey, options?)`
 
 ```ts
-declare function OpenPurchase(publishableKey: string, options?: OpenPurchaseOptions): OpenPurchase;
+declare function OpenPurchase(publishableKey: string, options?: OpOptions): OpenPurchase;
 
-interface OpenPurchaseOptions {
+interface OpOptions {
   /** Business profile. Required for v2 sessions. Sent as `X-Profile-Id` (v2). */
   profileId?: string;
   /** Default UI language (BCP 47) or 'auto' (navigator.languages). */
@@ -123,10 +123,10 @@ interface Session extends EventTarget {
   /** Form definition for a method: the fields the server requires for this payment (doc 24). Server prefill excluded. */
   getFormSchema(paymentMethodType: PaymentMethodType, options?: { billingCountry?: string; fields?: FieldPolicy }): Promise<FormSchema>;
   /** Validate merchant-collected values with the same rules the SDK UI uses. */
-  validateForm(paymentMethodType: PaymentMethodType, values: Record<FieldId, string>): Promise<Record<FieldId, OpenPurchaseError>>;
+  validateForm(paymentMethodType: PaymentMethodType, values: Record<FieldId, string>): Promise<Record<FieldId, OpError>>;
 
   /** Re-fetch after the merchant changed the payment on its server. */
-  refresh(options?: { signal?: AbortSignal }): Promise<{ error?: OpenPurchaseError }>;
+  refresh(options?: { signal?: AbortSignal }): Promise<{ error?: OpError }>;
 
   /** Wallet capability and headless launching (doc 12, 25). */
   readonly wallets: Wallets;
@@ -198,16 +198,16 @@ interface PaymentSummary {
 
 `initPaymentSession` resolves when the required data is ready. It rejects:
 - with `IntegrationError` for a bad credential (`invalid_credential`, `credential_key_mismatch`, `invalid_publishable_key`);
-- with an **`OpenPurchaseError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries, or when the SDK frames did not answer in time (handshake or request timeout: a retryable `internal_error`). Its `isRetryable` flag says whether trying again can help. An `OpenPurchaseError` is a plain object, not an `Error`; tell the two apart with `isOpenPurchaseError(error)` (exported by `@openpurchase/js`);
+- with an **`OpError`** (`network_error` or `api_error`) when the network or server failed after the built-in retries, or when the SDK frames did not answer in time (handshake or request timeout: a retryable `internal_error`). Its `isRetryable` flag says whether trying again can help. An `OpError` is a plain object, not an `Error`; tell the two apart with `isOpError(error)` (exported by `@openpurchase/js`);
 - with the signal's abort reason when `signal` is aborted.
 
 An expired session **resolves** with `state: 'expired'` (it is an expected situation) and emits `expire`. A payment that is already terminal (for example `succeeded`) resolves with `state: 'completed'`.
 
 ```ts
 try {
-  session = await openPurchase.initPaymentSession({ clientSecret });
+  session = await op.initPaymentSession({ clientSecret });
 } catch (error) {
-  if (isOpenPurchaseError(error)) showRetry(error.message);   // network / server failure
+  if (isOpError(error)) showRetry(error.message);   // network / server failure
   else throw error;                                     // IntegrationError: fix the integration
 }
 ```
@@ -253,7 +253,7 @@ interface Elements {
   get<T extends ElementType>(type: T): ElementByType[T] | null;   // like querySelector
   update(options: ElementsOptions): void;
   /** Validate all mounted inputs and show errors; no network. */
-  validate(): Promise<{ complete: boolean; error?: OpenPurchaseError }>;
+  validate(): Promise<{ complete: boolean; error?: OpError }>;
 }
 
 type ElementType =
@@ -388,11 +388,11 @@ There is **no** variant that takes raw card numbers or CVC strings. Card data ca
 ```ts
 type ConfirmResult =
   | { status: 'succeeded' | 'processing' | 'requires_capture' | 'requires_customer_action'; payment: PaymentSummary; error?: undefined }
-  | { status: 'failed' | 'requires_payment_method' | 'expired' | 'unknown'; payment?: PaymentSummary; error: OpenPurchaseError };
+  | { status: 'failed' | 'requires_payment_method' | 'expired' | 'unknown'; payment?: PaymentSummary; error: OpError };
 ```
 
 - `unknown` (`payment_outcome_unknown`): the confirm response was lost and retrieving the payment failed too, so the payment may have gone through. Do not let the customer pay again until your server has checked the payment.
-- If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `openPurchase.retrievePayment`.
+- If the SDK navigates the page (a redirect method, or `redirect: 'always'`), the promise **never settles**: the page unloads. This is documented, and the merchant handles the outcome on `returnUrl` with `op.retrievePayment`.
 - `requires_customer_action` as a final result only happens for display-type actions that the customer completes later (voucher, bank transfer details), after the view is dismissed or handed to the merchant (`nextActionUi: 'merchant'`). See [11 §7](./11-payment-flow-and-next-actions.md#7-result-mapping).
 
 ### 7.3 Return URL precedence
@@ -413,10 +413,10 @@ Two kinds, never mixed:
 
 ```ts
 /** Expected failures (declines, validation, expiry). Returned as data: `{ error }`. A plain object, safe to serialize. */
-interface OpenPurchaseError {
+interface OpError {
   type: 'validation_error' | 'card_error' | 'payment_error' | 'authentication_error' | 'session_error'
       | 'api_error' | 'network_error' | 'wallet_error';
-  code: OpenPurchaseErrorCode;         // stable snake_case, documented
+  code: OpErrorCode;         // stable snake_case, documented
   message: string;              // localized, safe to display
   field?: FieldId | SecurePart; // validation_error
   declineCode?: string;         // unified_code

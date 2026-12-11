@@ -99,20 +99,20 @@ describe("createRpcChannel", () => {
     expect((rejection as IntegrationError).message).toBe("bad call");
   });
 
-  it("passes a OpenPurchaseError through as plain data", async () => {
+  it("passes a OpError through as plain data", async () => {
     const { caller, responder } = createPair();
-    const openPurchaseError = {
+    const opError = {
       type: "card_error",
       code: "card_declined",
       message: "Declined",
       isRetryable: true,
     };
     responder.handle("math.add", () => {
-      throw openPurchaseError as unknown;
+      throw opError as unknown;
     });
     const rejection = await caller.request("math.add", { a: 1, b: 2 }).catch((e: unknown) => e);
     expect(rejection).not.toBeInstanceOf(Error);
-    expect(rejection).toEqual(openPurchaseError);
+    expect(rejection).toEqual(opError);
   });
 
   it("replaces an unexpected handler error with a fixed message", async () => {

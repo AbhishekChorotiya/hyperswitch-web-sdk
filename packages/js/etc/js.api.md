@@ -29,13 +29,13 @@ export class IntegrationError extends Error {
 export type IntegrationErrorCode = "invalid_publishable_key" | "insecure_context" | "invalid_option" | "invalid_credential" | "credential_key_mismatch" | "mount_target_not_found" | "element_conflict" | "element_destroyed" | "session_destroyed" | "flow_in_progress" | "return_url_required" | "return_url_invalid" | "unknown_payment_method" | "required_field_missing" | "server_field_missing" | "wallet_activation_lost" | "profile_id_required" | "browser_unsupported";
 
 // @public
-export function isOpenPurchaseError(value: unknown): value is OpenPurchaseError;
+export function isOpError(value: unknown): value is OpError;
 
 // @public
-export function loadOpenPurchase(publishableKey: string, options?: LoadOpenPurchaseOptions): Promise<OpenPurchase | null>;
+export function loadOpenPurchase(publishableKey: string, options?: LoadOpOptions): Promise<OpenPurchase | null>;
 
 // @public
-export interface LoadOpenPurchaseOptions extends OpenPurchaseOptions {
+export interface LoadOpOptions extends OpOptions {
     readonly integrity?: string;
     readonly nonce?: string;
     readonly sdkOrigin?: string;
@@ -49,28 +49,28 @@ export interface OpenPurchase {
 }
 
 // @public
-export interface OpenPurchaseError {
+export interface OpError {
     readonly backendCode?: string;
-    readonly code: OpenPurchaseErrorCode;
+    readonly code: OpErrorCode;
     readonly declineCode?: string;
     readonly field?: string;
     readonly isRetryable: boolean;
     readonly message: string;
     readonly requestId?: string;
-    readonly type: OpenPurchaseErrorType;
+    readonly type: OpErrorType;
 }
 
 // @public
-export type OpenPurchaseErrorCode = "card_number_incomplete" | "card_number_invalid" | "card_brand_unsupported" | "expiry_incomplete" | "expiry_invalid" | "expiry_in_past" | "cvc_incomplete" | "cvc_invalid" | "cvc_required" | "field_required" | "field_invalid" | "card_declined" | "payment_failed" | "payment_method_unavailable" | "next_action_unsupported" | "authentication_failed" | "authentication_cancelled" | "session_expired" | "session_completed" | "wallet_unavailable" | "wallet_denied" | "wallet_cancelled" | "wallet_amount_mismatch" | "wallet_requires_button" | "network_timeout" | "network_offline" | "api_unexpected_response" | "payment_outcome_unknown" | "next_action_loop_exceeded" | "internal_error";
+export type OpErrorCode = "card_number_incomplete" | "card_number_invalid" | "card_brand_unsupported" | "expiry_incomplete" | "expiry_invalid" | "expiry_in_past" | "cvc_incomplete" | "cvc_invalid" | "cvc_required" | "field_required" | "field_invalid" | "card_declined" | "payment_failed" | "payment_method_unavailable" | "next_action_unsupported" | "authentication_failed" | "authentication_cancelled" | "session_expired" | "session_completed" | "wallet_unavailable" | "wallet_denied" | "wallet_cancelled" | "wallet_amount_mismatch" | "wallet_requires_button" | "network_timeout" | "network_offline" | "api_unexpected_response" | "payment_outcome_unknown" | "next_action_loop_exceeded" | "internal_error";
 
 // @public
-export type OpenPurchaseErrorType = "validation_error" | "card_error" | "payment_error" | "authentication_error" | "session_error" | "api_error" | "network_error" | "wallet_error";
+export type OpErrorType = "validation_error" | "card_error" | "payment_error" | "authentication_error" | "session_error" | "api_error" | "network_error" | "wallet_error";
 
 // @public
-export type OpenPurchaseFactory = (publishableKey: string, options?: OpenPurchaseOptions) => OpenPurchase;
+export type OpFactory = (publishableKey: string, options?: OpOptions) => OpenPurchase;
 
 // @public
-export interface OpenPurchaseOptions {
+export interface OpOptions {
     readonly apiBaseUrl?: string;
     readonly locale?: string;
 }

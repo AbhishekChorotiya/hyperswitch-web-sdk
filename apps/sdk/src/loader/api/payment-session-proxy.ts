@@ -1,7 +1,7 @@
 // Builds the PaymentSession proxy: starts a controller frame and mirrors its snapshots locally.
 import {
   type AvailablePaymentMethod,
-  type OpenPurchaseError,
+  type OpError,
   IntegrationError,
   type PaymentSession,
   type PaymentSessionOptions,
@@ -94,5 +94,5 @@ function toPublicError(error: unknown): unknown {
       error instanceof HandshakeError ||
       error.code === "rpc_timeout" ||
       error.code === "rpc_closed",
-  } satisfies OpenPurchaseError;
+  } satisfies OpError;
 }

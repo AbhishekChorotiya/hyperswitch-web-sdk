@@ -23,6 +23,7 @@ Rules taken directly from the guide:
 - **Acronyms are treated as words**: `loadHttpUrl`, `cardCvc`, `apiKey`, `threeDsMethodUrl` (not `loadHTTPURL`, `threeDSMethodURL`).
 - **No Hungarian notation**, no `I` prefix for interfaces, no `T` prefix for types other than type parameters.
 - **No abbreviations** unless they are universal in the domain (`id`, `url`, `api`, `cvc`, `pan`, `bin`, `iin`, `otp`, `qr`, `upi`, `3ds` → `threeDs`).
+- **Brand short form `Op`** (ADR-028). Brand entry points spell the name out: `window.OpenPurchase`, `OpenPurchase()`, the `OpenPurchase` type and `loadOpenPurchase()`. Every name derived from the brand uses `Op` / `op`: `OpOptions`, `OpError`, `OpErrorCode`, `isOpError`, `OpProvider`, `<op-payment-element>`, and `op` for the instance in examples (`const op = await loadOpenPurchase(pk)`). Package names, the script file and telemetry keep `openpurchase` (`@openpurchase/js`, `openpurchase.js`, `openpurchase.*`).
 - **Descriptive names scale with scope**: a one-letter name is fine inside a three-line lambda, never at module scope.
 - `CONSTANT_CASE` is **only** for values that are deeply immutable and module-level. A `const` that holds a mutable object is `lowerCamelCase`.
 - **Named exports only.** No `default export` (Google TS §Exports).

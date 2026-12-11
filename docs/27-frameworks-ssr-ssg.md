@@ -20,7 +20,7 @@ Secret keys and server-to-server APIs are **not** part of these packages. Mercha
 | `@openpurchase/vue` | Plugin, components, composables (Vue 3 / Nuxt) | Client-only mount in `onMounted`; Nuxt module adds resource hints | P1 |
 | `@openpurchase/angular` | Standalone components, signals-based service | `isPlatformBrowser` guard; works with Angular SSR / hydration | P2 |
 | `@openpurchase/svelte` | Components + runes-based helpers (Svelte 5 / SvelteKit) | Mount in `onMount` | P2 |
-| Web components (`<open-purchase-payment-element>`) | Custom elements from `@openpurchase/js` | Not defined on the server; Astro / plain HTML / any framework | P2 |
+| Web components (`<op-payment-element>`) | Custom elements from `@openpurchase/js` | Not defined on the server; Astro / plain HTML / any framework | P2 |
 
 All bindings are **thin**. They call the same `@openpurchase/js` API ([07](./07-merchant-api.md)) and subscribe to the same session snapshots (`subscribe` + `getSnapshot`). No binding adds payment logic.
 
@@ -29,7 +29,7 @@ All bindings are **thin**. They call the same `@openpurchase/js` API ([07](./07-
 ```ts
 import { loadOpenPurchase } from '@openpurchase/js';
 
-const openPurchasePromise = loadOpenPurchase('pk_snd_…', { profileId: 'pro_…' });
+const opPromise = loadOpenPurchase('pk_snd_…', { profileId: 'pro_…' });
 // Browser: injects <script src="https://checkout.hyperswitch.io/v1/openpurchase.js"> once (shared across calls)
 //          and resolves with an OpenPurchase instance.
 // Server / build / worker without DOM: resolves with null. Nothing is loaded.
@@ -44,18 +44,18 @@ const openPurchasePromise = loadOpenPurchase('pk_snd_…', { profileId: 'pro_…
 
 ```tsx
 'use client';
-import { OpenPurchaseProvider, PaymentSessionProvider, PaymentElement, usePaymentSession } from '@openpurchase/react';
+import { OpProvider, PaymentSessionProvider, PaymentElement, usePaymentSession } from '@openpurchase/react';
 
-const openPurchasePromise = loadOpenPurchase(process.env.NEXT_PUBLIC_HYPERSWITCH_KEY!);
+const opPromise = loadOpenPurchase(process.env.NEXT_PUBLIC_HYPERSWITCH_KEY!);
 
 export function Checkout({ clientSecret }: { clientSecret: string }) {
   return (
-    <OpenPurchaseProvider openPurchase={openPurchasePromise}>
+    <OpProvider op={opPromise}>
       <PaymentSessionProvider options={{ clientSecret }} elementsOptions={{ appearance, locale: 'auto' }}>
         <PaymentElement options={{ layout: 'tabs' }} fallbackHeight={320} />
         <PayButton />
       </PaymentSessionProvider>
-    </OpenPurchaseProvider>
+    </OpProvider>
   );
 }
 
@@ -74,7 +74,7 @@ function PayButton() {
 - Element components render a `<div>` with `min-height = fallbackHeight` (or the last known height) on the server and on the first client render. The iframe is created in an effect after hydration, so there is **no layout shift**.
 - IDs come from `useId()`. No `Math.random()` or `Date.now()` during render.
 - Works with React Server Components: providers and elements are client components. Pages and layouts stay server components and pass the credential down as a prop.
-- React 19 resource hints: `<OpenPurchaseResourceHints />` (a server-compatible component) calls `preconnect(sdkOrigin)`, `preconnect(apiOrigin)` and `preinit(openpurchase.js)`, so the browser starts connecting while HTML streams.
+- React 19 resource hints: `<OpResourceHints />` (a server-compatible component) calls `preconnect(sdkOrigin)`, `preconnect(apiOrigin)` and `preinit(openpurchase.js)`, so the browser starts connecting while HTML streams.
 - Strict Mode safe: mount, unmount and mount again reuses the session and destroys elements correctly.
 - **Prop changes:** a new credential in `options` destroys the old session and creates a new one (credentials are never swapped in place, [06 §5.5](./06-state-management-and-data-flow.md#55-refresh)). Changing `elementsOptions` calls `elements.update()`; changing an element's `options` calls `element.update()`.
 
@@ -118,7 +118,7 @@ export function StaticCheckout() {
 
 ### 6.3 Return page after a redirect
 
-`/checkout/complete?payment_id=…&status=…` should be **server-rendered**. The server retrieves the payment status with the secret key and renders the result. `openPurchase.retrievePayment()` in the browser is only a fallback for static sites.
+`/checkout/complete?payment_id=…&status=…` should be **server-rendered**. The server retrieves the payment status with the secret key and renders the result. `op.retrievePayment()` in the browser is only a fallback for static sites.
 
 ### 6.4 Plain HTML / any framework
 

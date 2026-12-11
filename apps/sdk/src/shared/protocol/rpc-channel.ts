@@ -1,10 +1,6 @@
 // Wraps a MessagePort into a typed, schema-validated request/response + event channel.
 import type { NoSensitive } from "@openpurchase/core/lib";
-import {
-  IntegrationError,
-  type IntegrationErrorCode,
-  isOpenPurchaseError,
-} from "@openpurchase/core/public";
+import { IntegrationError, type IntegrationErrorCode, isOpError } from "@openpurchase/core/public";
 import type * as z from "zod/mini";
 
 import {
@@ -290,13 +286,13 @@ function toErrorPayload(error: unknown): ErrorPayload {
   if (error instanceof IntegrationError) {
     return { error: { code: error.code, message: error.message, name: error.name } };
   }
-  if (isOpenPurchaseError(error)) {
+  if (isOpError(error)) {
     return {
       error: {
         code: error.code,
         message: error.message,
-        name: "OpenPurchaseError",
-        openPurchaseError: error,
+        name: "OpError",
+        opError: error,
       },
     };
   }
@@ -308,8 +304,7 @@ function toError({ error }: ErrorPayload): unknown {
   if (error.name === "IntegrationError") {
     return new IntegrationError(error.code as IntegrationErrorCode, error.message);
   }
-  if (error.name === "OpenPurchaseError" && isOpenPurchaseError(error.openPurchaseError))
-    return error.openPurchaseError;
+  if (error.name === "OpError" && isOpError(error.opError)) return error.opError;
   return new RpcError(error.code, error.message);
 }
 

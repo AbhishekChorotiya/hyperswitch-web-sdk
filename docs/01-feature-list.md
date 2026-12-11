@@ -24,7 +24,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 
 | ID | Feature | Pri |
 |---|---|---|
-| B1 | `openPurchase.initPaymentSession({ clientSecret \| sdkAuthorization })` | P0 |
+| B1 | `op.initPaymentSession({ clientSecret \| sdkAuthorization })` | P0 |
 | B2 | `session.paymentMethods`: available methods with networks, banks, save capability and experiences | P0 |
 | B3 | `session.savedPaymentMethods`: masked saved methods, default and last-used flags, CVC requirement | P0 |
 | B4 | `session.payment`: read-only summary (amount, currency, kind, status, merchant name) | P0 |
@@ -34,7 +34,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 | B8 | `nextActionUi: 'merchant'`: next-action views for merchants who render their own screens | P1 |
 | B9 | `session.handleNextAction()` after a server-side confirm | P1 |
 | B10 | `session.refresh()` after the merchant updated the payment on its server | P0 |
-| B11 | `openPurchase.retrievePayment()` on the return page | P0 |
+| B11 | `op.retrievePayment()` on the return page | P0 |
 | B12 | Session events: `statuschange`, `paymentmethodschange`, `nextaction`, `expire`, `error` | P0 |
 
 ## C. Payment element
@@ -74,7 +74,7 @@ API names refer to [07](./07-merchant-api.md). Backend names refer to [10](./10-
 
 | ID | Feature | Pri |
 |---|---|---|
-| E1 | `openPurchase.initPaymentMethodSession()` → secure fields → `session.tokenize()` (v2) | P0 |
+| E1 | `op.initPaymentMethodSession()` → secure fields → `session.tokenize()` (v2) | P0 |
 | E2 | Setup payments (zero amount / mandate) through the normal payment session | P0 |
 | E3 | Next actions during tokenization (3DS) | P0 |
 

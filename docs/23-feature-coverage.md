@@ -60,7 +60,7 @@ There is no compatibility layer in the SDK itself. Merchants move with a short, 
 | Old integration step | New integration step |
 |---|---|
 | `Hyper(pk)` | `OpenPurchase(pk, { profileId })` |
-| `hyper.elements({ clientSecret, appearance })` | `const session = await openPurchase.initPaymentSession({ clientSecret }); const elements = session.elements({ appearance })` |
+| `hyper.elements({ clientSecret, appearance })` | `const session = await op.initPaymentSession({ clientSecret }); const elements = session.elements({ appearance })` |
 | `elements.create('payment', options)` | Same call. Options renamed by owner ([07 §6.3](./07-merchant-api.md#63-options-by-element-type-only-what-an-element-owns)) |
 | `hyper.confirmPayment({ elements, confirmParams: { return_url } })` | `session.confirm({ returnUrl })`. `returnUrl` is optional when set on the payment server-side |
 | Wallet-specific elements (`applePay`, `googlePay`, …) | `create('expressCheckout', { wallets: { apple_pay: 'show' } })` |

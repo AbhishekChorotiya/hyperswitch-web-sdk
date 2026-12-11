@@ -41,7 +41,7 @@ const result = await createSessionEngine(
   { publishableKey, credential, apiBaseUrl, locale, client, ports: { http, clock, device }, nextId, logger },
   { signal },
 );
-if (!result.ok) throw result.error;            // OpenPurchaseError: network or server failure
+if (!result.ok) throw result.error;            // OpError: network or server failure
 const engine = result.value;                   // { snapshot: ReadableStore<SessionSnapshot>, destroy() }
 ```
 

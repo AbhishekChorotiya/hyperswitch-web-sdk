@@ -109,7 +109,7 @@ function startController(boot: FrameBootParams): void {
         nextId,
         logger,
       });
-      // `OpenPurchaseError` is a value; thrown here it crosses the link and rejects initPaymentSession.
+      // `OpError` is a value; thrown here it crosses the link and rejects initPaymentSession.
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (!result.ok) throw result.error;
       engine = result.value;

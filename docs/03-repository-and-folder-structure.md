@@ -19,7 +19,7 @@ The trees below are the target layout. Folders and files that do not exist yet a
 packages/
 ├─ core/                                  @openpurchase/core  (no DOM, no React; lib: ES2022)
 │  └─ src/
-│     ├─ public/                          public API types (PaymentSession, ConfirmParams, OpenPurchaseError, NextActionView, …), re-exported by js
+│     ├─ public/                          public API types (PaymentSession, ConfirmParams, OpError, NextActionView, …), re-exported by js
 │     ├─ ports/                           http.ts, clock.ts, random.ts, telemetry-transport.ts, device.ts (storage.ts, visibility.ts in M1)
 │     ├─ providers/                       secure-input.ts, next-action-presenter.ts, wallet.ts (interfaces; added with their features, M1)
 │     ├─ domain/
@@ -37,7 +37,7 @@ packages/
 │     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
 │     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file; added with confirm, M1)
 │     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain
-│     │  ├─ map-api-failure.ts            error envelope / transport failure → OpenPurchaseError
+│     │  ├─ map-api-failure.ts            error envelope / transport failure → OpError
 │     │  └─ contract.ts                   readers + endpoints for contract-manifest.json
 │     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand)
 │     ├─ forms/                           (doc 24)
@@ -56,7 +56,7 @@ packages/
 │     ├─ wallets/                         session-token parsing, sdk-next-action routing, amount checks
 │     ├─ flags/                           registry.ts: on/off remote flags from checkout_sdk.* (doc 28 §6.4; added with the first flag)
 │     ├─ telemetry/                       logger.ts, catalog.ts, redact.ts, batcher.ts
-│     ├─ errors/                          open-purchase-error.ts, integration-error.ts, codes.ts
+│     ├─ errors/                          op-error.ts, integration-error.ts, codes.ts
 │     └─ lib/                             result.ts, async.ts (timeout, retry with AbortSignal; poll added with polling), ids.ts (uuid v7 via RandomPort), sensitive.ts
 ├─ core-react/                            @openpurchase/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native

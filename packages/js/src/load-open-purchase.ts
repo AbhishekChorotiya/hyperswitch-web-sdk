@@ -1,13 +1,9 @@
 // Loads openpurchase.js from the SDK origin and creates a OpenPurchase instance; SSR-safe and memoized.
-import type {
-  OpenPurchase,
-  OpenPurchaseFactory,
-  OpenPurchaseOptions,
-} from "@openpurchase/core/public";
+import type { OpenPurchase, OpFactory, OpOptions } from "@openpurchase/core/public";
 import { IntegrationError } from "@openpurchase/core/public";
 
 /** Options for loading `openpurchase.js`. They choose the script; they are not passed to `OpenPurchase()`. */
-export interface LoadOpenPurchaseOptions extends OpenPurchaseOptions {
+export interface LoadOpOptions extends OpOptions {
   /** Exact SDK version (`1.4.2`). Default: the evergreen major (`v1`). */
   readonly version?: string;
   /** Subresource Integrity hash (`sha384-…`) of the pinned `version`. Requires `version`. */
@@ -18,13 +14,13 @@ export interface LoadOpenPurchaseOptions extends OpenPurchaseOptions {
   readonly sdkOrigin?: string;
 }
 
-const scriptLoads = new Map<string, Promise<OpenPurchaseFactory>>();
+const scriptLoads = new Map<string, Promise<OpFactory>>();
 const instances = new Map<string, Promise<OpenPurchase | null>>();
 
 /** Loads `openpurchase.js` from the SDK origin and creates a `OpenPurchase` instance; null during SSR, memoized per key. */
 export function loadOpenPurchase(
   publishableKey: string,
-  options: LoadOpenPurchaseOptions = {},
+  options: LoadOpOptions = {},
 ): Promise<OpenPurchase | null> {
   if (typeof window === "undefined" || typeof document === "undefined")
     return Promise.resolve(null);
@@ -32,22 +28,19 @@ export function loadOpenPurchase(
   const key = JSON.stringify([publishableKey, options]);
   let instance = instances.get(key);
   if (!instance) {
-    instance = createOpenPurchase(publishableKey, options);
+    instance = createOp(publishableKey, options);
     instance.catch(() => instances.delete(key));
     instances.set(key, instance);
   }
   return instance;
 }
 
-async function createOpenPurchase(
-  publishableKey: string,
-  options: LoadOpenPurchaseOptions,
-): Promise<OpenPurchase> {
-  const { version, integrity, nonce, sdkOrigin, ...openPurchaseOptions } = options;
+async function createOp(publishableKey: string, options: LoadOpOptions): Promise<OpenPurchase> {
+  const { version, integrity, nonce, sdkOrigin, ...opOptions } = options;
   // Inside the async function, so option errors reject like every other failure.
   const src = scriptUrl(sdkOrigin ?? __OP_DEFAULT_SDK_ORIGIN__, version, integrity);
   const factory = await loadScript(src, { integrity, nonce });
-  return factory(publishableKey, openPurchaseOptions);
+  return factory(publishableKey, opOptions);
 }
 
 function scriptUrl(
@@ -84,10 +77,10 @@ function scriptUrl(
 function loadScript(
   src: string,
   { integrity, nonce }: { integrity: string | undefined; nonce: string | undefined },
-): Promise<OpenPurchaseFactory> {
+): Promise<OpFactory> {
   let load = scriptLoads.get(src);
   if (!load) {
-    load = new Promise<OpenPurchaseFactory>((resolve, reject) => {
+    load = new Promise<OpFactory>((resolve, reject) => {
       const script = document.createElement("script");
       script.src = src;
       script.async = true;
@@ -115,6 +108,6 @@ function loadScript(
 
 declare global {
   interface Window {
-    OpenPurchase?: OpenPurchaseFactory;
+    OpenPurchase?: OpFactory;
   }
 }

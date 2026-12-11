@@ -74,7 +74,7 @@ Billing, email and name requirements come from the form schema ([24](./24-form-b
 ```
 merchant server: POST /v2/payment-method-sessions (API key) → { id, client_secret }
 browser:
-  const pms = await openPurchase.initPaymentMethodSession({ paymentMethodSessionId: id, clientSecret });
+  const pms = await op.initPaymentMethodSession({ paymentMethodSessionId: id, clientSecret });
   const els = pms.elements({ appearance });
   els.create('cardNumber').mount('#number'); …
   const result = await pms.tokenize();
@@ -89,7 +89,7 @@ engine:
 ```ts
 type TokenizeResult =
   | { paymentMethod: TokenizedPaymentMethod; error?: undefined }
-  | { error: OpenPurchaseError; paymentMethod?: undefined };
+  | { error: OpError; paymentMethod?: undefined };
 ```
 
 - Tokenization always sends `customer_acceptance`, because saving is the purpose of the session.
