@@ -9,7 +9,12 @@ import { pickCredential } from "./credentials.js";
 const RETRIEVE_TIMEOUT_MS = 45_000;
 
 export async function retrievePayment(
-  page: { publishableKey: string; apiBaseUrl: string; locale: string },
+  page: {
+    publishableKey: string;
+    apiBaseUrl: string;
+    locale: string;
+    requestedLocale?: string | undefined;
+  },
   options: Parameters<OpenPurchase["retrievePayment"]>[0],
 ): Promise<RetrievePaymentResult> {
   const clientSecret = "clientSecret" in options ? options.clientSecret : undefined;
@@ -26,7 +31,13 @@ export async function retrievePayment(
     // SECURITY: the credential crosses once, to this frame only; the frame is removed in `finally`.
     return await link.request(
       "payment.retrieve",
-      { ...page, ...credential },
+      // Named fields only: the request schema is strict, and the page also carries the requested UI locale.
+      {
+        publishableKey: page.publishableKey,
+        apiBaseUrl: page.apiBaseUrl,
+        locale: page.locale,
+        ...credential,
+      },
       { timeoutMs: RETRIEVE_TIMEOUT_MS },
     );
   } catch (error) {

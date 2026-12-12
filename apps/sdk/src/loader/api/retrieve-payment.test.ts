@@ -58,6 +58,19 @@ describe("retrievePayment()", () => {
     expect(request).toEqual({ ...page, sdkAuthorization: "auth_1" });
   });
 
+  it("leaves out the page's requested locale, which the strict request schema refuses", async () => {
+    let request: unknown;
+    answerWith((received) => {
+      request = received;
+      return { status: "succeeded", payment };
+    });
+    await expect(retrievePayment({ ...page, requestedLocale: "ar" }, secret)).resolves.toEqual({
+      status: "succeeded",
+      payment,
+    });
+    expect(request).toEqual({ ...page, ...secret });
+  });
+
   it("uses a new frame for every call", async () => {
     answerWith(() => ({ status: "succeeded", payment }));
     await retrievePayment(page, secret);
