@@ -5,17 +5,45 @@ import type {
   PresenterOutcome,
 } from "@openpurchase/core/ports";
 
-import type { createHostLink } from "../../shared/index.js";
+import type { createHostLink, OverlaySiblingLink } from "../../shared/index.js";
 import type { OverlayRegistry } from "../registry/overlay-registry.js";
 
 // The loader waits for the frame to load and link (up to 30 s + 10 s + 10 s) before it answers.
 const OVERLAY_REQUEST_TIMEOUT_MS = 60_000;
 
+// A function, not a property read: the signal may abort during the await, which narrowing would hide.
 const hasAborted = (signal: AbortSignal): boolean => signal.aborted;
+
+const DISMISSED: PresenterOutcome = { type: "dismissed", reason: "close" };
 
 export interface OverlayPresenter extends NextActionPresenter {
   /** The confirm is over: the loader removes the overlay. Safe to call when none was shown. */
   release(): void;
+}
+
+// Shows the view on the overlay's link and settles with its outcome, or dismissed when the signal aborts first.
+function waitForOutcome(
+  link: OverlaySiblingLink,
+  view: NextActionView,
+  signal: AbortSignal,
+): Promise<PresenterOutcome> {
+  return new Promise<PresenterOutcome>((resolve) => {
+    const stop = (): void => {
+      off();
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onAbort = (): void => {
+      stop();
+      resolve(DISMISSED);
+    };
+    const off = link.on("view.outcome", (outcome) => {
+      stop();
+      resolve(outcome);
+    });
+    signal.addEventListener("abort", onAbort);
+    // SECURITY: the creq goes only on this link, after the overlay's own link is up.
+    link.emit("view.show", view);
+  });
 }
 
 export function createOverlayPresenter(deps: {
@@ -24,11 +52,10 @@ export function createOverlayPresenter(deps: {
 }): OverlayPresenter {
   const { host, registry } = deps;
   let hasRequested = false;
-  const dismissed: PresenterOutcome = { type: "dismissed", reason: "close" };
 
   return {
     async present(view: NextActionView, { signal }) {
-      if (signal.aborted) return dismissed;
+      if (signal.aborted) return DISMISSED;
       // Set before the request: a request that timed out may still have created the frame.
       hasRequested = true;
       try {
@@ -38,27 +65,11 @@ export function createOverlayPresenter(deps: {
           { signal, timeoutMs: OVERLAY_REQUEST_TIMEOUT_MS },
         );
         const overlay = registry.current();
-        if (!answer.accepted || !overlay || hasAborted(signal)) return dismissed;
-        return await new Promise<PresenterOutcome>((resolve) => {
-          const stop = (): void => {
-            off();
-            signal.removeEventListener("abort", onAbort);
-          };
-          const onAbort = (): void => {
-            stop();
-            resolve(dismissed);
-          };
-          const off = overlay.link.on("view.outcome", (outcome) => {
-            stop();
-            resolve(outcome);
-          });
-          signal.addEventListener("abort", onAbort);
-          // SECURITY: the creq goes only on this link, after the overlay's own link is up.
-          overlay.link.emit("view.show", view);
-        });
+        if (!answer.accepted || !overlay || hasAborted(signal)) return DISMISSED;
+        return await waitForOutcome(overlay.link, view, signal);
       } catch {
         // A request that failed or timed out means no view; the engine reconciles instead.
-        return dismissed;
+        return DISMISSED;
       }
     },
 

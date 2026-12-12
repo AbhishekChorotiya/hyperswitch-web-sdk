@@ -1,7 +1,7 @@
 // SecureInputProvider backed by the element iframes: asks each frame for the parts it renders over its sibling link.
 import { toOpError } from "@openpurchase/core/api";
 import { err, markSensitive, ok, revealSensitive, type Sensitive } from "@openpurchase/core/lib";
-import { IntegrationError, type OpErrorCode } from "@openpurchase/core/public";
+import { IntegrationError, type OpError, type OpErrorCode } from "@openpurchase/core/public";
 import type {
   CardDetails,
   CollectRequest,
@@ -44,54 +44,67 @@ export function createElementSecureInput(options: {
   const { registry, messages, onInvalid, timeoutMs = COLLECT_TIMEOUT_MS } = options;
   const internalError = () => toOpError("internal_error", messages, { isRetryable: true });
 
+  // One request per frame, all started together, so one timeout is the deadline for the whole fan-out.
+  const requestAnswers = async (asks: readonly Ask[]): Promise<Answer[] | OpError> => {
+    const settled = await Promise.allSettled(
+      asks.map(({ frame, parts }) =>
+        frame.link.request(
+          "secure_input.collect",
+          { flowId: options.nextId(), parts: [...parts] },
+          { timeoutMs },
+        ),
+      ),
+    );
+
+    const answers: Answer[] = [];
+    for (const [index, outcome] of settled.entries()) {
+      if (outcome.status === "rejected") {
+        // SECURITY: the cause is dropped; nothing from the element's side reaches the result.
+        if (outcome.reason instanceof RpcError) return internalError();
+        throw outcome.reason;
+      }
+      const ask = asks[index];
+      if (ask === undefined) return internalError();
+      answers.push(toAnswer(ask, outcome.value));
+    }
+    return answers;
+  };
+
   return {
     async collect(request) {
       const asks = planAsks(registry.linked(), request);
-      // One request per frame, all started together, so one timeout is the deadline for the whole fan-out.
-      const settled = await Promise.allSettled(
-        asks.map(({ frame, parts }) =>
-          frame.link.request(
-            "secure_input.collect",
-            { flowId: options.nextId(), parts: [...parts] },
-            { timeoutMs },
-          ),
-        ),
-      );
-
-      const answers: Answer[] = [];
-      for (const [index, outcome] of settled.entries()) {
-        if (outcome.status === "rejected") {
-          // SECURITY: the cause is dropped; nothing from the element's side reaches the result.
-          if (outcome.reason instanceof RpcError) return err(internalError());
-          throw outcome.reason;
-        }
-        const ask = asks[index];
-        if (ask === undefined) return err(internalError());
-        answers.push(toAnswer(ask, outcome.value));
-      }
+      const answers = await requestAnswers(asks);
+      if (!Array.isArray(answers)) return err(answers);
       if (answers.some((answer) => answer.kind === "unusable")) return err(internalError());
 
-      const errors = answers.flatMap((answer) => (answer.kind === "errors" ? answer.errors : []));
+      const errors = mergeFieldErrors(answers);
       if (errors.length > 0) {
         // SECURITY: no half card; parts already received are dropped here by returning only the errors.
-        const merged = [...errors].sort(
-          (a, b) => PART_ORDER.indexOf(a.field) - PART_ORDER.indexOf(b.field),
-        );
-        const owner = asks.find(
-          (ask) => merged[0] !== undefined && ask.parts.includes(merged[0].field),
-        );
+        const first = errors[0];
+        const owner = asks.find((ask) => first !== undefined && ask.parts.includes(first.field));
         if (owner !== undefined) onInvalid(owner.frame.frameId);
-        return err(merged);
+        return err(errors);
       }
 
-      let collected: SecureParts = {};
-      for (const answer of answers) {
-        if (answer.kind === "parts") collected = { ...collected, ...answer.parts };
-      }
+      const collected = mergeParts(answers);
       const isComplete = request.required.every((part) => collected[part] !== undefined);
       return isComplete ? ok(markSensitive<SecureParts>(collected)) : err(internalError());
     },
   };
+}
+
+// The field errors of every answer, in the order the customer sees the fields.
+function mergeFieldErrors(answers: readonly Answer[]): FieldErrors {
+  const errors = answers.flatMap((answer) => (answer.kind === "errors" ? answer.errors : []));
+  return [...errors].sort((a, b) => PART_ORDER.indexOf(a.field) - PART_ORDER.indexOf(b.field));
+}
+
+function mergeParts(answers: readonly Answer[]): SecureParts {
+  let collected: SecureParts = {};
+  for (const answer of answers) {
+    if (answer.kind === "parts") collected = { ...collected, ...answer.parts };
+  }
+  return collected;
 }
 
 interface Ask {
@@ -102,18 +115,24 @@ interface Ask {
 // Decides which frame answers which part. Throws when the mounted set cannot answer the required parts.
 function planAsks(frames: readonly LinkedFrame[], request: CollectRequest): Ask[] {
   const savedCvc = request.bindings?.cardCvc;
-  if (savedCvc !== undefined) {
-    // SECURITY: the ref is a frame id the controller already checked; a frame that is gone cannot answer.
-    const frame = frames.find((candidate) => candidate.frameId === savedCvc);
-    if (frame === undefined) {
-      throw new IntegrationError(
-        "required_field_missing",
-        "confirm(): mount the security code element first.",
-      );
-    }
-    return [{ frame, parts: ["cardCvc"] }];
-  }
+  return savedCvc !== undefined
+    ? planSavedCvcAsk(frames, savedCvc)
+    : planNewCardAsks(frames, request);
+}
 
+function planSavedCvcAsk(frames: readonly LinkedFrame[], savedCvc: string): Ask[] {
+  // SECURITY: the ref is a frame id the controller already checked; a frame that is gone cannot answer.
+  const frame = frames.find((candidate) => candidate.frameId === savedCvc);
+  if (frame === undefined) {
+    throw new IntegrationError(
+      "required_field_missing",
+      "confirm(): mount the security code element first.",
+    );
+  }
+  return [{ frame, parts: ["cardCvc"] }];
+}
+
+function planNewCardAsks(frames: readonly LinkedFrame[], request: CollectRequest): Ask[] {
   // A saved-card security code field never answers for a new card.
   const newCardFrames = frames.filter((frame) => !frame.isSavedCvc);
   if (newCardFrames.length === 0) {
@@ -127,9 +146,7 @@ function planAsks(frames: readonly LinkedFrame[], request: CollectRequest): Ask[
     request.required.includes(part) || request.optional.includes(part);
   for (const part of PART_ORDER) {
     if (!wanted(part)) continue;
-    const owner = newCardFrames.find((frame) =>
-      (PARTS_BY_TYPE[frame.type] as readonly SecurePart[]).includes(part),
-    );
+    const owner = newCardFrames.find((frame) => canAnswer(frame, part));
     if (owner === undefined) {
       if (request.required.includes(part)) {
         throw new IntegrationError(
@@ -143,6 +160,9 @@ function planAsks(frames: readonly LinkedFrame[], request: CollectRequest): Ask[
   }
   return [...byFrame].map(([frame, parts]) => ({ frame, parts }));
 }
+
+const canAnswer = (frame: LinkedFrame, part: SecurePart): boolean =>
+  (PARTS_BY_TYPE[frame.type] as readonly SecurePart[]).includes(part);
 
 type CollectResponse =
   | { readonly card: Sensitive<CardDetails> }
