@@ -13,17 +13,18 @@ import {
 } from "../shared/i18n/index.js";
 import {
   acceptHostLink,
+  capWarnings,
   connectToController,
+  createDeferred,
   createOverlayControllerLink,
   createOverlayHostLink,
+  createPresentationApplier,
   type FrameBootParams,
   parseBootParams,
+  waitForFirstPresentation,
 } from "../shared/index.js";
-import type { ThemeApplier } from "../shared/theme/index.js";
+import { createEscapeBus } from "./escape-bus.js";
 import { OverlayView } from "./overlay-view.jsx";
-
-// The dialog opens after the first `overlay.configure`; this only bounds the wait if it never comes.
-const FIRST_CONFIGURE_TIMEOUT_MS = 1000;
 
 const boot = parseBootParams(location.hash);
 const rootNode = document.getElementById("root");
@@ -42,41 +43,27 @@ async function startOverlay(boot: FrameBootParams, rootNode: HTMLElement): Promi
   const host = createOverlayHostLink(hostPort);
   const controller = createOverlayControllerLink(controllerPort);
   const root = createRoot(rootNode);
-  let theme: ThemeApplier | undefined;
-  let applying: Promise<void> = Promise.resolve();
-  let resolveFirst: () => void = () => undefined;
-  const hasFirstApplied = new Promise<void>((resolve) => {
-    resolveFirst = resolve;
+  const applyPresentation = createPresentationApplier<Presentation>({
+    applyLocale: (next) => configureLocale(document, next),
+    createTheme: async () => (await themeModule).createThemeApplier(document, __OP_FONT_ORIGINS__),
   });
-  const escapeListeners = new Set<() => void>();
-  const subscribeEscape = (listener: () => void): (() => void) => {
-    escapeListeners.add(listener);
-    return () => {
-      escapeListeners.delete(listener);
-    };
-  };
+  let applying: Promise<void> = Promise.resolve();
+  const firstApplied = createDeferred();
+  const escapeBus = createEscapeBus();
 
   // The loader sends the whole presentation on every change, so each message replaces the last.
   host.on("overlay.configure", (payload) => {
-    const next: Presentation = readPresentation(payload);
+    const next = readPresentation(payload);
     applying = applying.then(async () => {
-      const issues = [
-        ...(await attempt(() => configureLocale(document, next), "i18n")),
-        ...(await attempt(async () => {
-          if (!theme && next.appearance === undefined && next.fonts === undefined) return [];
-          const { createThemeApplier } = await themeModule;
-          theme ??= createThemeApplier(document, __OP_FONT_ORIGINS__);
-          return theme.apply(next);
-        }, "appearance")),
-      ];
+      const issues = await applyPresentation(next, { locale: true, theme: true });
       // SECURITY: names only, never merchant values.
-      for (const issue of issues.slice(0, 20)) console.warn(`OpenPurchase: ${issue.slice(0, 120)}`);
-      resolveFirst();
+      for (const warning of capWarnings(issues)) console.warn(`OpenPurchase: ${warning}`);
+      firstApplied.resolve();
     });
   });
 
   host.on("overlay.escape", () => {
-    for (const listener of [...escapeListeners]) listener();
+    escapeBus.emit();
   });
 
   // The controller may show another view on a later hop: a new key replaces the old one, frame and all.
@@ -91,7 +78,12 @@ async function startOverlay(boot: FrameBootParams, rootNode: HTMLElement): Promi
         createElement(
           I18nProvider,
           null,
-          createElement(OverlayView, { key: shown, view, onOutcome, subscribeEscape }),
+          createElement(OverlayView, {
+            key: shown,
+            view,
+            onOutcome,
+            subscribeEscape: escapeBus.subscribe,
+          }),
         ),
       );
     });
@@ -99,21 +91,6 @@ async function startOverlay(boot: FrameBootParams, rootNode: HTMLElement): Promi
 
   // Both listeners are registered first: the loader shows the dialog and the controller sends the view after this.
   // The dialog also waits for the first presentation, so it never opens unthemed or in the wrong language.
-  await Promise.race([hasFirstApplied, delay(FIRST_CONFIGURE_TIMEOUT_MS)]);
+  await waitForFirstPresentation(firstApplied.promise);
   host.emit("overlay.ready", {});
-}
-
-// A failure in one part of the presentation never stops the overlay; it is reported by name.
-async function attempt(run: () => Promise<string[]>, area: string): Promise<string[]> {
-  try {
-    return await run();
-  } catch {
-    return [`${area}: not applied`];
-  }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
 }

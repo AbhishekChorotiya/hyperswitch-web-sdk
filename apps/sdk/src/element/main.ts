@@ -3,33 +3,26 @@ import { type ComponentProps, createElement, createRef, type RefObject } from "r
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 
-import {
-  configureLocale,
-  I18nProvider,
-  mergePresentation,
-  type Presentation,
-  readPresentation,
-  setDocumentLocale,
-} from "../shared/i18n/index.js";
+import { I18nProvider, readPresentation, setDocumentLocale } from "../shared/i18n/index.js";
 import {
   acceptHostLink,
+  capWarnings,
   connectToController,
   createControllerSiblingLink,
   createElementHostLink,
   type FrameBootParams,
   parseBootParams,
+  waitForFirstPresentation,
 } from "../shared/index.js";
-import type { ThemeApplier } from "../shared/theme/index.js";
 import { CardElement, type CardElementHandle } from "./card/card-element.jsx";
 import type { CardChange } from "./card/card-fields.js";
 import { markSensitive } from "@openpurchase/core/lib";
 import { SplitFieldElement, type SplitFieldHandle } from "./card/split-field-element.jsx";
 import type { CvcContext } from "./card/split-field-rules.js";
+import { createPresentationQueue } from "./presentation-queue.js";
 
-// The frame renders after the loader's first `element.configure`; this only bounds the wait if it never comes.
-const FIRST_CONFIGURE_TIMEOUT_MS = 1000;
-const MAX_WARNINGS = 20;
-const MAX_WARNING_LENGTH = 120;
+// The iframe reports at most this content height to the host.
+const MAX_REPORTED_HEIGHT_PX = 2000;
 
 const boot = parseBootParams(location.hash);
 const rootNode = document.getElementById("root");
@@ -54,13 +47,11 @@ async function startElement(
   const host = createElementHostLink(hostPort);
   const controller = createControllerSiblingLink(controllerPort);
   const options = boot.options ?? {};
-  let presentation: Presentation = {};
-  let theme: ThemeApplier | undefined;
   let remeasure: (() => void) | undefined;
-  let applying: Promise<void> = Promise.resolve();
-  let resolveFirst: () => void = () => undefined;
-  const hasFirstApplied = new Promise<void>((resolve) => {
-    resolveFirst = resolve;
+  const { schedule, hasFirstApplied } = createPresentationQueue({
+    createTheme: async () => (await themeModule).createThemeApplier(document, __OP_FONT_ORIGINS__),
+    onIssues: report,
+    onApplied: () => remeasure?.(),
   });
 
   const card = createRef<CardElementHandle>();
@@ -72,15 +63,9 @@ async function startElement(
   let lastStateKey = "";
 
   // SECURITY: card values leave this frame only as this reply on the sibling link to the controller.
-  controller.handle("secure_input.collect", (request) => {
-    if (card.current) return card.current.collect();
-    if (!field.current) throw new Error("The element is not rendered yet.");
-    // Only the part this frame renders may be answered; the controller never asks for more.
-    if (elementType !== "card" && !request.parts.includes(elementType)) {
-      return { parts: markSensitive({}) };
-    }
-    return field.current.collect();
-  });
+  controller.handle("secure_input.collect", (request) =>
+    answerCollect(request.parts, elementType, { card, field }),
+  );
 
   host.on("element.focus", () => {
     active.current?.focus();
@@ -94,36 +79,10 @@ async function startElement(
     schedule(readPresentation(payload), false);
   });
 
-  // Updates apply one after another, so a slow catalog or font cannot be overtaken by a later change.
-  function schedule(received: Presentation, isConfigure: boolean): void {
-    presentation = isConfigure ? received : mergePresentation(presentation, received);
-    const next = presentation;
-    const hasLocale = isConfigure || "locale" in received || "localeOverrides" in received;
-    const hasTheme = isConfigure || "appearance" in received || "fonts" in received;
-    applying = applying.then(async () => {
-      const issues: string[] = [];
-      if (hasLocale) issues.push(...(await attempt(() => configureLocale(document, next), "i18n")));
-      if (hasTheme && (theme || next.appearance !== undefined || next.fonts !== undefined)) {
-        issues.push(
-          ...(await attempt(async () => {
-            const { createThemeApplier } = await themeModule;
-            theme ??= createThemeApplier(document, __OP_FONT_ORIGINS__);
-            return theme.apply(next);
-          }, "appearance")),
-        );
-      }
-      report(issues);
-      remeasure?.();
-      resolveFirst();
-    });
-  }
-
   function report(issues: string[]): void {
     if (issues.length === 0) return;
     // SECURITY: warnings carry names only, never merchant values; they are capped like the wire schema.
-    const warnings = issues
-      .slice(0, MAX_WARNINGS)
-      .map((issue) => issue.slice(0, MAX_WARNING_LENGTH));
+    const warnings = capWarnings(issues);
     for (const warning of warnings) console.warn(`OpenPurchase: ${warning}`);
     host.emit("element.warnings", { warnings });
   }
@@ -174,7 +133,7 @@ async function startElement(
     if (root || isStarting) return;
     isStarting = true;
     // Rendering waits for the first presentation, so the element never shows unthemed or in the wrong language.
-    void Promise.race([hasFirstApplied, delay(FIRST_CONFIGURE_TIMEOUT_MS)]).then(() => {
+    void waitForFirstPresentation(hasFirstApplied).then(() => {
       root = createRoot(rootNode);
       render();
       remeasure = observeHeight(rootNode, (height) => {
@@ -186,26 +145,26 @@ async function startElement(
   });
 }
 
-// A failure in one part of the presentation never stops the element; it is reported by name.
-async function attempt(run: () => Promise<string[]>, area: string): Promise<string[]> {
-  try {
-    return await run();
-  } catch {
-    return [`${area}: not applied`];
+// Answers the controller's collect request from whichever element this frame renders.
+function answerCollect(
+  requestedParts: readonly string[],
+  elementType: NonNullable<FrameBootParams["elementType"]>,
+  handles: { card: RefObject<CardElementHandle | null>; field: RefObject<SplitFieldHandle | null> },
+) {
+  if (handles.card.current) return handles.card.current.collect();
+  if (!handles.field.current) throw new Error("The element is not rendered yet.");
+  // Only the part this frame renders may be answered; the controller never asks for more.
+  if (elementType !== "card" && !requestedParts.includes(elementType)) {
+    return { parts: markSensitive({}) };
   }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+  return handles.field.current.collect();
 }
 
 // The iframe cannot size itself, so the host is told the content height.
 function observeHeight(node: HTMLElement, onHeight: (height: number) => void): () => void {
   let last = -1;
   const report = (): void => {
-    const height = Math.min(Math.ceil(node.getBoundingClientRect().height), 2000);
+    const height = Math.min(Math.ceil(node.getBoundingClientRect().height), MAX_REPORTED_HEIGHT_PX);
     if (height === last) return;
     last = height;
     onHeight(height);

@@ -39,4 +39,11 @@ export {
   threeDsMethodMessageSchema,
 } from "./protocol/messages/backend-redirect.js";
 export { type RejectedMessage, RpcError } from "./protocol/rpc-channel.js";
+export {
+  type AppliedAreas,
+  capWarnings,
+  createDeferred,
+  createPresentationApplier,
+  waitForFirstPresentation,
+} from "./frame/presentation-apply.js";
 export { randomHex } from "./random-hex.js";
