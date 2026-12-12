@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FrameBootParams } from "./boot-params.js";
 import { PROTOCOL_VERSION } from "./envelope.js";
-import { acceptHostLink, acceptSiblingLinks, connectFrame } from "./handshake.js";
+import {
+  acceptHostLink,
+  acceptSiblingLinks,
+  connectFrame,
+  connectToController,
+} from "./handshake.js";
 
 const sdkOrigin = "https://sdk.example";
 const elementId = `el_${"a".repeat(16)}`;
@@ -114,6 +119,17 @@ describe("connectFrame", () => {
     (await linked).close();
   });
 
+  it("ignores a hello while the iframe has no content window", () => {
+    const windowFake = createFakeWindow();
+    vi.stubGlobal("window", windowFake.win);
+    const { iframe } = createFakeFrame();
+    Object.defineProperty(iframe, "contentWindow", { value: null });
+    const linked = connectFrame(iframe, { sdkOrigin, boot, signal: undefined });
+    windowFake.dispatch({ origin: sdkOrigin, source: null, data: hello });
+    expect(windowFake.listenerCount()).toBe(1);
+    controllerAbortNoop(linked);
+  });
+
   it("times out when the frame never says hello", async () => {
     vi.useFakeTimers();
     const windowFake = createFakeWindow();
@@ -140,6 +156,10 @@ describe("connectFrame", () => {
     expect(windowFake.listenerCount()).toBe(0);
   });
 });
+
+function controllerAbortNoop(promise: Promise<unknown>): void {
+  promise.catch(() => undefined);
+}
 
 describe("acceptHostLink", () => {
   it("rejects when the frame is not embedded", async () => {
@@ -291,5 +311,94 @@ describe("acceptSiblingLinks", () => {
     const second = createFakePort();
     windowFake.dispatch({ origin: sdkOrigin, data: hello, ports: [second.port] });
     expect(links).toHaveLength(2);
+  });
+});
+
+describe("connectToController", () => {
+  const linkNonceOf = (call: unknown[] | undefined) =>
+    (call?.[0] as { linkNonce: string }).linkNonce;
+
+  function setup() {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const windowFake = createFakeWindow();
+    const postMessage =
+      vi.fn<(data: unknown, origin: string, transfer?: readonly MessagePort[]) => void>();
+    windowFake.win.parent = { [`op-ctl-${boot.controllerId}`]: { postMessage } };
+    vi.stubGlobal("window", windowFake.win);
+    return { postMessage };
+  }
+
+  it("says hello to the named controller frame and retries with doubling delays up to the cap", () => {
+    const { postMessage } = setup();
+    const linked = connectToController(boot, { sdkOrigin });
+    linked.catch(() => undefined);
+    expect(postMessage).toHaveBeenCalledTimes(1);
+    const [first] = postMessage.mock.calls;
+    expect(first?.[0]).toEqual({
+      protocol: PROTOCOL_VERSION,
+      type: "link.hello",
+      frameId: boot.frameId,
+      controllerId: boot.controllerId,
+      linkNonce: expect.stringMatching(/^[0-9a-f]{32}$/) as string,
+    });
+    expect(first?.[1]).toBe(sdkOrigin);
+    expect(first?.[2]).toHaveLength(1);
+
+    // Delays after each attempt: 50, 100, 200, 400, 800, then capped at 1000.
+    const expectCallsAfter = (ms: number, calls: number) => {
+      vi.advanceTimersByTime(ms);
+      expect(postMessage).toHaveBeenCalledTimes(calls);
+    };
+    expectCallsAfter(49, 1);
+    expectCallsAfter(1, 2);
+    expectCallsAfter(99, 2);
+    expectCallsAfter(1, 3);
+    expectCallsAfter(200, 4);
+    expectCallsAfter(400, 5);
+    expectCallsAfter(800, 6);
+    expectCallsAfter(999, 6);
+    expectCallsAfter(1, 7);
+    expectCallsAfter(1000, 8);
+    // Every attempt reuses the same nonce.
+    expect(new Set(postMessage.mock.calls.map((c) => linkNonceOf(c))).size).toBe(1);
+  });
+
+  it("resolves with the port whose link.ready echoes the nonce and ignores a wrong nonce", async () => {
+    const { postMessage } = setup();
+    const linked = connectToController(boot, { sdkOrigin });
+    vi.advanceTimersByTime(50);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+    const nonce = linkNonceOf(postMessage.mock.calls[0]);
+    const [peerOfFirst, peerOfSecond] = postMessage.mock.calls.map((c) => c[2]?.[0]);
+    let isSettled = false;
+    linked.then(() => (isSettled = true)).catch(() => undefined);
+
+    peerOfFirst?.postMessage({ protocol: PROTOCOL_VERSION, type: "link.ready", linkNonce: "bad" });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(isSettled).toBe(false);
+
+    peerOfSecond?.postMessage({ protocol: PROTOCOL_VERSION, type: "link.ready", linkNonce: nonce });
+    const port = await linked;
+    expect(port).toBeInstanceOf(MessagePort);
+    const callsAtWin = postMessage.mock.calls.length;
+    vi.advanceTimersByTime(5000);
+    expect(postMessage).toHaveBeenCalledTimes(callsAtWin);
+    port.close();
+    peerOfFirst?.close();
+    peerOfSecond?.close();
+  });
+
+  it("rejects with sibling_link_timeout when no link.ready arrives and stops retrying", async () => {
+    const { postMessage } = setup();
+    const linked = connectToController(boot, { sdkOrigin });
+    const assertion = expect(linked).rejects.toMatchObject({
+      name: "HandshakeError",
+      code: "sibling_link_timeout",
+    });
+    vi.advanceTimersByTime(10_000);
+    await assertion;
+    const calls = postMessage.mock.calls.length;
+    vi.advanceTimersByTime(5000);
+    expect(postMessage).toHaveBeenCalledTimes(calls);
   });
 });

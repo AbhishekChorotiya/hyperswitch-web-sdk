@@ -21,8 +21,6 @@ const ELEMENT_MAX_BYTES = {
 };
 const OVERLAY_MAX_BYTES = { "overlay.configure": PRESENTATION_MAX_BYTES };
 
-// Host links are NoSensitive; sibling links (both ends on the SDK origin) may carry Sensitive.
-
 type OnReject = (rejection: RejectedMessage) => void;
 
 export type ElementSiblingLink = RpcChannel<
@@ -38,6 +36,7 @@ export type OverlaySiblingLink = RpcChannel<
   true
 >;
 
+// Host links are NoSensitive; sibling links (both ends on the SDK origin) may carry Sensitive.
 export function createControllerLink(port: MessagePort, onReject?: OnReject) {
   return createRpcChannel<typeof controllerToHost, typeof hostToController>(port, {
     name: "host-controller",

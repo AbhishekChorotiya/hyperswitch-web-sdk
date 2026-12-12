@@ -11,6 +11,7 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
 const FRAME_LOAD_TIMEOUT_MS = 30_000;
 const RETRY_INITIAL_MS = 50;
 const RETRY_MAX_MS = 1000;
+const RETRY_BACKOFF_FACTOR = 2;
 
 const version = z.literal(PROTOCOL_VERSION);
 const frameHello = z.object({
@@ -79,6 +80,7 @@ export function connectFrame(
       reject(signal?.reason);
     };
     const onMessage = (event: MessageEvent): void => {
+      // Extracting this guard into a named function costs loader bytes, so it stays inline.
       const target = iframe.contentWindow;
       if (event.origin !== sdkOrigin || target === null || event.source !== target) return;
       const hello = frameHello.safeParse(event.data);
@@ -145,6 +147,28 @@ export function acceptHostLink(boot: FrameBootParams): Promise<MessagePort> {
 }
 
 // SECURITY: port posted with targetOrigin = sdkOrigin, so it's delivered only to a document on that origin.
+function postLinkHello(
+  boot: FrameBootParams,
+  sdkOrigin: string,
+  linkNonce: string,
+  port: MessagePort,
+): void {
+  // Named child frames are reachable through a cross-origin parent (HTML WindowProxy rules).
+  const siblings = window.parent as unknown as Record<string, Window | undefined>;
+  siblings[`op-ctl-${boot.controllerId}`]?.postMessage(
+    {
+      protocol: PROTOCOL_VERSION,
+      type: "link.hello",
+      frameId: boot.frameId,
+      controllerId: boot.controllerId,
+      linkNonce,
+    },
+    sdkOrigin,
+    [port],
+  );
+}
+
+// Asks the controller frame for a link, retrying with a growing delay until it answers or the deadline passes.
 export function connectToController(
   boot: FrameBootParams,
   { sdkOrigin }: { sdkOrigin: string },
@@ -155,6 +179,10 @@ export function connectToController(
     let delay = RETRY_INITIAL_MS;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const deadline = setTimeout(() => {
+      stop();
+      reject(new HandshakeError("sibling_link_timeout"));
+    }, HANDSHAKE_TIMEOUT_MS);
     const stop = (winner?: MessagePort): void => {
       clearTimeout(deadline);
       clearTimeout(retryTimer);
@@ -163,11 +191,8 @@ export function connectToController(
         if (port !== winner) port.close();
       }
     };
-    const deadline = setTimeout(() => {
-      stop();
-      reject(new HandshakeError("sibling_link_timeout"));
-    }, HANDSHAKE_TIMEOUT_MS);
 
+    // Each attempt hands the controller a fresh port; the first to answer with our nonce wins.
     const sayHello = (): void => {
       const { port1, port2 } = new MessageChannel();
       attempts.push(port1);
@@ -177,21 +202,9 @@ export function connectToController(
         stop(port1);
         resolve(port1);
       };
-      // Named child frames are reachable through a cross-origin parent (HTML WindowProxy rules).
-      const siblings = window.parent as unknown as Record<string, Window | undefined>;
-      siblings[`op-ctl-${boot.controllerId}`]?.postMessage(
-        {
-          protocol: PROTOCOL_VERSION,
-          type: "link.hello",
-          frameId: boot.frameId,
-          controllerId: boot.controllerId,
-          linkNonce,
-        },
-        sdkOrigin,
-        [port2],
-      );
+      postLinkHello(boot, sdkOrigin, linkNonce, port2);
       retryTimer = setTimeout(sayHello, delay);
-      delay = Math.min(delay * 2, RETRY_MAX_MS);
+      delay = Math.min(delay * RETRY_BACKOFF_FACTOR, RETRY_MAX_MS);
     };
     sayHello();
   });

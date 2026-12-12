@@ -9,6 +9,11 @@ import { secureFieldTypeSchema } from "./field-types.js";
 import type { Messages } from "./maps.js";
 import { sessionStateSchema } from "./session-state.js";
 
+// Caps on host-link payloads that appear more than once. Single-use caps (return url 2048, navigate url 8192) stay inline: a named constant costs loader bytes.
+const MAX_LIST_ITEMS = 200;
+const MAX_TOKEN_ID_LENGTH = 200;
+const MAX_HOLDER_NAME_LENGTH = 128;
+
 const optionalString = z.exactOptional(z.string());
 
 const paymentSummarySchema = z.object({
@@ -33,7 +38,7 @@ const paymentMethodSchema = z.object({
 
 // SECURITY: masked on purpose (doc 25): the id is the payment token, so it is capped here and never logged.
 const savedPaymentMethodSchema = z.strictObject({
-  id: z.string().check(z.maxLength(200)),
+  id: z.string().check(z.maxLength(MAX_TOKEN_ID_LENGTH)),
   type: z.string().check(z.maxLength(64)),
   card: z.exactOptional(
     z.strictObject({
@@ -42,8 +47,8 @@ const savedPaymentMethodSchema = z.strictObject({
       expiryMonth: z.int().check(z.gte(1), z.lte(12)),
       expiryYear: z.int().check(z.gte(1000), z.lte(9999)),
       isExpired: z.boolean(),
-      holderName: z.exactOptional(z.string().check(z.maxLength(128))),
-      nickname: z.exactOptional(z.string().check(z.maxLength(128))),
+      holderName: z.exactOptional(z.string().check(z.maxLength(MAX_HOLDER_NAME_LENGTH))),
+      nickname: z.exactOptional(z.string().check(z.maxLength(MAX_HOLDER_NAME_LENGTH))),
     }),
   ),
   isDefault: z.boolean(),
@@ -56,8 +61,8 @@ const sessionSnapshotSchema = z.object({
   id: z.string(),
   state: sessionStateSchema,
   payment: paymentSummarySchema,
-  paymentMethods: z.array(paymentMethodSchema).check(z.maxLength(200)),
-  savedPaymentMethods: z.array(savedPaymentMethodSchema).check(z.maxLength(200)),
+  paymentMethods: z.array(paymentMethodSchema).check(z.maxLength(MAX_LIST_ITEMS)),
+  savedPaymentMethods: z.array(savedPaymentMethodSchema).check(z.maxLength(MAX_LIST_ITEMS)),
 }) as unknown as z.ZodMiniType<SessionSnapshot, SessionSnapshot>;
 
 // Cast lets the schema's output type be the public ConfirmResult, whose `error` is tied to `status`.
@@ -84,6 +89,7 @@ const retrieveResultSchema = z.union([
   z.object({ error: opErrorSchema }),
 ]) as unknown as z.ZodMiniType<RetrievePaymentResult, RetrievePaymentResult>;
 
+// Frame ids are `el_` (element) or `ov_` (overlay) plus 16 to 32 lowercase hex characters; the patterns below are spelled inline, not shared, to keep the loader bundle small.
 const frameRefSchema = z.object({
   frameId: z.string().check(z.regex(/^(el|ov)_[0-9a-f]{16,32}$/)),
 });
@@ -128,7 +134,7 @@ export const hostToController = {
         // The cvc travels as the element's frame id, never as a value.
         paymentMethod: z.exactOptional(
           z.strictObject({
-            savedPaymentMethodId: z.string().check(z.maxLength(200)),
+            savedPaymentMethodId: z.string().check(z.maxLength(MAX_TOKEN_ID_LENGTH)),
             cvcFrameId: z.exactOptional(z.string().check(z.regex(/^el_[0-9a-f]{16,32}$/))),
           }),
         ),
