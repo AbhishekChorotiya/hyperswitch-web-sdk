@@ -13,6 +13,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type CSSProperties,
   type ReactElement,
   type Ref,
@@ -70,6 +71,15 @@ export function SecureElement<TElement extends CardElement | CardFieldElement>({
   const elements = context.elements;
   const brand = options?.brand;
 
+  // The element that reported `ready`, by what created it; the placeholder height applies until then.
+  const [readyFor, setReadyFor] = useState<{
+    readonly elements: Elements;
+    readonly type: SecureFieldType;
+    readonly brand: CardCvcOptions["brand"];
+  } | null>(null);
+  const isReady =
+    readyFor?.elements === elements && readyFor.type === type && readyFor.brand === brand;
+
   const containerRef = useRef<HTMLDivElement>(null);
   const elementRef = useRef<TElement | null>(null);
   // Listeners and creation options are read through refs: neither resubscribes nor recreates.
@@ -85,6 +95,7 @@ export function SecureElement<TElement extends CardElement | CardFieldElement>({
     const element = createElement(elements, type, latest.current.options) as TElement;
     const unsubscribers = [
       element.on("ready", () => {
+        setReadyFor({ elements, type, brand });
         latest.current.onReady?.();
       }),
       element.on("change", (event: CardFieldChangeEvent) => {
@@ -122,7 +133,9 @@ export function SecureElement<TElement extends CardElement | CardFieldElement>({
     <div
       ref={containerRef}
       className={className}
-      style={fallbackHeight === undefined ? style : { minHeight: fallbackHeight, ...style }}
+      style={
+        fallbackHeight === undefined || isReady ? style : { minHeight: fallbackHeight, ...style }
+      }
       data-op-element={type}
     />
   );

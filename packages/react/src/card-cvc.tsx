@@ -20,7 +20,7 @@ export interface CardCvcProps {
   readonly ref?: Ref<CardFieldElement> | undefined;
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
-  /** Minimum height in px of the container, so the page does not shift when the field appears. */
+  /** Height in px reserved until the field is ready (server render included), so the page does not shift. */
   readonly fallbackHeight?: number | undefined;
 }
 
