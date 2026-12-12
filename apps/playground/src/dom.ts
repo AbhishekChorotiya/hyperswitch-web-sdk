@@ -1,0 +1,49 @@
+// The playground page's elements and small helpers for reading and writing them.
+export const elements = {
+  createForm: document.querySelector<HTMLFormElement>("#create-form"),
+  sessionForm: document.querySelector<HTMLFormElement>("#session-form"),
+  output: document.querySelector<HTMLPreElement>("#output"),
+  destroyButton: document.querySelector<HTMLButtonElement>("#destroy"),
+  paySection: document.querySelector<HTMLElement>("#pay-section"),
+  payButton: document.querySelector<HTMLButtonElement>("#pay"),
+  cardEvents: document.querySelector<HTMLPreElement>("#card-events"),
+  confirmResult: document.querySelector<HTMLPreElement>("#confirm-result"),
+  sandboxNote: document.querySelector<HTMLSpanElement>("#sandbox-note"),
+  returnStatus: document.querySelector<HTMLPreElement>("#return-status"),
+  scenarioRow: document.querySelector<HTMLParagraphElement>("#scenario-row"),
+  modeSelect: document.querySelector<HTMLSelectElement>("#mode"),
+  newCardBlock: document.querySelector<HTMLElement>("#new-card-block"),
+  splitBlock: document.querySelector<HTMLElement>("#split-block"),
+  combinedBlock: document.querySelector<HTMLElement>("#combined-block"),
+  savedBlock: document.querySelector<HTMLElement>("#saved-block"),
+  savedList: document.querySelector<HTMLElement>("#saved-list"),
+  savedCvcMount: document.querySelector<HTMLElement>("#saved-cvc"),
+  paySaved: document.querySelector<HTMLButtonElement>("#pay-saved"),
+  refreshButton: document.querySelector<HTMLButtonElement>("#refresh"),
+  seedButton: document.querySelector<HTMLButtonElement>("#seed"),
+  seedStatus: document.querySelector<HTMLElement>("#seed-status"),
+  appearanceForm: document.querySelector<HTMLFormElement>("#appearance-form"),
+  appearanceStatus: document.querySelector<HTMLPreElement>("#appearance-status"),
+  partsSampleButton: document.querySelector<HTMLButtonElement>("#parts-sample"),
+};
+
+export const show = (value: unknown): void => {
+  const { output } = elements;
+  if (output)
+    output.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+};
+
+export const showIn = (target: HTMLPreElement | null, text: unknown): void => {
+  if (target) target.textContent = JSON.stringify(text, null, 2);
+};
+
+export const input = (form: HTMLFormElement | null, name: string) =>
+  form?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name=${name}]`);
+
+export const value = (form: HTMLFormElement | null, name: string): string =>
+  input(form, name)?.value.trim() ?? "";
+
+export const setValue = (form: HTMLFormElement | null, name: string, next: string): void => {
+  const field = input(form, name);
+  if (field) field.value = next;
+};
