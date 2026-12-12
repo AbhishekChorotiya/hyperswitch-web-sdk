@@ -51,7 +51,7 @@ interface FrameBootParams {
   bootNonce: string;        // 128-bit random; binds hello to this iframe
   // Added with elements and telemetry in M1:
   elementType?: ElementType;
-  locale?: string;
+  locale?: string;           // best-fit catalog locale ('en' | 'ar'), so lang/dir are right before first paint
   telemetry?: { sessionId: string; level: TelemetryLevel };
 }
 ```
@@ -198,7 +198,8 @@ Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.co
 
 | Type | Dir | Payload |
 |---|---|---|
-| `element.configure` / `element.update` | L→E | validated element options, appearance, locale |
+| `element.configure` / `element.update` | L→E | Loose object (a shape check and a 32 KiB cap on both ends; the frame validates everything). `configure` is sent right after the host link opens, even with only `{ locale }`, and carries the given `appearance`, `fonts`, `localeOverrides` and always `locale` (the matched requested tag, else the first valid tag, else `en`). `update` carries only the changed keys, plus the re-resolved `locale` when it was given. The frame renders after the first apply. |
+| `element.warnings` | E→L | Strict `{ warnings: string[] }` (at most 20 strings of 120 characters, names only, no values). The loader logs them with `console.warn` |
 | `element.focus` | L→E | `{}`. Built: focuses the element's input (used by auto-advance) |
 | `element.blur` / `.clear` | L→E | not built yet |
 | `element.advance` | E→L | `{}`. Sent only when typing at the end completes number, expiry or an unbranded CVC; never on paste, with `autoAdvance: false`, for the cardholder name or for a branded CVC. The loader focuses the next frame in mount order (`iframe.focus()` + `element.focus`); no wrap, no backward move |
@@ -233,7 +234,7 @@ Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.co
 
 ### Loader ↔ Overlay (host link)
 
-Events only, all empty and public: `overlay.ready` (O→L, sent once the overlay's controller link is up and its `view.show` listener is registered; the loader shows the dialog and answers `overlay.request` after it), `overlay.shown` (L→O) and `overlay.escape` (L→O). The loader owns the dialog: top layer, scroll lock, focus capture and restore. The `<dialog>` `cancel` event is not prevented; the dialog closes, the loader forwards `overlay.escape`, and the overlay turns it into `dismissed { reason: 'escape' }`. `overlay.hidden` is not a message: the loader hides the dialog itself.
+Events only, public and free of card data and credentials: `overlay.configure` (L→O, the same loose presentation object as `element.configure`, capped at 32 KiB; sent when the link opens, before the wait for `overlay.ready`, and again after every `Elements.update` while the overlay lives, always as the whole presentation; the overlay renders after the first apply, or after 1 s as a failure path), `overlay.ready` (O→L, sent once the overlay's controller link is up and its `view.show` listener is registered; the loader shows the dialog and answers `overlay.request` after it), `overlay.shown` (L→O) and `overlay.escape` (L→O). The loader owns the dialog: top layer, scroll lock, focus capture and restore. The `<dialog>` `cancel` event is not prevented; the dialog closes, the loader forwards `overlay.escape`, and the overlay turns it into `dismissed { reason: 'escape' }`. `overlay.hidden` is not a message: the loader hides the dialog itself.
 
 The overlay message maps (`controllerToOverlay`, `overlayToController`) are not re-exported from the shared barrel the loader imports, so the loader bundle (13.8 kB brotli of the 15 kB limit) carries only the host-overlay events.
 

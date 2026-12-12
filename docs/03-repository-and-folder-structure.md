@@ -61,8 +61,8 @@ packages/
 ├─ core-react/                            @openpurchase/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native
 ├─ assets/                                @openpurchase/assets (private)
-│  ├─ locales/<bcp47>.json                ICU messages (planned; `en` messages are a typed lookup in apps/sdk shared/i18n today)
-│  ├─ tokens/                             DTCG: primitives.tokens.json (tier 1, `ref.*`, not emitted), themes/<name>.<scheme>.tokens.json (today: default.light)
+│  ├─ locales/<bcp47>.json                ICU messages, flat dotted keys (`en` source and `ar`, 55 keys each); the build also writes dist/locales/<l>.errors.json (plain per-locale error maps for the controller)
+│  ├─ tokens/                             DTCG: primitives.tokens.json (tier 1, `ref.*`, not emitted), themes/<name>.<scheme>.tokens.json (today: default.light); the build also writes dist/tokens.json, the public token allowlist
 │  ├─ scripts/build-tokens.js             Style Dictionary → dist/tokens.css (`--op-*` variables; export `@openpurchase/assets/tokens.css`)
 │  ├─ geo/subdivisions/<cc>.json          ISO 3166-2
 │  └─ icons/                              card-brands/, payment-methods/, banks/ (SVG)
@@ -92,6 +92,7 @@ apps/
 │     │  ├─ api/                          open-purchase.ts, payment-session-proxy.ts, payment-method-session-proxy.ts,
 │     │  │                                elements.ts, element.ts, wallets-proxy.ts
 │     │  ├─ options/                      merchant option schemas + normalization
+│     │  ├─ presentation/                 parse-presentation.ts (shape gate), presentation-store.ts (configure / update / overlay.configure)
 │     │  ├─ frames/                       create-controller-frame.ts, preconnect.ts, frame-registry.ts, overlay-host.ts, auto-height.ts
 │     │  ├─ navigation/                   navigate.ts (URL policy re-check)
 │     │  ├─ wallet-bridge/                apple-pay-bridge.ts, google-pay-bridge.ts (headless sheets)
@@ -116,9 +117,9 @@ apps/
 │     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end),
 │     │  │                                handshake.ts (host + sibling), boot-params.ts, messages/*.ts (foreign-window.ts added with redirect / 3DS, M1)
 │     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (today: text-input-field.tsx, field-group.tsx, brand-badge.tsx; index.ts)
-│     │  ├─ theme/                        token normalize/resolve, part compiler, sanitizer, cascade layers, adopted-stylesheets
+│     │  ├─ theme/                        css-value (tokenizer sanitizer), tokens, parts, compile (layers, one sheet), apply (adopted stylesheet or token-only fallback), fonts (FontFace), presentation; lazy `ui-theme` chunk, imports packages only
 │     │  ├─ styles/                       tailwind.css: @layer order, Tailwind parts into layers, tokens.css into op.theme, hand-written @theme inline mapping to var(--op-*)
-│     │  ├─ i18n/                         today: messages.ts (typed `en` lookup, `message(key)`); later: locale resolver, react-intl provider (precompiled catalogs)
+│     │  ├─ i18n/                         catalogs.ts (`en` bundled, `ar` lazy), intl.ts (`createIntl`, `message(key)`), resolve.ts (locale match, `dir`), presentation.ts (configure/update merge), provider.tsx (`useMessage`, `useLocaleTag`)
 │     │  ├─ a11y/                         live-region.ts (`announce`), focus.ts (`focusFirstInvalid`)
 │     │  ├─ dom/                          safe DOM helpers, script-loader.ts
 │     │  ├─ random-hex.ts                 randomHex() for nonces and frame ids (Web Crypto)

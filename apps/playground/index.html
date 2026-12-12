@@ -126,6 +126,30 @@
         <button type="submit">initPaymentSession()</button>
         <button type="button" id="destroy">destroy()</button>
       </form>
+      <form id="appearance-form">
+        <h2>Appearance and language</h2>
+        <p>
+          <label>
+            Locale
+            <select name="locale">
+              <option value="en">en</option>
+              <option value="ar">ar (right to left)</option>
+              <option value="auto">auto (browser languages)</option>
+            </select>
+          </label>
+        </p>
+        <p>
+          <label>
+            Appearance (JSON)
+            <textarea name="appearance" id="appearance-json" rows="10" cols="64" spellcheck="false">
+{}</textarea>
+          </label>
+        </p>
+        <button type="button" id="parts-sample">Insert sample parts rule</button>
+        <button type="submit" id="apply-appearance">Apply</button>
+        <pre id="appearance-status" aria-live="polite"></pre>
+      </form>
+
       <section id="pay-section" hidden>
         <h2 id="pay-heading">3. Pay</h2>
         <div id="new-card-block">

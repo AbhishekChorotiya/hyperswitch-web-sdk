@@ -2,5 +2,6 @@
 declare const __OP_VERSION__: string;
 declare const __OP_SDK_ORIGIN__: string;
 declare const __OP_API_ORIGINS__: Readonly<Record<"dev" | "integ" | "snd" | "prd", string>>;
+declare const __OP_FONT_ORIGINS__: readonly string[];
 declare const __OP_TELEMETRY_ENDPOINT__: string;
 declare const __OP_ALLOW_LOCAL_API__: boolean;

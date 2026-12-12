@@ -2,6 +2,7 @@
 import * as z from "zod/mini";
 
 import type { Messages } from "./maps.js";
+import { presentationSchema } from "./presentation.js";
 
 // The loader owns the dialog, so it tells the overlay when it is on screen and when Escape reached the host page.
 export const hostToOverlay = {
@@ -9,6 +10,8 @@ export const hostToOverlay = {
   events: {
     "overlay.shown": z.strictObject({}),
     "overlay.escape": z.strictObject({}),
+    // The whole presentation, sent when the link opens and again after every `Elements.update` while the overlay lives.
+    "overlay.configure": presentationSchema,
   },
 } satisfies Messages;
 

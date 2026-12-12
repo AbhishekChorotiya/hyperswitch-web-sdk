@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createControllerLink, createElementHostLink, createHostLink } from "../../shared/index.js";
 import type * as ElementFrameModule from "../frames/create-element-frame.js";
 import type { CreateElementFrame } from "../frames/create-element-frame.js";
+import { createPresentationStore } from "../presentation/presentation-store.js";
 import { createElements } from "./elements.js";
 
 vi.mock("../frames/create-element-frame.js", async (importOriginal) => ({
@@ -45,6 +46,7 @@ function setup() {
     options: object;
     focused: number;
     focusMessages: number;
+    presented: { type: string; payload: unknown }[];
   }[] = [];
   const createFrame: CreateElementFrame = ({ frameId, elementType, options }) => {
     log.push(`iframe:${frameId}`);
@@ -58,8 +60,14 @@ function setup() {
       options,
       focused: 0,
       focusMessages: 0,
+      presented: [] as { type: string; payload: unknown }[],
     };
     frames.push(frame);
+    for (const type of ["element.configure", "element.update"] as const) {
+      frame.elementEnd.on(type, (payload) => {
+        frame.presented.push({ type, payload });
+      });
+    }
     frame.elementEnd.on("element.focus", () => {
       frame.focusMessages += 1;
     });
@@ -77,7 +85,8 @@ function setup() {
       },
     });
   };
-  const elements = createElements({ controller, controllerId: "ctl_1", createFrame });
+  const presentation = createPresentationStore({ requestedLocale: "en" });
+  const elements = createElements({ controller, controllerId: "ctl_1", createFrame, presentation });
   cleanups.push(() => {
     controller.close();
     controllerEnd.close();
@@ -371,6 +380,85 @@ describe("auto-advance and focus requests", () => {
     expect(focusedFrames(setUp.frames)).toEqual(["0/0", "1/0"]);
     await vi.waitFor(() => {
       expect(target?.focusMessages).toBe(1);
+    });
+  });
+
+  describe("presentation", () => {
+    it("sends element.configure first, even with nothing set, and carries the locale", async () => {
+      const { elements, frames } = setup();
+      elements.create("card").mount("#card");
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(1);
+      });
+      expect(frames[0]?.presented[0]).toEqual({
+        type: "element.configure",
+        payload: { locale: "en" },
+      });
+    });
+
+    it("configures a late frame with what update already set", async () => {
+      const { elements, frames } = setup();
+      elements.update({ appearance: { density: "compact" }, fonts: [] });
+      elements.create("card").mount("#card");
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(1);
+      });
+      expect(frames[0]?.presented[0]?.payload).toEqual({
+        appearance: { density: "compact" },
+        fonts: [],
+        locale: "en",
+      });
+    });
+
+    it("forwards only the given keys of an update to mounted frames", async () => {
+      const { elements, frames } = setup();
+      elements.update({ appearance: { density: "compact" } });
+      elements.create("card").mount("#card");
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(1);
+      });
+      elements.update({ localeOverrides: {} });
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(2);
+      });
+      expect(frames[0]?.presented[1]).toEqual({
+        type: "element.update",
+        payload: { localeOverrides: {} },
+      });
+    });
+
+    it("sends the re-resolved locale tag when update changes the locale", async () => {
+      const { elements, frames } = setup();
+      elements.create("card").mount("#card");
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(1);
+      });
+      elements.update({ locale: "ar-EG" });
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(2);
+      });
+      expect(frames[0]?.presented[1]?.payload).toEqual({ locale: "ar-EG" });
+    });
+
+    it("sends nothing for an empty update and stops after the element is destroyed", async () => {
+      const { elements, frames } = setup();
+      const element = elements.create("card");
+      element.mount("#card");
+      await vi.waitFor(() => {
+        expect(frames[0]?.presented).toHaveLength(1);
+      });
+      elements.update({});
+      element.destroy();
+      elements.update({ appearance: {} });
+      await settle();
+      expect(frames[0]?.presented).toHaveLength(1);
+    });
+
+    it("rejects malformed options with invalid_option", () => {
+      const { elements } = setup();
+      expect(() => {
+        elements.update({ nope: 1 } as never);
+      }).toThrow(expect.objectContaining({ code: "invalid_option" }) as Error);
     });
   });
 });

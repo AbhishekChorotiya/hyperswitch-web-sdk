@@ -9,6 +9,7 @@ import {
   randomHex,
   toFrameUrl,
 } from "../../shared/index.js";
+import { frameTitle } from "./frame-titles.js";
 
 // Height before the element reports its own; avoids a layout jump for a one-line field.
 const INITIAL_HEIGHT_PX = 44;
@@ -16,15 +17,6 @@ const INITIAL_HEIGHT_PX = 44;
 export function newElementFrameId(): string {
   return `el_${randomHex(16)}`;
 }
-
-// Each field names what it holds, so a screen reader can tell the iframes apart.
-const TITLES: Readonly<Record<SecureFieldType, string>> = {
-  card: "Card payment details",
-  cardNumber: "Card number",
-  cardExpiry: "Card expiry date",
-  cardCvc: "Card security code",
-  cardholderName: "Name on card",
-};
 
 export interface ElementFrame {
   readonly port: MessagePort;
@@ -39,6 +31,8 @@ export type CreateElementFrame = (options: {
   controllerId: string;
   elementType: SecureFieldType;
   options: FrameElementOptions;
+  /** The supported UI locale, for `lang`, `dir` and the title before the first paint. */
+  locale: string;
   target: Element;
   signal: AbortSignal;
 }) => Promise<ElementFrame>;
@@ -57,7 +51,7 @@ export function findMountTarget(
 }
 
 export const createElementFrame: CreateElementFrame = async (options) => {
-  const { frameId, controllerId, elementType, target, signal } = options;
+  const { frameId, controllerId, elementType, locale, target, signal } = options;
   const boot: FrameBootParams = {
     protocol: PROTOCOL_VERSION,
     runtime: "element",
@@ -66,12 +60,14 @@ export const createElementFrame: CreateElementFrame = async (options) => {
     hostOrigin: location.origin,
     bootNonce: randomHex(16),
     elementType,
+    locale,
     ...(Object.keys(options.options).length > 0 && { options: options.options }),
   };
 
   const iframe = document.createElement("iframe");
   iframe.name = `op-el-${frameId}`;
-  iframe.title = TITLES[elementType];
+  // Each field names what it holds, so a screen reader can tell the iframes apart.
+  iframe.title = frameTitle(locale, elementType);
   // SECURITY: scripts and its own origin only: no top navigation, no popups, no forms posting out.
   iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
   iframe.setAttribute("allow", "payment");

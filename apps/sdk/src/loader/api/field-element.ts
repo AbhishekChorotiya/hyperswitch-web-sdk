@@ -13,6 +13,7 @@ import {
   findMountTarget,
   newElementFrameId,
 } from "../frames/create-element-frame.js";
+import type { PresentationStore } from "../presentation/presentation-store.js";
 import type { FocusRing, RingEntry } from "./focus-ring.js";
 import type { ControllerLink } from "./payment-session-proxy.js";
 
@@ -21,6 +22,7 @@ export interface FieldElementDeps {
   readonly controllerId: string;
   readonly createFrame: CreateElementFrame;
   readonly ring: FocusRing;
+  readonly presentation: PresentationStore;
   /** Called once the element is destroyed, so the session can create another. */
   readonly onDestroyed: () => void;
 }
@@ -52,7 +54,7 @@ export function createFieldElement(
   options: FrameElementOptions,
   deps: FieldElementDeps,
 ): SecureFieldElement<CardFieldChangeEvent> {
-  const { controller, controllerId, createFrame, ring, onDestroyed } = deps;
+  const { controller, controllerId, createFrame, ring, presentation, onDestroyed } = deps;
   const readyListeners = new Set<(event: CardFieldChangeEvent) => void>();
   const changeListeners = new Set<(event: CardFieldChangeEvent) => void>();
   const isSavedCvc = type === "cardCvc" && options.brand !== undefined;
@@ -134,6 +136,7 @@ export function createFieldElement(
         controllerId,
         elementType: type,
         options,
+        locale: presentation.bootLocale(),
         target,
         signal: abort.signal,
       });
@@ -147,7 +150,15 @@ export function createFieldElement(
         created.focus();
         link.emit("element.focus", {});
       };
+      // Before any listener: the frame renders only after `element.configure`, and the store state can't change between.
+      link.emit("element.configure", presentation.snapshot());
       const unsubscribe = [
+        presentation.subscribe((changes) => {
+          link.emit("element.update", changes);
+        }),
+        link.on("element.warnings", ({ warnings }) => {
+          for (const warning of warnings) console.warn(`OpenPurchase: ${warning}`);
+        }),
         link.on("element.ready", () => {
           for (const listener of readyListeners) (listener as () => void)();
         }),

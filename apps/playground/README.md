@@ -20,6 +20,12 @@ calls `session.refresh()`. With the sandbox backend, "Seed a saved card" asks th
 to save one card for the playground customer. The return page reads the payment with
 `retrievePayment()`.
 
+The "Appearance and language" form edits the `appearance` JSON and picks the locale (`en`, `ar` or
+`auto`). They go to `session.elements({ appearance, locale })` when the elements are created, and
+"Apply" sends them to a live session as an update. "Insert sample parts rule" fills the editor with
+a `parts` rule for `input:focus-visible` and `label`. Invalid input is reported in
+`#appearance-status`.
+
 ## Server
 
 `server/server.ts` is one small Express server, like the ReScript demo's `server.js`. Everything is on

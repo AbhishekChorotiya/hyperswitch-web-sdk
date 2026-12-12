@@ -9,6 +9,7 @@ export {
   toFrameUrl,
 } from "./protocol/boot-params.js";
 export { PROTOCOL_VERSION } from "./protocol/envelope.js";
+export { canonicalLocales, matchLocale, SUPPORTED_UI_LOCALES } from "./protocol/locale.js";
 export {
   acceptHostLink,
   acceptSiblingLinks,

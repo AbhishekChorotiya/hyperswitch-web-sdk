@@ -55,6 +55,7 @@ export default [
   },
   // `@openpurchase/core/*` and `zod` are package imports, allowed from every runtime.
   // The UI folders come before `shared` so they match first; only the visible frames may use them.
+  // The controller's per-locale error text comes from `@openpurchase/assets` (a package import), so it needs no rule here.
   boundaries({
     rootPath: import.meta.dirname,
     elements: {
@@ -63,6 +64,8 @@ export default [
       element: "src/element",
       overlay: "src/overlay",
       ui: "src/shared/ui",
+      // Imports only packages (no `shared`), so it can be loaded lazily on its own.
+      theme: "src/shared/theme",
       i18n: "src/shared/i18n",
       a11y: "src/shared/a11y",
       shared: "src/shared",
@@ -70,12 +73,20 @@ export default [
     rules: {
       loader: ["shared"],
       controller: ["shared"],
-      element: ["shared", "ui", "i18n", "a11y"],
-      overlay: ["shared", "ui", "i18n", "a11y"],
+      element: ["shared", "ui", "theme", "i18n", "a11y"],
+      overlay: ["shared", "ui", "theme", "i18n", "a11y"],
       ui: ["shared", "i18n", "a11y"],
+      theme: [],
       i18n: [],
       a11y: [],
       shared: [],
     },
+    policies: [
+      // The catalog-list sync test compares i18n's list with the loader's; nothing else may cross.
+      {
+        from: { element: { type: "i18n", fileInternalPath: "resolve.test.ts" } },
+        allow: { to: { element: { type: "shared", fileInternalPath: "protocol/locale.ts" } } },
+      },
+    ],
   }),
 ];

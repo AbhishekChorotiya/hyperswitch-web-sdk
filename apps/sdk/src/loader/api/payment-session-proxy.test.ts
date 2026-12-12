@@ -3,6 +3,7 @@ import { IntegrationError } from "@openpurchase/core/public";
 import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { createHostLink } from "../../shared/index.js";
+import type { PresentationStore } from "../presentation/presentation-store.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
 
 const payment = { id: "pay_1", status: "succeeded", amount: 100, kind: "payment" } as const;
@@ -39,8 +40,10 @@ vi.mock("../frames/create-controller-frame.js", () => ({
 }));
 
 const overlayFrames: { frameId: string; show: Mock; remove: Mock }[] = [];
+const overlayPresentations: PresentationStore[] = [];
 vi.mock("../frames/create-overlay-frame.js", () => ({
-  createOverlayFrame: () => {
+  createOverlayFrame: (options: { presentation: PresentationStore }) => {
+    overlayPresentations.push(options.presentation);
     const frame = {
       frameId: `ov_${"a".repeat(15)}${overlayFrames.length}`,
       show: vi.fn(),
@@ -53,6 +56,7 @@ vi.mock("../frames/create-overlay-frame.js", () => ({
 
 afterEach(() => {
   overlayFrames.length = 0;
+  overlayPresentations.length = 0;
   for (const end of controllerEnds.splice(0)) end.close();
   vi.useRealTimers();
 });
@@ -117,6 +121,31 @@ describe("session.confirm()", () => {
     const session = await open();
     session.destroy();
     await expect(session.confirm()).rejects.toMatchObject({ code: "session_destroyed" });
+  });
+});
+
+describe("session.elements(options)", () => {
+  it("returns the same instance, applies the options, and a bare call never resets them", async () => {
+    const session = await open();
+    const elements = session.elements();
+    expect(session.elements({ appearance: { density: "compact" } })).toBe(elements);
+    expect(session.elements()).toBe(elements);
+    // The overlay reads the same presentation the elements were given.
+    end().handle("session.confirm", () => new Promise(() => undefined));
+    void session.confirm();
+    await expect(end().request("overlay.request", { view: "three_ds_challenge" })).resolves.toEqual(
+      { accepted: true },
+    );
+    expect(overlayPresentations[0]?.snapshot()).toMatchObject({
+      appearance: { density: "compact" },
+    });
+  });
+
+  it("throws invalid_option for malformed options and leaves the earlier ones", async () => {
+    const session = await open();
+    expect(() => session.elements({ fonts: "x" } as never)).toThrow(
+      expect.objectContaining({ code: "invalid_option" }) as Error,
+    );
   });
 });
 

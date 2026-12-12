@@ -4,6 +4,7 @@ import {
   type ConfirmParams,
   type ConfirmResult,
   type Elements,
+  type ElementsOptions,
   type OpError,
   IntegrationError,
   isOpError,
@@ -22,6 +23,7 @@ import { createElementFrame } from "../frames/create-element-frame.js";
 import { createOverlayFrame } from "../frames/create-overlay-frame.js";
 import { isNavigableUrl, navigatePage } from "../navigation/navigate.js";
 import { createOverlayManager } from "../overlay/overlay-manager.js";
+import { createPresentationStore } from "../presentation/presentation-store.js";
 import { createElements } from "./elements.js";
 import { frameIdOf } from "./field-element.js";
 
@@ -36,9 +38,16 @@ const OVERLAY_EXPECT_TIMEOUT_MS = 10_000;
 
 // Snapshots are mirrored locally so property reads on the proxy stay synchronous.
 export async function initPaymentSession(
-  page: { publishableKey: string; apiBaseUrl: string; locale: string },
+  // `locale` goes to the backend; `requestedLocale` is the merchant's own choice, which the UI resolves itself.
+  page: {
+    publishableKey: string;
+    apiBaseUrl: string;
+    locale: string;
+    requestedLocale?: string | undefined;
+  },
   options: PaymentSessionOptions,
 ): Promise<PaymentSession> {
+  const { requestedLocale, ...sessionPage } = page;
   const { clientSecret, sdkAuthorization, signal } = options;
   // Also checked by core; failing here saves creating a frame for an obvious mistake.
   if ((clientSecret === undefined) === (sdkAuthorization === undefined)) {
@@ -70,11 +79,13 @@ export async function initPaymentSession(
     return { accepted: true };
   });
   // SECURITY: like navigation, an overlay is honoured only while the merchant's confirm() is waiting.
+  const presentation = createPresentationStore({ requestedLocale });
   const overlay = createOverlayManager({
     isConfirmInFlight: () => confirmsInFlight > 0,
     createFrame: () =>
       createOverlayFrame({
         controllerId: frame.controllerId,
+        presentation,
         announce: async (frameId) => {
           await link.request(
             "overlay.expect",
@@ -96,7 +107,7 @@ export async function initPaymentSession(
     snapshot = await link.request(
       "session.init",
       {
-        ...page,
+        ...sessionPage,
         ...(clientSecret !== undefined && { clientSecret }),
         ...(sdkAuthorization !== undefined && { sdkAuthorization }),
       },
@@ -126,6 +137,7 @@ export async function initPaymentSession(
     controller: link,
     controllerId: frame.controllerId,
     createFrame: createElementFrame,
+    presentation,
   });
   link.on("frame.focus", ({ frameId }) => {
     elements.focusFrame(frameId);
@@ -147,7 +159,9 @@ export async function initPaymentSession(
     get savedPaymentMethods(): readonly SavedPaymentMethod[] {
       return snapshot.savedPaymentMethods;
     },
-    elements(): Elements {
+    elements(options?: ElementsOptions): Elements {
+      // A bare call never resets what an earlier `elements({ appearance })` set.
+      if (options !== undefined) elements.update(options);
       return elements;
     },
     async refresh(options): Promise<{ error?: OpError }> {

@@ -1,7 +1,7 @@
 // The frame redirect: a nested frame that loads the redirect URL and waits for the backend's message.
 import type { BackendMessage, NextActionView } from "@openpurchase/core/ports";
 
-import { message as text } from "../shared/i18n/index.js";
+import { useMessage } from "../shared/i18n/index.js";
 import { NestedFrame } from "./nested-frame.jsx";
 import { isFrameUrl } from "./post-form.js";
 
@@ -13,6 +13,7 @@ export function RedirectFrame(props: {
   onLoadRefused: () => void;
 }) {
   const { view, onMessage, onLoadRefused } = props;
+  const text = useMessage();
   return (
     <NestedFrame
       title={text("overlay.frame.redirect")}

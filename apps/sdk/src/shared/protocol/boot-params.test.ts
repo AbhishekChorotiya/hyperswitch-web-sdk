@@ -26,6 +26,14 @@ describe("toFrameUrl / parseBootParams", () => {
     expect(parseBootParams(new URL(url).hash)).toEqual(boot);
   });
 
+  it("round-trips a short locale and rejects a malformed one", () => {
+    const url = toFrameUrl("https://sdk.example", "1.2.3", { ...boot, locale: "ar" });
+    expect(parseBootParams(new URL(url).hash)?.locale).toBe("ar");
+    for (const locale of ["", "AR", "ar_EG", "a", "ar-EG-x-extra-long-tag-aaaaaaaaaaaaaaaa", 5]) {
+      expect(parseBootParams(fragmentOf({ ...boot, locale }))).toBeUndefined();
+    }
+  });
+
   it("accepts an http host origin (localhost development)", () => {
     const hash = fragmentOf({ ...boot, hostOrigin: "http://localhost:5252" });
     expect(parseBootParams(hash)?.hostOrigin).toBe("http://localhost:5252");

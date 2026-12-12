@@ -69,6 +69,8 @@ require-trusted-types-for 'script'; trusted-types openpurchase;
 report-to csp;
 ```
 
+**Verification status:** the header is sent only by the SDK dev preview server (`apps/sdk/scripts/dev.js`), with local http origins added and `require-trusted-types-for` / `trusted-types` left out, so a violation shows in the browser console while developing. The frames' sheets, adopted stylesheets, fonts and catalog chunks have not been checked against it in a real browser yet, and Trusted Types is not tested. The production header (CDN) is unchanged and unverified.
+
 - `frame-src https:` cannot be narrowed because ACS and connector pages are on arbitrary domains. These frames are nested only in the overlay or controller, which hold no CHD, and their messages are checked by origin, source and schema.
 - **Overlay and 3DS frames:** the 3DS method, hidden authorize and hidden iframe steps run in frames nested in the controller; the challenge and frame redirect run in frames nested in the overlay. Neither holds card data: the card is collected only in element frames and sent from the controller. The creq is `Sensitive`: it reaches the overlay only on the controller-overlay sibling link, is not logged and is not in any telemetry field. Nested frames are sandboxed `allow-scripts allow-same-origin allow-forms` (never top navigation or popups). **CSP for the 3DS pages is not verified:** the playground mock sets no CSP header, so `frame-src` and `form-action` have only been reasoned about.
 - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self)`.
@@ -95,7 +97,8 @@ All URLs pass `core/lib/url-policy.ts`:
 | `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials, ≤ 8192 characters, judged on the parsed `URL` protocol (never a raw prefix). The SDK origin is rejected (`redirect_to_url`, DDC `iframe_url`). Dev builds only (`allowLocalHttp`): `http://localhost` / `127.0.0.1` for the playground mock. Navigation uses the normalized `href`. Never logged as a URL or query string. |
 | ACS URL (`acs_url`) | Same rule as the row above (`https:`, ≤ 8192). On the 3DS path the E6 call goes to the fixed gateway endpoint, never to `three_ds_authentication_url`. A `three_ds_authentication_url` on a different origin than the API only logs `security.url_rejected` (reason `authentication_url_origin`, WARN) and the flow continues; the authorize URL is added to the allowed message origins only when it passes the policy. The overlay also refuses non-http(s) URLs itself and dismisses. |
 | URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment; every `returnUrl` query pair preserved; no duplicates; ≤ 4096 characters (DDC message). Implemented as `redirectModeHref` for the DDC message. |
-| Font sources | `https:` on an allowlisted host |
+| Font sources | `https:` on an origin in the build variable `OP_FONT_ORIGINS` (default `https://fonts.gstatic.com`, `https://fonts.bunny.net`); no query or fragment; the same list is in the frame CSP `font-src` |
+| Merchant presentation (appearance, fonts, `localeOverrides`) | Shape gate in the loader (24 KiB cap, no getters / Proxy / prototype keys), full validation and a token-level CSS value sanitizer in the frames, never `<style>` or `style` attributes (doc 16 §3.2) |
 
 Top-level navigation is done only by the loader, after it re-runs a small inline policy (https, or http localhost when the build allows local API; no credentials; ≤ 8192). The loader does not reject the SDK origin; core and the controller do.
 

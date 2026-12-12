@@ -5,7 +5,7 @@ import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useS
 import { flushSync } from "react-dom";
 
 import { announce, focusFirstInvalid } from "../../shared/a11y/index.js";
-import { message } from "../../shared/i18n/index.js";
+import { useLocaleTag, useMessage } from "../../shared/i18n/index.js";
 import { BrandBadge, FieldGroup, TextInputField } from "../../shared/ui/index.js";
 import { BRAND_NAMES } from "./brand-names.js";
 import { onNumberBackspace, onNumberPaste } from "./number-key-handlers.js";
@@ -61,6 +61,8 @@ const INPUT_NAMES: Record<CardField, string> = {
 const EMPTY_CHANGE_KEY = JSON.stringify({ complete: false, empty: true });
 
 export function CardElement({ ref, onChange, disabled = false }: CardElementProps) {
+  const message = useMessage();
+  const locale = useLocaleTag();
   // SECURITY: card values live only in this component's state; they are never logged or sent to the host.
   const [values, setValues] = useState<FieldValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -88,7 +90,8 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
     if (key === lastChangeKey.current) return;
     lastChangeKey.current = key;
     onChange(change);
-  }, [values, errors, onChange]);
+    // The error text follows the locale, so a locale change re-derives it.
+  }, [values, errors, onChange, locale]);
 
   useImperativeHandle(
     ref,
@@ -114,7 +117,7 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
         setErrors({});
       },
     }),
-    [values],
+    [values, message],
   );
 
   // Masks `raw` with the caret kept in place, then shows an error only once the field is full (the rest wait for blur or collect).

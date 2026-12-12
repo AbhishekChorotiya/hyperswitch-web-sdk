@@ -24,6 +24,8 @@ const bootParamsSchema = z.strictObject({
   // Only the element runtime reads these; the controller learns an element's type from `frame.expect`, not from here.
   elementType: z.exactOptional(secureFieldTypeSchema),
   options: z.exactOptional(elementOptionsSchema),
+  // The supported locale the loader resolved, so `lang` and `dir` are right before the first paint.
+  locale: z.exactOptional(z.string().check(z.regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/))),
 });
 
 export type FrameElementOptions = z.output<typeof elementOptionsSchema>;

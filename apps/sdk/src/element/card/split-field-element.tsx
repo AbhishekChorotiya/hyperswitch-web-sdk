@@ -6,7 +6,7 @@ import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useS
 import { flushSync } from "react-dom";
 
 import { announce, focusFirstInvalid } from "../../shared/a11y/index.js";
-import { message } from "../../shared/i18n/index.js";
+import { useLocaleTag, useMessage } from "../../shared/i18n/index.js";
 import type { FrameElementOptions } from "../../shared/index.js";
 import { BrandBadge, TextInputField } from "../../shared/ui/index.js";
 import { BRAND_NAMES } from "./brand-names.js";
@@ -71,6 +71,8 @@ export function SplitFieldElement({
   onChange,
   onAdvance,
 }: SplitFieldElementProps) {
+  const message = useMessage();
+  const locale = useLocaleTag();
   // SECURITY: the value lives only in this component's state; it is never logged or sent to the host.
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<FieldErrorCode>();
@@ -99,7 +101,8 @@ export function SplitFieldElement({
     if (key === lastChangeKey.current) return;
     lastChangeKey.current = key;
     onChange(change);
-  }, [part, value, error, cvcLength, onChange]);
+    // The error text follows the locale, so a locale change re-derives it.
+  }, [part, value, error, cvcLength, onChange, locale]);
 
   useImperativeHandle(
     ref,
@@ -127,7 +130,7 @@ export function SplitFieldElement({
         setError(undefined);
       },
     }),
-    [part, value, cvcLength],
+    [part, value, cvcLength, message],
   );
 
   function update(raw: string, caret: number, mayAdvance = true): void {

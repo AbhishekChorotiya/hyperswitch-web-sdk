@@ -9,7 +9,7 @@ import {
 } from "@openpurchase/core/domain";
 import type { CardBrand, OpErrorCode } from "@openpurchase/core/public";
 
-import { message, type MessageKey } from "../../shared/i18n/index.js";
+import { message } from "../../shared/i18n/index.js";
 
 export type CardField = "cardNumber" | "cardExpiry" | "cardCvc";
 
@@ -17,8 +17,20 @@ export type CardField = "cardNumber" | "cardExpiry" | "cardCvc";
 export const CARD_FIELDS = ["cardNumber", "cardExpiry", "cardCvc"] as const satisfies CardField[];
 
 /** The codes a card field can report; each has an `error.<code>` message. */
-export type FieldErrorCode =
-  Extract<MessageKey, `error.${string}`> extends `error.${infer Code}` ? Code & OpErrorCode : never;
+export type FieldErrorCode = Extract<
+  OpErrorCode,
+  | "card_number_incomplete"
+  | "card_number_invalid"
+  | "card_brand_unsupported"
+  | "expiry_incomplete"
+  | "expiry_invalid"
+  | "expiry_in_past"
+  | "cvc_incomplete"
+  | "cvc_invalid"
+  | "cvc_required"
+  | "field_required"
+  | "field_invalid"
+>;
 
 export interface FieldValues {
   readonly cardNumber: string;

@@ -2,6 +2,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, userEvent, within } from "storybook/test";
 
+import { configureLocale, I18nProvider } from "../../shared/i18n/index.js";
+import { createThemeApplier } from "../../shared/theme/index.js";
 import { CardElement } from "./card-element.jsx";
 
 const meta = {
@@ -38,4 +40,34 @@ export const IncompleteOnBlur: Story = {
     await fireEvent.blur(number);
     await expect(number).toHaveAttribute("aria-invalid", "true");
   },
+};
+
+// The locale and theme are document-wide, so each story sets them in a loader and the next story resets them.
+export const Arabic: Story = {
+  loaders: [
+    async () => {
+      await configureLocale(document, { locale: "ar" });
+    },
+  ],
+  decorators: [(renderStory) => <I18nProvider>{renderStory()}</I18nProvider>],
+  play: async ({ canvasElement }) => {
+    await expect(document.documentElement).toHaveAttribute("dir", "rtl");
+    for (const input of canvasElement.querySelectorAll("input")) {
+      await expect(input).toHaveAttribute("dir", "ltr");
+    }
+    await configureLocale(document, {});
+  },
+};
+
+export const Themed: Story = {
+  loaders: [
+    async () => {
+      await createThemeApplier(document, []).apply({
+        appearance: {
+          tokens: { "color.action.primary": "#047857", "radius.control": "2px" },
+          parts: { "input:focus-visible": { outline: "3px solid {color.focus.ring}" } },
+        },
+      });
+    },
+  ],
 };

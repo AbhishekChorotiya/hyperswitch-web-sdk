@@ -12,7 +12,14 @@ import {
 import { controllerToHost, hostToController } from "./messages/host-controller.js";
 import { elementToHost, hostToElement } from "./messages/host-element.js";
 import { hostToOverlay, overlayToHost } from "./messages/host-overlay.js";
+import { PRESENTATION_MAX_BYTES } from "./messages/presentation.js";
 import { createRpcChannel, type RejectedMessage, type RpcChannel } from "./rpc-channel.js";
+
+const ELEMENT_MAX_BYTES = {
+  "element.configure": PRESENTATION_MAX_BYTES,
+  "element.update": PRESENTATION_MAX_BYTES,
+};
+const OVERLAY_MAX_BYTES = { "overlay.configure": PRESENTATION_MAX_BYTES };
 
 // Host links are NoSensitive; sibling links (both ends on the SDK origin) may carry Sensitive.
 
@@ -55,6 +62,7 @@ export function createHostElementLink(port: MessagePort, onReject?: OnReject) {
     name: "host-element",
     incoming: elementToHost,
     outgoing: hostToElement,
+    maxBytesByType: ELEMENT_MAX_BYTES,
     onReject,
   });
 }
@@ -64,6 +72,7 @@ export function createElementHostLink(port: MessagePort, onReject?: OnReject) {
     name: "host-element",
     incoming: hostToElement,
     outgoing: elementToHost,
+    maxBytesByType: ELEMENT_MAX_BYTES,
     onReject,
   });
 }
@@ -96,6 +105,7 @@ export function createHostOverlayLink(port: MessagePort, onReject?: OnReject) {
     name: "host-overlay",
     incoming: overlayToHost,
     outgoing: hostToOverlay,
+    maxBytesByType: OVERLAY_MAX_BYTES,
     onReject,
   });
 }
@@ -105,6 +115,7 @@ export function createOverlayHostLink(port: MessagePort, onReject?: OnReject) {
     name: "host-overlay",
     incoming: hostToOverlay,
     outgoing: overlayToHost,
+    maxBytesByType: OVERLAY_MAX_BYTES,
     onReject,
   });
 }

@@ -12,7 +12,8 @@
         ".storybook/*.ts",
         "src/**/*.stories.tsx"
       ],
-      "vite": false
+      "vite": false,
+      "ignoreDependencies": ["@formatjs/cli"]
     }
   },
   "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],

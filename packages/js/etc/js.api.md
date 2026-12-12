@@ -5,6 +5,23 @@
 ```ts
 
 // @public
+export type AllowedCssProperty = "color" | "backgroundColor" | "caretColor" | "accentColor" | "fontFamily" | "fontSize" | "fontWeight" | "fontStyle" | "lineHeight" | "letterSpacing" | "textTransform" | "textDecoration" | "border" | "borderColor" | "borderWidth" | "borderStyle" | "borderRadius" | "padding" | "paddingBlock" | "paddingBlockStart" | "paddingBlockEnd" | "paddingInline" | "paddingInlineStart" | "paddingInlineEnd" | "boxShadow" | "outline" | "outlineColor" | "outlineWidth" | "outlineStyle" | "outlineOffset" | "transition" | "transitionDuration" | "transitionTimingFunction";
+
+// @public
+export interface Appearance {
+    readonly colorScheme?: "light" | "dark" | "system";
+    // (undocumented)
+    readonly density?: "comfortable" | "compact";
+    readonly labels?: "above" | "floating" | "hidden";
+    readonly parts?: Readonly<Partial<Record<PartSelector, PartStyle>>>;
+    readonly theme?: "default" | "minimal" | "contrast" | "none";
+    readonly tokens?: DesignTokens | {
+        readonly light?: DesignTokens;
+        readonly dark?: DesignTokens;
+    };
+}
+
+// @public
 export interface AvailablePaymentMethod {
     readonly banks?: readonly string[];
     readonly cardNetworks?: readonly string[];
@@ -71,10 +88,38 @@ export type ConfirmResult = {
 };
 
 // @public
+export type DesignTokens = Readonly<Record<string, unknown>>;
+
+// @public
 export interface Elements {
     create(type: "card", options?: CardElementOptions): CardElement;
     create(type: "cardNumber" | "cardExpiry" | "cardholderName", options?: CardFieldOptions): CardFieldElement;
     create(type: "cardCvc", options?: CardCvcOptions): CardFieldElement;
+    update(options: ElementsOptions): void;
+}
+
+// @public
+export interface ElementsOptions {
+    // (undocumented)
+    readonly appearance?: Appearance;
+    // (undocumented)
+    readonly fonts?: readonly FontSource[];
+    readonly locale?: string;
+    readonly localeOverrides?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+// @public
+export interface FontSource {
+    // (undocumented)
+    readonly display?: "auto" | "block" | "swap" | "fallback" | "optional";
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly src: string;
+    // (undocumented)
+    readonly style?: string;
+    // (undocumented)
+    readonly weight?: string;
 }
 
 // @public
@@ -149,6 +194,21 @@ export interface OpOptions {
 }
 
 // @public
+export type PartName = "input" | "label" | "error-text" | "help-text" | "select" | "checkbox" | "radio" | "tab" | "tab-icon" | "tab-label" | "accordion-item" | "saved-method" | "button" | "link" | "container" | "divider" | "wallet-row";
+
+// @public
+export type PartPseudo = "placeholder" | "selection";
+
+// @public
+export type PartSelector = PartName | `${PartName}:${PartState}` | `${PartName}::${PartPseudo}`;
+
+// @public
+export type PartState = "hover" | "focus-visible" | "active" | "disabled" | "invalid" | "checked" | "selected";
+
+// @public
+export type PartStyle = Partial<Record<AllowedCssProperty, string | number>>;
+
+// @public
 export type PaymentExperience = "redirect" | "sdk" | "qr" | "one-click" | "wait-screen" | "payment-app";
 
 // @public
@@ -175,7 +235,7 @@ export type PaymentMethodType = string;
 export interface PaymentSession {
     confirm(params?: ConfirmParams): Promise<ConfirmResult>;
     destroy(): void;
-    elements(): Elements;
+    elements(options?: ElementsOptions): Elements;
     readonly id: string;
     on(type: "paymentmethodschange", listener: (change: PaymentMethodsChange) => void): () => void;
     readonly payment: PaymentSummary;

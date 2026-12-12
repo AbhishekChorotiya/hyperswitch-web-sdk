@@ -39,7 +39,7 @@ The strategy comes from the credential type. When the merchant passes `sdkAuthor
 | `Content-Type: application/json` | | POST | |
 | `X-Request-Id` | uuid v7 | all | request correlation (`router_env` request id middleware). With the default `id_reuse_strategy = "ignore_incoming"` the backend **replaces** it with its own id and returns that in `x-request-id`; the SDK reports the response's id and falls back to the one it sent |
 | `traceparent` | W3C | all | tracing (CORS allows any header) |
-| `Accept-Language` | resolved SDK locale (BCP 47) | all | stored as `locale` → used for `unified_message` translation (`get_unified_translation`) and as `browser_info.accept_language` fallback |
+| `Accept-Language` | first valid canonical BCP 47 tag of `[locale, ...navigator.languages]`, else `en` (not the catalog locale; an invalid tag such as `en_US` is skipped) | all | stored as `locale` → used for `unified_message` translation (`get_unified_translation`) and as `browser_info.accept_language` fallback |
 | `X-Client-Version` | SDK semver | all | stored on the attempt (`client_version`) |
 | `X-Client-Source` | `hyperswitch-web` / `hyperswitch-rn` | all | stored on the attempt (`client_source`). Headless is not a separate source (doc 25 §2); the surface is reported in telemetry (`openpurchase.surface`) |
 | `x-client-platform` | `web` | all | **Session tokens:** decides the Apple Pay flow (`Web` → server creates the merchant session); **Samsung Pay** requires `x-merchant-domain` when `web` |
@@ -283,7 +283,7 @@ Wallet payloads: [12 §4](./12-wallets-and-express-checkout.md#4-wallet-details-
 | `java_enabled` | `false` |
 | `java_script_enabled` | `true` |
 | `os_type`, `os_version`, `device_model` | UA Client Hints high-entropy values when available, else omitted |
-| `accept_language` | resolved locale (server fallback exists) |
+| `accept_language` | same tag as the `Accept-Language` header (server fallback exists) |
 | `ip_address` | not sent; the server fills it |
 
 These values come from the **controller frame**. Screen and UA are the same as the host page's; the time zone is the same.

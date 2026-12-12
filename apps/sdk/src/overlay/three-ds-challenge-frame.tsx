@@ -2,7 +2,7 @@
 import type { BackendMessage, NextActionView } from "@openpurchase/core/ports";
 import { revealSensitive } from "@openpurchase/core/lib";
 
-import { message as text } from "../shared/i18n/index.js";
+import { useMessage } from "../shared/i18n/index.js";
 import { NestedFrame } from "./nested-frame.jsx";
 import { postFormToFrame } from "./post-form.js";
 
@@ -14,6 +14,7 @@ export function ThreeDsChallengeFrame(props: {
   onLoadRefused: () => void;
 }) {
   const { view, onMessage, onLoadRefused } = props;
+  const text = useMessage();
   const { url, fieldName, value } = view.request;
   return (
     <NestedFrame

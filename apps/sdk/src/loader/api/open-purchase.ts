@@ -1,6 +1,7 @@
 // Implements window.OpenPurchase(): validates input and returns the merchant-facing OpenPurchase instance.
 import { type OpenPurchase, type OpFactory, IntegrationError } from "@openpurchase/core/public";
 
+import { canonicalLocales } from "../../shared/index.js";
 import { preconnect } from "../frames/preconnect.js";
 import { parseOpOptions } from "../options/op-options.js";
 import { parsePublishableKey } from "../options/publishable-key.js";
@@ -24,7 +25,9 @@ export const createOp: OpFactory = (publishableKey, options) => {
   const page = {
     publishableKey,
     apiBaseUrl: apiOrigin,
-    locale: locale === undefined || locale === "auto" ? navigator.language : locale,
+    // The backend gets the first valid tag the customer asked for, even if no catalog serves it (for `unified_message`).
+    locale: canonicalLocales([locale, ...navigator.languages])[0] ?? "en",
+    requestedLocale: locale,
   };
   const op: OpenPurchase = {
     version: __OP_VERSION__,

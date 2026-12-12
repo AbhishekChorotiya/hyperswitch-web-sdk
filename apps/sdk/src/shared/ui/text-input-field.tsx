@@ -1,7 +1,9 @@
 // A labelled text input with error text, built on React Aria; the building block of every card field.
-import type { ReactNode, Ref } from "react";
+import { type ReactNode, type Ref, useMemo } from "react";
 import { FieldError, Input, type InputProps, Label, TextField } from "react-aria-components";
 import { tv } from "tailwind-variants";
+
+import { guardedInputRef } from "./block-value-attribute.js";
 
 const textInputField = tv({
   slots: {
@@ -53,6 +55,7 @@ export function TextInputField({
   ...fieldProps
 }: TextInputFieldProps) {
   const styles = textInputField({ hasAdornment: adornment !== undefined });
+  const setInput = useMemo(() => guardedInputRef(inputRef), [inputRef]);
   return (
     <TextField
       className={styles.root({ class: className })}
@@ -67,7 +70,7 @@ export function TextInputField({
         {label}
       </Label>
       <div className={styles.control()}>
-        <Input {...inputProps} ref={inputRef} className={styles.input()} data-part="input" />
+        <Input {...inputProps} ref={setInput} className={styles.input()} data-part="input" />
         {adornment !== undefined && <span className={styles.adornment()}>{adornment}</span>}
       </div>
       {errorMessage !== undefined && (

@@ -1,5 +1,11 @@
 // Wires up the playground page: create a payment, then load the SDK and start a payment session.
-import type { CardFieldElement, PaymentSession, SavedPaymentMethod } from "@openpurchase/js";
+import type {
+  Appearance,
+  CardFieldElement,
+  ElementsOptions,
+  PaymentSession,
+  SavedPaymentMethod,
+} from "@openpurchase/js";
 import { IntegrationError, isOpError, loadOpenPurchase } from "@openpurchase/js";
 
 import { createPayment, getBackends, seedSavedCard } from "./merchant-api.js";
@@ -25,6 +31,9 @@ const paySaved = document.querySelector<HTMLButtonElement>("#pay-saved");
 const refreshButton = document.querySelector<HTMLButtonElement>("#refresh");
 const seedButton = document.querySelector<HTMLButtonElement>("#seed");
 const seedStatus = document.querySelector<HTMLElement>("#seed-status");
+const appearanceForm = document.querySelector<HTMLFormElement>("#appearance-form");
+const appearanceStatus = document.querySelector<HTMLPreElement>("#appearance-status");
+const partsSampleButton = document.querySelector<HTMLButtonElement>("#parts-sample");
 
 let session: PaymentSession | undefined;
 // Mounted new-card elements (one combined, or four split) and the saved card's cvc element.
@@ -122,11 +131,35 @@ input(sessionForm, "preset")?.addEventListener("change", () => {
   setValue(sessionForm, "clientSecret", preset);
 });
 
+const SAMPLE_APPEARANCE: Appearance = {
+  parts: {
+    "input:focus-visible": { borderColor: "{color.focus.ring}", borderWidth: 2 },
+    label: { fontWeight: 600 },
+  },
+};
+
+// Reads the editor and the locale select; undefined (with a message) when the JSON is not an object.
+const readElementsOptions = (): ElementsOptions | undefined => {
+  const text = input(appearanceForm, "appearance")?.value ?? "{}";
+  const locale = value(appearanceForm, "locale");
+  try {
+    const parsed: unknown = JSON.parse(text.trim() === "" ? "{}" : text);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      showIn(appearanceStatus, "The appearance must be a JSON object.");
+      return undefined;
+    }
+    return { appearance: parsed, ...(locale !== "" && { locale }) };
+  } catch (error) {
+    showIn(appearanceStatus, `Invalid JSON: ${String(error)}`);
+    return undefined;
+  }
+};
+
 const isSplit = (): boolean => modeSelect?.value === "split";
 
 // The events carry completeness, brand and an error code, never card values.
 const mountNewCard = (next: PaymentSession): void => {
-  const elements = next.elements();
+  const elements = next.elements(readElementsOptions());
   if (isSplit()) {
     const splitElements = [
       ["cardholderName", "#split-name", elements.create("cardholderName")],
@@ -151,6 +184,28 @@ const mountNewCard = (next: PaymentSession): void => {
   }
 };
 
+partsSampleButton?.addEventListener("click", () => {
+  const field = input(appearanceForm, "appearance");
+  if (field) field.value = JSON.stringify(SAMPLE_APPEARANCE, null, 2);
+});
+
+// Before a session the options are applied when the elements are created; after, as an update.
+appearanceForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const options = readElementsOptions();
+  if (!options) return;
+  if (!session) {
+    showIn(appearanceStatus, "Saved; applied when the session starts.");
+    return;
+  }
+  try {
+    session.elements(options);
+    showIn(appearanceStatus, "Applied.");
+  } catch (error) {
+    showIn(appearanceStatus, `Not applied: ${String(error)}`);
+  }
+});
+
 const destroyCvc = (): void => {
   cvcElement?.destroy();
   cvcElement = undefined;
@@ -162,7 +217,9 @@ const selectSaved = (next: PaymentSession, method: SavedPaymentMethod): void => 
   if (savedCvcMount) savedCvcMount.hidden = !method.requiresCvc;
   if (method.requiresCvc) {
     const brand = method.card?.brand;
-    const element = next.elements().create("cardCvc", brand === undefined ? {} : { brand });
+    const element = next
+      .elements(readElementsOptions())
+      .create("cardCvc", brand === undefined ? {} : { brand });
     element.mount("#saved-cvc-field");
     cvcElement = element;
   }

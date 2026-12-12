@@ -17,6 +17,8 @@
     "build-storybook": "storybook build --quiet"
   },
   "dependencies": {
+    "@csstools/css-tokenizer": "catalog:",
+    "@formatjs/intl": "catalog:",
     "@openpurchase/assets": "workspace:*",
     "@openpurchase/core": "workspace:*",
     "react": "catalog:",
@@ -26,6 +28,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@formatjs/cli": "catalog:",
     "@openpurchase/js": "workspace:*",
     "@repo/eslint-config": "workspace:*",
     "@repo/tsconfig": "workspace:*",
@@ -55,29 +58,32 @@
       "limit": "15 kB"
     },
     {
-      "name": "controller (guardrail ~90 kB)",
+      "name": "controller",
       "path": [
         "dist/v*/assets/*.js",
         "!dist/v*/assets/element-*.js",
         "!dist/v*/assets/overlay-*.js",
         "!dist/v*/assets/ui-*.js"
-      ]
+      ],
+      "limit": "90 kB"
     },
     {
-      "name": "element runtime (guardrail ~120 kB)",
+      "name": "element runtime",
       "path": [
         "dist/v*/assets/*.js",
         "!dist/v*/assets/controller-*.js",
         "!dist/v*/assets/overlay-*.js"
-      ]
+      ],
+      "limit": "140 kB"
     },
     {
-      "name": "overlay runtime (guardrail ~120 kB)",
+      "name": "overlay runtime",
       "path": [
         "dist/v*/assets/*.js",
         "!dist/v*/assets/controller-*.js",
         "!dist/v*/assets/element-*.js"
-      ]
+      ],
+      "limit": "140 kB"
     }
   ]
 }

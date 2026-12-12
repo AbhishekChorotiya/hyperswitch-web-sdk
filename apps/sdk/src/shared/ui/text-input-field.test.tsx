@@ -72,6 +72,17 @@ describe("TextInputField", () => {
     expect(onInput).toHaveBeenCalled();
   });
 
+  it("never mirrors the value into a value attribute, also on update", () => {
+    const { rerender } = render(
+      <TextInputField label="Card number" value="" onChange={() => undefined} />,
+    );
+    const input = screen.getByRole<HTMLInputElement>("textbox");
+    rerender(<TextInputField label="Card number" value="4242" onChange={() => undefined} />);
+    expect(input.value).toBe("4242");
+    expect(input.hasAttribute("value")).toBe(false);
+    expect(input.outerHTML).not.toContain("4242");
+  });
+
   it("tags the parts for theming", () => {
     render(<TextInputField label="Card number" value="" onChange={() => undefined} />);
     expect(document.querySelector('[data-part="label"]')).not.toBeNull();

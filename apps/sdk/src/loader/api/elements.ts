@@ -2,12 +2,15 @@
 import {
   type CardFieldChangeEvent,
   type Elements,
+  type ElementsOptions,
   IntegrationError,
   type SecureFieldElement,
   type SecureFieldType,
 } from "@openpurchase/core/public";
 import { parseElementOptions } from "../../shared/index.js";
 import type { CreateElementFrame } from "../frames/create-element-frame.js";
+import { parsePresentation } from "../presentation/parse-presentation.js";
+import type { PresentationStore } from "../presentation/presentation-store.js";
 import { createFieldElement } from "./field-element.js";
 import { createFocusRing } from "./focus-ring.js";
 import type { ControllerLink } from "./payment-session-proxy.js";
@@ -27,10 +30,14 @@ export function createElements(deps: {
   controller: ControllerLink;
   controllerId: string;
   createFrame: CreateElementFrame;
+  presentation: PresentationStore;
 }): Elements & { destroy(): void; focusFrame(frameId: string): void } {
   const ring = createFocusRing();
   const slots = new Map<string, SecureFieldElement<CardFieldChangeEvent>>();
   return {
+    update(options: ElementsOptions) {
+      deps.presentation.update(parsePresentation(options, "elements.update()"));
+    },
     create(type: SecureFieldType, options?: object): SecureFieldElement<CardFieldChangeEvent> {
       // A JS caller may pass anything.
       if (!FIELD_TYPES.includes(type)) {

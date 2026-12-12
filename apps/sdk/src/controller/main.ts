@@ -2,7 +2,6 @@
 import { IntegrationError } from "@openpurchase/core/public";
 import {
   createSessionEngine,
-  ERROR_MESSAGES_EN,
   retrievePayment,
   type SessionEngine,
   type SessionSnapshot,
@@ -25,6 +24,7 @@ import {
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
 import { createCredentialClaim } from "./handlers/credential-claim.js";
+import { createErrorMessages } from "./messages/error-messages.js";
 import { createPaymentMethodsChangeDetector } from "./handlers/payment-methods-change.js";
 import { createPaymentRetrieveHandler } from "./handlers/payment-retrieve.js";
 import { createSessionConfirmHandler } from "./handlers/session-confirm.js";
@@ -157,7 +157,7 @@ function startController(boot: FrameBootParams): void {
         secureInput: createElementSecureInput({
           registry,
           nextId,
-          messages: (code) => ERROR_MESSAGES_EN[code],
+          messages: createErrorMessages(request.locale),
           onInvalid: (frameId) => {
             host.emit("frame.focus", { frameId });
           },

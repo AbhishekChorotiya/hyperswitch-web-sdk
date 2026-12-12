@@ -9,11 +9,11 @@ import {
   toFrameUrl,
 } from "../../shared/index.js";
 import { createOverlayDialog } from "../overlay/overlay-dialog.js";
+import type { PresentationStore } from "../presentation/presentation-store.js";
+import { frameTitle } from "./frame-titles.js";
 
 // Time the overlay has to link to the controller after its own handshake with the loader.
 const READY_TIMEOUT_MS = 10_000;
-// English only for now: the loader cannot import the i18n catalog.
-const OVERLAY_LABEL = "Payment verification";
 
 export interface OverlayFrame {
   readonly frameId: string;
@@ -25,8 +25,11 @@ export async function createOverlayFrame(options: {
   controllerId: string;
   /** Tells the controller which frame may link, before the frame exists. */
   announce: (frameId: string) => Promise<void>;
+  presentation: PresentationStore;
 }): Promise<OverlayFrame> {
-  const { controllerId, announce } = options;
+  const { controllerId, announce, presentation } = options;
+  const locale = presentation.bootLocale();
+  const label = frameTitle(locale, "overlay");
   const frameId = `ov_${randomHex(16)}`;
   const boot: FrameBootParams = {
     protocol: PROTOCOL_VERSION,
@@ -35,13 +38,14 @@ export async function createOverlayFrame(options: {
     controllerId,
     hostOrigin: location.origin,
     bootNonce: randomHex(16),
+    locale,
   };
   // SECURITY: the controller links only to a frame announced here, and only once.
   await announce(frameId);
 
   const iframe = document.createElement("iframe");
   iframe.name = `op-ov-${frameId}`;
-  iframe.title = OVERLAY_LABEL;
+  iframe.title = label;
   // SECURITY: no top navigation and no popups; `allow-forms` is inherited by the nested 3DS challenge frame.
   iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
   iframe.setAttribute("allow", "");
@@ -49,8 +53,9 @@ export async function createOverlayFrame(options: {
   iframe.src = toFrameUrl(__OP_SDK_ORIGIN__, __OP_VERSION__, boot);
 
   let link: ReturnType<typeof createHostOverlayLink> | undefined;
+  let stopUpdates: (() => void) | undefined;
   const dialog = createOverlayDialog(iframe, {
-    label: OVERLAY_LABEL,
+    label,
     onEscape: () => {
       link?.emit("overlay.escape", {});
     },
@@ -66,6 +71,11 @@ export async function createOverlayFrame(options: {
     const port = await connection;
     const opened = createHostOverlayLink(port);
     link = opened;
+    // The overlay renders after its first `overlay.configure`, so it must precede the wait for `overlay.ready`.
+    opened.emit("overlay.configure", presentation.snapshot());
+    stopUpdates = presentation.subscribe(() => {
+      opened.emit("overlay.configure", presentation.snapshot());
+    });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         reject(new HandshakeError("sibling_link_timeout"));
@@ -82,11 +92,13 @@ export async function createOverlayFrame(options: {
         opened.emit("overlay.shown", {});
       },
       remove() {
+        stopUpdates?.();
         opened.close();
         dialog.remove();
       },
     };
   } catch (error) {
+    stopUpdates?.();
     link?.close();
     dialog.remove();
     throw error;
