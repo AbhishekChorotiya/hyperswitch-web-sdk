@@ -38,10 +38,10 @@ Source: `NextActionData` in `api_models/src/payments.rs`, tagged by `type`.
 
 | `type` | Payload | View | Engine plan |
 |---|---|---|---|
-| `redirect_to_url` | `redirect_to_url` | `redirect { target: 'page' }` (always; the frame target is not implemented, §6.2) | Implemented. Navigate the page (§6.1). The promise does not settle normally; a 30 s fallback returns `unknown` if the page is still alive |
+| `redirect_to_url` | `redirect_to_url` | `redirect { target: 'page' }`, or `redirect { target: 'frame' }` when the payment response has `is_iframe_redirection_enabled: true` and a presenter exists (§6.2) | Implemented. Page target: navigate the page (§6.1); the promise does not settle normally, and a 30 s fallback returns `unknown` if the page is still alive. Frame target: overlay, then the retrieve poll (§6.2) |
 | `redirect_inside_popup` | `popup_url`, `redirect_response_url` | `popup` (behind a gate button for user activation) | watch the popup and poll the payment → reconcile |
-| `three_ds_invoke` | `three_ds_data` | `three_ds_challenge` (only when challenged) | §5 |
-| `invoke_hidden_iframe` | `iframe_data { three_ds_method_url, three_ds_method_data_submission, three_ds_method_data?, method_key, directory_server_id, message_version? }` | none (hidden) | 3DS method in a hidden frame → `POST complete_authorize { threeds_method_comp_ind }` → new response |
+| `three_ds_invoke` | `three_ds_data` | `three_ds_challenge` (only when `trans_status` is `C`) | Implemented, §5 |
+| `invoke_hidden_iframe` | `iframe_data { three_ds_method_url, three_ds_method_data_submission, three_ds_method_data?, method_key, directory_server_id, message_version? }` | none (hidden) | Implemented. 3DS method in a hidden controller frame (same runner as §5 step 1) → `POST complete_authorize { client_secret, threeds_method_comp_ind }` (E7) → the response goes back into the hop loop (it may bring a 3DS challenge) |
 | `invoke_ddc` | `ddc_data { iframe_url, timeout_ms? }` | none (hidden) | Implemented. Hidden frame nested in the controller (§4). Wait for the backend message `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`. `if_required`, timeout or frame error → bounded poll (§4); `required` with a URL that passes the check → navigate (`ddc_redirect`) |
 | `display_bank_transfer_information` | `bank_transfer_steps_and_charges_details` | `bank_transfer` | Resolve when the view is done or dismissed; result status as returned (pending payment) |
 | `display_voucher_information` | `voucher_details` | `voucher` | same |
@@ -53,63 +53,81 @@ Source: `NextActionData` in `api_models/src/payments.rs`, tagged by `type`.
 | `third_party_sdk_session_token` | `session_token` | none | wallet provider continuation (delayed Apple Pay / Google Pay token) → confirm again |
 | `invoke_sdk_client` | `next_action_data { next_action, order_id? }` | none | the PayPal provider receives `order_id` → approval → confirm |
 | `collect_otp` | `consent_data_required` | – | `unsupported` (no client submit endpoint; B3) |
-| any type not implemented, and unknown types | – | – | **Deviation:** fails immediately with `failed` + `next_action_unsupported`; no reconcile first (the plan was "reconcile once"). Only `redirect_to_url` and `invoke_ddc` are implemented today |
+| any type not implemented, and unknown types | – | – | **Deviation:** fails immediately with `failed` + `next_action_unsupported`; no reconcile first (the plan was "reconcile once"). Only `redirect_to_url`, `invoke_ddc`, `three_ds_invoke` and `invoke_hidden_iframe` are implemented today |
 
-Implemented resolvers live in `core/packages/core/src/session/next-action/resolve.ts` (hop loop in `run-next-actions.ts`). The registry is typed `satisfies Record<NextActionTypeWire, Resolver>`, with an explicit `unsupported` stub for each of the 13 other types, so a missing entry fails the build. `NextActionTypeWire` is hand-written in `api/wire/payments.ts` and is not yet checked against the spec's `NextActionData['type']`. A missing `next_action` on an action-required status is `unsupported`; a known type with a bad payload is `failed` + `api_unexpected_response`. The hop cap is 5 (`next_action_loop_exceeded`), and the whole confirm has a 100 s deadline (below the loader's 120 s) that returns `unknown` + `payment_outcome_unknown`. The DDC `timeout_ms` is clamped to 1 s to 15 s (default 10 s). The effective `returnUrl` is validated before the confirm request; an invalid one throws `IntegrationError('return_url_invalid')`.
+Implemented resolvers live in `core/packages/core/src/session/next-action/resolve.ts` (hop loop in `run-next-actions.ts`). The registry is typed `satisfies Record<NextActionTypeWire, Resolver>`, with an explicit `unsupported` stub for each of the 11 other types, so a missing entry fails the build. `NextActionTypeWire` is hand-written in `api/wire/payments.ts` and is not yet checked against the spec's `NextActionData['type']`. A missing `next_action` on an action-required status is `unsupported`; a known type with a bad payload is `failed` + `api_unexpected_response`. The hop cap is 5 (`next_action_loop_exceeded`), and the whole confirm has a 100 s deadline (`CONFIRM_DEADLINE_MS`) that returns `unknown` + `payment_outcome_unknown`. **The deadline pauses while the presenter is showing a view** (`pausableTimeoutSignal` in `core/lib/async.ts`): the customer is busy with a challenge, not the SDK. Each pause is bounded by an inactivity cap, 10 min for a 3DS challenge and 60 s for a frame redirect that has sent no message; at the cap a challenge ends `unknown` + `payment_outcome_unknown` and a frame redirect reconciles with the retrieve poll (§4). The loader's `CONFIRM_TIMEOUT_MS` is therefore 12 min (10 min cap + the 100 s deadline + margin), not 120 s. The DDC `timeout_ms` is clamped to 1 s to 15 s (default 10 s). The effective `returnUrl` is validated before the confirm request; an invalid one throws `IntegrationError('return_url_invalid')`.
 
 ## 4. Poll policies
 
 | Context | Source | Policy |
 |---|---|---|
-| External 3DS | `three_ds_data.poll_config { delay_in_secs, frequency }` | `GET /poll/status/{poll_id}` every `delay_in_secs`, `frequency` times → then retrieve (`force_sync=true`) |
+| External 3DS (E8) | The `poll_status` message posted by the backend authorize or result page: `{ poll_id, frequency, delay_in_secs }`. **`three_ds_data.poll_config` is not read** | `GET /poll/status/{poll_id}` every `delay_in_secs` (clamped to 1..10 s), at most `frequency` times (clamped to 1..60), bounded by the remaining deadline, until `completed` or the attempts run out → then retrieve (`force_sync=true`). Without a poll message (`openurl_if_required`, a `redirect` message, timeout, frame error) the retrieve poll below runs instead |
 | Wait / UPI | `poll_config` | retrieve every `delay_in_secs` until `display_to_timestamp` (cap 15 min) |
 | QR | – | retrieve every 3 s until `display_to_timestamp` (cap 15 min) |
-| After DDC (`if_required` message, timeout, frame error, or a `required` message whose URL fails the check) | – | 1 s with ×1.5 backoff, 8 attempts, the last with `force_sync=true`. Stops when the status leaves `requires_customer_action`. The same `invoke_ddc` is not re-run; a new next action continues the hop loop; still action-required after 8 attempts → `unknown` + `payment_outcome_unknown` |
-| After an iframe redirect or popup | – | same (not implemented yet) |
+| After DDC, a hidden authorize frame, or a 3DS failure (`if_required` message, timeout, frame error, or a `required` message whose URL fails the check) | – | 1 s with ×1.5 backoff, 8 attempts, the last with `force_sync=true`. Stops when the status leaves `requires_customer_action`. The same `invoke_ddc` / `three_ds_invoke` is not re-run (an identity guard, `planIdentity()`, ends a repeat with `next_action_loop_exceeded`); a new next action continues the hop loop; still action-required after 8 attempts → `unknown` + `payment_outcome_unknown` |
+| After a frame redirect (no message in 60 s, `openurl_if_required`, a message that is not a poll) | – | same as after DDC |
+| After a popup | – | same (not implemented yet) |
 | After a confirm network error | – | 1 s with ×2 backoff, 5 attempts |
 
-- Polling **pauses while the page is hidden** (`VisibilityPort`) and checks immediately when it becomes visible again.
+- Polling **pausing while the page is hidden** (`VisibilityPort`) is planned and **not implemented**: polls run on the clock regardless of visibility.
 - Every poll stops on its `AbortSignal`.
 
 ## 5. 3DS (browser)
 
-Input is `three_ds_data` (`api_models/src/payments.rs`): `three_ds_authentication_url`, `three_ds_authorize_url`, `three_ds_method_details { three_ds_method_data_submission, three_ds_method_data?, three_ds_method_url?, three_ds_method_key?, consume_post_message_for_three_ds_method_completion }`, `poll_config`, `message_version?`, `directory_server_id?`.
+Input is `three_ds_data` (`api_models/src/payments.rs`): `three_ds_authentication_url`, `three_ds_authorize_url`, `three_ds_method_details { three_ds_method_data_submission, three_ds_method_data?, three_ds_method_url?, three_ds_method_key?, consume_post_message_for_three_ds_method_completion }`, `poll_config`, `message_version?`, `directory_server_id?`. The reader (`core/api/readers/three-ds.ts`) accepts the method details both nested under `three_ds_method_details` and flat. Which layout the sandbox returns is **not verified**; the playground mock uses the nested one.
 
-The flow follows **EMV 3-D Secure Protocol 2.x**, browser channel:
+The flow follows **EMV 3-D Secure Protocol 2.x**, browser channel. The engine lives in `core/session/next-action/run-next-actions.ts`; the hidden frames live in the controller (`apps/sdk/src/controller/ports/hidden-frame.ts`), not in the overlay.
 
 ```
-1. 3DS Method   (if submission && url)
-   hidden iframe; auto-POST form { [three_ds_method_key ?? 'threeDSMethodData']: three_ds_method_data } → url
-   completion: postMessage from that frame (when consume_post_message…) or iframe load
-   timeout 10 s → 'N'; completed → 'Y'; not applicable → 'U'
-2. Authenticate  POST three_ds_authentication_url { client_secret, device_channel: 'BRW', threeds_method_comp_ind }
+1. 3DS Method   (only if submission && url, else indicator 'U')
+   hidden frame in the controller; the form is appended to the document, then submitted:
+   { [three_ds_method_key: threeDSMethodData | threeDSMethodJWT, default threeDSMethodData]: three_ds_method_data } → url
+   completion: the first valid foreign-window message from that frame (when consume_post_message…), else the first load AFTER the submit
+   (the initial about:blank load is ignored); 10 s timeout → 'N'; completed → 'Y'
+2. Authenticate  E6: POST /payments/{id}/3ds/authentication { client_secret, device_channel: 'BRW', threeds_method_comp_ind }
+   (the fixed gateway endpoint, never the URL in the payload; not retried)
 3. trans_status
-   'C' challenge  → view three_ds_challenge: iframe auto-POSTs { [challenge_request_key ?? 'creq']: challenge_request } → acs_url
-                    size per EMVCo challengeWindowSize ('05' full on mobile, '04' 600×400 desktop)
-                    the ACS posts CRes to the backend → backend page messages { poll_status } | { openurl_if_required }
-   'D' decoupled  → view wait ("approve in your banking app") → poll
-   'Y' / 'A'      → frictionless: load three_ds_authorize_url in a hidden frame → poll
-   other          → load the authorize URL as well (the backend decides) → poll
-4. Poll /poll/status/{poll_id} until completed → retrieve(force_sync) → classify
+   'C' challenge  → presenter.present(three_ds_challenge) in the overlay: a nested frame auto-POSTs
+                    { [challenge_request_key if /^[A-Za-z][A-Za-z0-9_]{0,31}$/, else 'creq']: challenge_request } → acs_url
+                    the ACS posts CRes to the backend; the backend result page posts { poll_status } | { openurl_if_required }
+   everything else ('Y', 'A', 'D', unknown) → load three_ds_authorize_url in a hidden controller frame
+                    (runAuthorize) and wait up to 10 s for its backend message
+4. Backend message → E8 poll (§4) → retrieve(force_sync) → classify.
+   No message (timeout, frame error, openurl_if_required, redirect) → the retrieve poll (§4).
 ```
 
-- **Challenge placement:**
-  - With `nextActionUi: 'sdk'` the challenge is in the overlay.
-  - With `nextActionUi: 'merchant'`, the `nextaction` event carries `mount(container)`. The **SDK** still creates the challenge iframe and owns the form POST and the message checks ([25 §4.2](./25-headless-architecture.md#42-nextactionpresenter)).
-- **Cancel:** the customer can cancel the challenge with an overlay close button. Then: reconcile → usually `failed` → `authentication_cancelled`.
+- **Message origins:** a challenge message and a hidden authorize message are accepted only from the exact frame window and only from `[apiOrigin, origin(three_ds_authorize_url)]` (the second only when it passes the URL policy; a frame redirect accepts `[apiOrigin]` only, §6.2). The ACS origin is **not** an allowed poster: a page on the ACS origin that posts `poll_status` is rejected (playground scenario `three-ds-invoke-acs-poll`).
+- **`poll_id` comes only from the backend `poll_status` message**, not from `three_ds_data.poll_config`.
+- **Failures:** if E6 or E7 fails the engine does **one** `retrieve(force_sync)` instead of resending (these calls are not idempotent). Still action-required → `failed` + `authentication_failed`; the retrieve failed too → `unknown`.
+- **Challenge placement:** only the SDK overlay is implemented. `nextActionUi: 'merchant'` (a `nextaction` event with `mount(container)`, [25 §4.2](./25-headless-architecture.md#42-nextactionpresenter)) is not built. Without a presenter, a `C` result fails with `next_action_unsupported`.
+- **Overlay container:** the loader creates the overlay lazily, only when a view is needed, in a `<dialog>` opened with `showModal()` ([05 §8](./05-iframe-communication.md#8-iframe-attributes), ADR-031). The creq reaches the overlay only on the controller-overlay sibling link.
+- **Cancel:** Close, Escape and the loader's `overlay.escape` all dismiss. The engine first reconciles (retrieve with `force_sync`); the result is `failed` + `authentication_cancelled` unless the payment has settled in the meantime (then the settled result is returned). Backdrop clicks do nothing.
+- **Deadline:** paused while the overlay is shown, 10 min inactivity cap (§3).
+- **Telemetry:** `overlay.shown { view_type }` and `overlay.dismissed { reason }`, both emitted by the engine. No URL, creq, method data or poll id is logged.
 - **React Native (mobile team):** the same resolver; the native presenter uses a 3DS SDK with `device_channel: 'APP'` + `sdk_information`.
+
+**Deviations from the plan above, on purpose:**
+
+- **Decoupled (`D`)** has no wait view ("approve in your banking app"). It takes the same path as frictionless: hidden authorize frame, then poll; a hidden frame that posts nothing falls back to the retrieve poll, and the fallback never opens a page redirect. The backend decides on authorize; revisit when a sandbox shows decoupled behaviour.
+- **No prewarm.** The overlay frame is not created before it is needed, so a frictionless payment never loads it. The cost is a frame load and handshake (up to about 50 s in the worst case on the loader side) before a challenge shows.
+- **The 3DS method completion message schema is a guess.** The docs do not define it: the controller accepts a string of at most 64 characters or a small object (`threeDsMethodMessageSchema`).
+- **Verification is mock-only.** The sandbox could not produce a `three_ds_invoke`, `invoke_hidden_iframe` or iframe-redirect flow, so the `poll_id` shape, the posting origins, the flat versus nested `three_ds_data` and the E6 response shape are tested against the playground mock only. The mock serves the ACS from `http://127.0.0.1:5252` and the API from `http://localhost:5252` so the origin checks are real. No CSP header is set on the mock pages: CSP is unverified. Run against the mock in a Chromium-based browser (2026-12-12): frictionless, challenge with Complete, Close and Escape (focus stays in the modal; the page scroll lock is restored), a `poll_status` posted from the ACS origin being rejected, `invoke_hidden_iframe` and the frame redirect. Not checked yet: Firefox and Safari, mobile layouts, the iOS scroll lock.
 
 ## 6. Redirects
 
 ### 6.1 Page redirect (default)
 
-The engine flushes telemetry (`isUnloading`), then the host sends `navigate.request` `{ url, reason: 'redirect_to_url' | 'ddc_redirect' }` (5 s timeout; an RPC error counts as refused). The loader re-checks the URL (`loader/navigation/navigate.ts`, the only caller of `location.assign`), accepts only while a `confirm()` is in flight, replies `{ accepted }` and navigates the top window from a `setTimeout(0)` so the reply goes out first. The engine navigates to the normalized `url.href`. A refused navigation returns `failed` + `next_action_unsupported`. After an accepted navigation the `confirm()` promise does not settle normally: a 30 s fallback on the injected clock ends the flow with `unknown` + `payment_outcome_unknown` if the page is still alive. Telemetry logs the reason only, never a URL or query string. On `returnUrl` the merchant calls `op.retrievePayment({ clientSecret })`, or (better) checks on its server.
+The engine flushes telemetry (`isUnloading`), then the host sends `navigate.request` `{ url, reason: 'redirect_to_url' | 'ddc_redirect' | 'frame_redirect' }` (5 s timeout; an RPC error counts as refused). The loader re-checks the URL (`loader/navigation/navigate.ts`, the only caller of `location.assign`), accepts only while a `confirm()` is in flight, replies `{ accepted }` and navigates the top window from a `setTimeout(0)` so the reply goes out first. The engine navigates to the normalized `url.href`. A refused navigation returns `failed` + `next_action_unsupported`. After an accepted navigation the `confirm()` promise does not settle normally: a 30 s fallback on the injected clock ends the flow with `unknown` + `payment_outcome_unknown` if the page is still alive. Telemetry logs the reason only, never a URL or query string. On `returnUrl` the merchant calls `op.retrievePayment({ clientSecret })`, or (better) checks on its server.
 
 ### 6.2 Frame redirect (`is_iframe_redirection_enabled`, set by the merchant server)
 
-**Not implemented.** Every `redirect_to_url` is a page redirect, whatever the flag says. The design below is the plan for later.
+Implemented. The engine reads `is_iframe_redirection_enabled` from the confirm, retrieve and E7 responses (kept only when `true`). With the flag and a presenter, the resolver gives `navigate { target: 'frame' }`; otherwise the target is `'page'` (the flag is advisory, so a platform without a presenter still redirects the page). The two targets are never the same plan for the identity guard.
 
-The page loads in a nested frame in the overlay. Backend completion messages (`openurl_if_required`, `poll_status`) are accepted only from that frame and the API origin. Then the engine reconciles.
+The page loads in a nested frame in the overlay (sandbox `allow-scripts allow-same-origin allow-forms`, `referrerpolicy="no-referrer"`). Backend messages (`openurl_if_required`, `poll_status`, `next_action`) are accepted only from that frame's window and from `[apiOrigin]`. Then the engine reconciles with the bounded retrieve poll (§4); a `redirect` message with `redirect_mode: 'required'` whose URL passes the check navigates the page with reason `frame_redirect`.
+
+- **No automatic fallback to a page redirect.** A load failure, or 60 s with no message, reconciles (retrieve poll); the customer is never silently moved to a full-page redirect.
+- Close and Escape dismiss, then reconcile as in §5. After 60 s without a message the overlay also shows a status hint that it is taking longer and the customer can close the window.
+- Verified against the playground mock (`iframe-redirect`) only.
 
 ### 6.3 `redirect` parameter
 

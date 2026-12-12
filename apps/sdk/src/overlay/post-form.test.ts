@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+// Tests the frame URL check and the DOM-built POST form.
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { isFrameUrl, postFormToFrame } from "./post-form.js";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("isFrameUrl", () => {
+  it("accepts http and https only", () => {
+    expect(isFrameUrl("https://acs.example.test/challenge")).toBe(true);
+    expect(isFrameUrl("http://127.0.0.1:5252/acs")).toBe(true);
+    expect(isFrameUrl("javascript:alert(1)")).toBe(false);
+    expect(isFrameUrl("data:text/html,x")).toBe(false);
+    expect(isFrameUrl("not a url")).toBe(false);
+    expect(isFrameUrl(`${location.origin}/v1/element.html`)).toBe(false);
+  });
+});
+
+describe("postFormToFrame", () => {
+  it("submits a hidden POST form that targets the frame, then removes it", () => {
+    const seen: { form: HTMLFormElement; isAttached: boolean }[] = [];
+    vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
+      this: HTMLFormElement,
+    ) {
+      seen.push({ form: this, isAttached: this.isConnected });
+    });
+    const isPosted = postFormToFrame({
+      url: "https://acs.example.test/challenge",
+      fieldName: "creq",
+      value: "abc<img src=x onerror=1>",
+      target: "op-nf-1",
+    });
+    expect(isPosted).toBe(true);
+    const [{ form, isAttached }] = seen as [(typeof seen)[number]];
+    expect(isAttached).toBe(true);
+    expect(form.method).toBe("post");
+    expect(form.getAttribute("action")).toBe("https://acs.example.test/challenge");
+    expect(form.target).toBe("op-nf-1");
+    const inputs = form.querySelectorAll("input");
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]?.type).toBe("hidden");
+    expect(inputs[0]?.name).toBe("creq");
+    // The value stays a value: no element was created from it.
+    expect(inputs[0]?.value).toBe("abc<img src=x onerror=1>");
+    expect(form.querySelector("img")).toBeNull();
+    expect(form.isConnected).toBe(false);
+  });
+
+  it("refuses a script URL without submitting", () => {
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "submit")
+      .mockImplementation(() => undefined);
+    expect(
+      postFormToFrame({ url: "javascript:alert(1)", fieldName: "creq", value: "x", target: "t" }),
+    ).toBe(false);
+    expect(submit).not.toHaveBeenCalled();
+    expect(document.querySelector("form")).toBeNull();
+  });
+});

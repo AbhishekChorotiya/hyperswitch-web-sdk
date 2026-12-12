@@ -108,6 +108,11 @@ export const hostToController = {
       request: z.strictObject(credentialFields),
       response: retrieveResultSchema,
     },
+    // SECURITY: names the one overlay frame the controller may link to; the loader announces it before the frame loads.
+    "overlay.expect": {
+      request: z.strictObject({ frameId: z.string().check(z.regex(/^ov_[0-9a-f]{16,32}$/)) }),
+      response: z.object({}),
+    },
     "frame.expect": {
       request: z.strictObject({
         frameId: z.string().check(z.regex(/^el_[0-9a-f]{16,32}$/)),
@@ -146,8 +151,13 @@ export const controllerToHost = {
     "navigate.request": {
       request: z.strictObject({
         url: z.string().check(z.maxLength(8192)),
-        reason: z.enum(["redirect_to_url", "ddc_redirect"]),
+        reason: z.enum(["redirect_to_url", "ddc_redirect", "frame_redirect"]),
       }),
+      response: z.strictObject({ accepted: z.boolean() }),
+    },
+    // The view type only; what the view shows travels on the controller ↔ overlay link. Honoured while a confirm is in flight.
+    "overlay.request": {
+      request: z.strictObject({ view: z.enum(["three_ds_challenge", "redirect"]) }),
       response: z.strictObject({ accepted: z.boolean() }),
     },
   },
@@ -157,5 +167,7 @@ export const controllerToHost = {
     "session.event": z.strictObject({ type: z.literal("paymentmethodschange") }),
     // The first invalid element after a failed collect; the loader focuses its iframe.
     "frame.focus": frameRefSchema,
+    // The confirm is over: the loader removes the overlay, restores scroll and focus.
+    "overlay.release": z.strictObject({}),
   },
 } satisfies Messages;

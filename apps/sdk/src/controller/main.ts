@@ -13,6 +13,7 @@ import { createIdGenerator } from "@openpurchase/core/lib";
 import {
   acceptHostLink,
   acceptSiblingLinks,
+  createControllerOverlayLink,
   createElementSiblingLink,
   createHostLink,
   type ElementSiblingLink,
@@ -30,8 +31,10 @@ import { createSessionConfirmHandler } from "./handlers/session-confirm.js";
 import { createSessionRefreshHandler } from "./handlers/session-refresh.js";
 import { createNextActionHost } from "./ports/next-action-host.js";
 import { createElementSecureInput } from "./providers/element-secure-input.js";
+import { createOverlayPresenter } from "./providers/overlay-presenter.js";
 import { createCvcContext } from "./registry/cvc-context.js";
 import { createFrameRegistry } from "./registry/frame-registry.js";
+import { createOverlayRegistry } from "./registry/overlay-registry.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
 const boot = parseBootParams(location.hash);
@@ -43,6 +46,7 @@ function startController(boot: FrameBootParams): void {
   const logger = createControllerLogger(nextId());
   // SECURITY: a frame's type is whatever the host announced with `frame.expect`; never what a frame says about itself.
   const registry = createFrameRegistry();
+  const overlayRegistry = createOverlayRegistry();
   const cvcContext = createCvcContext(registry);
   const claimCredential = createCredentialClaim();
   let engine: SessionEngine | undefined;
@@ -69,8 +73,28 @@ function startController(boot: FrameBootParams): void {
 
   const siblingLinks = acceptSiblingLinks(boot, {
     sdkOrigin,
-    isExpected: (frameId) => registry.isExpected(frameId),
+    isExpected: (frameId) => {
+      if (!frameId.startsWith("ov_")) return registry.isExpected(frameId);
+      const canLink = overlayRegistry.canLink(frameId);
+      // SECURITY: one link per announcement; a second hello for the same id never replaces the first.
+      if (!canLink) {
+        logger.log(
+          "security.message_rejected",
+          {
+            channel: safe("controller-overlay"),
+            type: safe("link.hello"),
+            reason: safe("unexpected_frame"),
+          },
+          "WARN",
+        );
+      }
+      return canLink;
+    },
     onLink: ({ frameId, port }) => {
+      if (frameId.startsWith("ov_")) {
+        overlayRegistry.link(frameId, createControllerOverlayLink(port, reportRejection));
+        return;
+      }
       const link = createElementSiblingLink(port, reportRejection);
       // A new link for a known frame means it reloaded: the registry closes the dead one.
       registry.link(frameId, link);
@@ -98,6 +122,7 @@ function startController(boot: FrameBootParams): void {
       return;
     }
     const host = createHostLink(port, reportRejection);
+    const presenter = createOverlayPresenter({ host, registry: overlayRegistry });
 
     host.handle("session.init", async (request) => {
       // One engine per frame: a second engine would leak and mix its snapshots with the first.
@@ -123,6 +148,7 @@ function startController(boot: FrameBootParams): void {
           clock: browserClock,
           device: browserDevice,
           host: createNextActionHost({ link: host, clock: browserClock, logger, sdkOrigin }),
+          presenter,
         },
         allowLocalHttp: __OP_ALLOW_LOCAL_API__,
         sdkOrigin,
@@ -171,6 +197,11 @@ function startController(boot: FrameBootParams): void {
       }),
     );
 
+    host.handle("overlay.expect", ({ frameId }) => {
+      overlayRegistry.expect(frameId);
+      return {};
+    });
+
     host.handle("frame.expect", ({ frameId, elementType, isSavedCvc }) => {
       registry.expect(frameId, { type: elementType, isSavedCvc });
       return {};
@@ -178,7 +209,13 @@ function startController(boot: FrameBootParams): void {
 
     host.handle(
       "session.confirm",
-      createSessionConfirmHandler(() => engine, registry),
+      createSessionConfirmHandler(
+        () => engine,
+        registry,
+        () => {
+          presenter.release();
+        },
+      ),
     );
 
     host.handle(
@@ -188,6 +225,7 @@ function startController(boot: FrameBootParams): void {
 
     host.on("frame.gone", ({ frameId }) => {
       siblingLinks.forget(frameId);
+      overlayRegistry.forget(frameId);
       const gone = registry.forget(frameId);
       if (gone?.type === "cardNumber") cvcContext.clear();
     });

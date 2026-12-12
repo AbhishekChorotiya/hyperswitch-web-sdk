@@ -4,8 +4,14 @@ import {
   elementToController,
   SESSION_VIEW_MAX_BYTES,
 } from "./messages/controller-element.js";
+import {
+  controllerToOverlay,
+  overlayToController,
+  VIEW_SHOW_MAX_BYTES,
+} from "./messages/controller-overlay.js";
 import { controllerToHost, hostToController } from "./messages/host-controller.js";
 import { elementToHost, hostToElement } from "./messages/host-element.js";
+import { hostToOverlay, overlayToHost } from "./messages/host-overlay.js";
 import { createRpcChannel, type RejectedMessage, type RpcChannel } from "./rpc-channel.js";
 
 // Host links are NoSensitive; sibling links (both ends on the SDK origin) may carry Sensitive.
@@ -15,6 +21,13 @@ type OnReject = (rejection: RejectedMessage) => void;
 export type ElementSiblingLink = RpcChannel<
   typeof elementToController,
   typeof controllerToElement,
+  true
+>;
+
+// The controller's end of its link to the overlay frame.
+export type OverlaySiblingLink = RpcChannel<
+  typeof overlayToController,
+  typeof controllerToOverlay,
   true
 >;
 
@@ -73,6 +86,48 @@ export function createControllerSiblingLink(port: MessagePort, onReject?: OnReje
     incoming: controllerToElement,
     outgoing: elementToController,
     maxBytesByType: { "session.view": SESSION_VIEW_MAX_BYTES },
+    onReject,
+  });
+}
+
+// The loader's end of the link to the overlay frame; `createOverlayHostLink` is the frame's end.
+export function createHostOverlayLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof overlayToHost, typeof hostToOverlay>(port, {
+    name: "host-overlay",
+    incoming: overlayToHost,
+    outgoing: hostToOverlay,
+    onReject,
+  });
+}
+
+export function createOverlayHostLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof hostToOverlay, typeof overlayToHost>(port, {
+    name: "host-overlay",
+    incoming: hostToOverlay,
+    outgoing: overlayToHost,
+    onReject,
+  });
+}
+
+export function createControllerOverlayLink(
+  port: MessagePort,
+  onReject?: OnReject,
+): OverlaySiblingLink {
+  return createRpcChannel(port, {
+    name: "controller-overlay",
+    incoming: overlayToController,
+    outgoing: controllerToOverlay,
+    maxBytesByType: { "view.show": VIEW_SHOW_MAX_BYTES },
+    onReject,
+  });
+}
+
+export function createOverlayControllerLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof controllerToOverlay, typeof overlayToController, true>(port, {
+    name: "controller-overlay",
+    incoming: controllerToOverlay,
+    outgoing: overlayToController,
+    maxBytesByType: { "view.show": VIEW_SHOW_MAX_BYTES },
     onReject,
   });
 }

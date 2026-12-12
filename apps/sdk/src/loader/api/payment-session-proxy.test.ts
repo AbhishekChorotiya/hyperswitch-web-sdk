@@ -1,6 +1,6 @@
 // Tests for the session proxy: confirm (request shape, saved card, timeout, abort), refresh, events and saved methods.
 import { IntegrationError } from "@openpurchase/core/public";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 
 import { createHostLink } from "../../shared/index.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
@@ -38,7 +38,21 @@ vi.mock("../frames/create-controller-frame.js", () => ({
   },
 }));
 
+const overlayFrames: { frameId: string; show: Mock; remove: Mock }[] = [];
+vi.mock("../frames/create-overlay-frame.js", () => ({
+  createOverlayFrame: () => {
+    const frame = {
+      frameId: `ov_${"a".repeat(15)}${overlayFrames.length}`,
+      show: vi.fn(),
+      remove: vi.fn(),
+    };
+    overlayFrames.push(frame);
+    return Promise.resolve(frame);
+  },
+}));
+
 afterEach(() => {
+  overlayFrames.length = 0;
   for (const end of controllerEnds.splice(0)) end.close();
   vi.useRealTimers();
 });
@@ -75,16 +89,16 @@ describe("session.confirm()", () => {
     await expect(pending).rejects.toThrow("stop");
   });
 
-  it("waits well past the default 30 s rpc timeout before giving up", async () => {
+  it("waits for a 3DS challenge (12 min) before giving up on the controller", async () => {
     vi.useFakeTimers();
     const session = await open();
     end().handle("session.confirm", () => new Promise(() => undefined));
     const pending = session.confirm();
     const settled = vi.fn();
     void pending.then(settled);
-    await vi.advanceTimersByTimeAsync(89_000);
+    await vi.advanceTimersByTimeAsync(719_000);
     expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(31_000);
+    await vi.advanceTimersByTimeAsync(2000);
     await expect(pending).resolves.toMatchObject({
       status: "unknown",
       error: { code: "payment_outcome_unknown" },
@@ -103,6 +117,75 @@ describe("session.confirm()", () => {
     const session = await open();
     session.destroy();
     await expect(session.confirm()).rejects.toMatchObject({ code: "session_destroyed" });
+  });
+});
+
+describe("overlay", () => {
+  const ask = (): Promise<{ accepted: boolean }> =>
+    end().request("overlay.request", { view: "three_ds_challenge" });
+
+  it("is refused, creating no frame, while no confirm is in flight", async () => {
+    await open();
+    await expect(ask()).resolves.toEqual({ accepted: false });
+    expect(overlayFrames).toHaveLength(0);
+  });
+
+  it("is shown while confirm is in flight and removed when confirm ends, telling the controller", async () => {
+    const session = await open();
+    let finish: (() => void) | undefined;
+    end().handle(
+      "session.confirm",
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ status: "succeeded", payment });
+          };
+        }),
+    );
+    const gone = vi.fn();
+    end().on("frame.gone", gone);
+    const pending = session.confirm();
+    await vi.waitFor(() => {
+      expect(finish).toBeDefined();
+    });
+    await expect(ask()).resolves.toEqual({ accepted: true });
+    expect(overlayFrames[0]?.show).toHaveBeenCalledOnce();
+    finish?.();
+    await pending;
+    expect(overlayFrames[0]?.remove).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(gone).toHaveBeenCalledWith({ frameId: overlayFrames[0]?.frameId });
+    });
+  });
+
+  it("is removed when confirm gives up on the controller (rpc timeout)", async () => {
+    vi.useFakeTimers();
+    const session = await open();
+    end().handle("session.confirm", () => new Promise(() => undefined));
+    const pending = session.confirm();
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(ask()).resolves.toEqual({ accepted: true });
+    await vi.advanceTimersByTimeAsync(721_000);
+    await expect(pending).resolves.toMatchObject({ status: "unknown" });
+    expect(overlayFrames[0]?.remove).toHaveBeenCalledOnce();
+  });
+
+  it("is removed by overlay.release and by destroy()", async () => {
+    const session = await open();
+    end().handle("session.confirm", () => new Promise(() => undefined));
+    const controller = new AbortController();
+    void session.confirm({ signal: controller.signal }).catch(() => undefined);
+    await vi.waitFor(() => {
+      expect(controllerEnds).toHaveLength(1);
+    });
+    await expect(ask()).resolves.toEqual({ accepted: true });
+    end().emit("overlay.release", {});
+    await vi.waitFor(() => {
+      expect(overlayFrames[0]?.remove).toHaveBeenCalledOnce();
+    });
+    await expect(ask()).resolves.toEqual({ accepted: true });
+    session.destroy();
+    expect(overlayFrames[1]?.remove).toHaveBeenCalledOnce();
   });
 });
 

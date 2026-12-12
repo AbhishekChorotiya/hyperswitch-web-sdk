@@ -22,6 +22,14 @@ const en = {
   "error.cvc_required": "Enter the security code.",
   "error.field_required": "Enter the name on the card.",
   "error.field_invalid": "Enter a valid name.",
+  "overlay.title.three_ds_challenge": "Verify your payment",
+  "overlay.title.redirect": "Complete your payment",
+  "overlay.frame.three_ds_challenge": "Card authentication",
+  "overlay.frame.redirect": "Payment provider",
+  "overlay.close": "Close",
+  "overlay.busy": "Confirming your payment…",
+  "overlay.stalled":
+    "This is taking longer than expected. You can close this window to check the payment.",
 } as const;
 
 /** Every key has an English text; a misspelled key is a compile error. */

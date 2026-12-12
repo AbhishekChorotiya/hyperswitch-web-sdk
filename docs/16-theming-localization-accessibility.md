@@ -165,7 +165,9 @@ fonts?: Array<
 | Frames | Each iframe has a localized `title`; the controller iframe has `aria-hidden="true"` and `tabindex="-1"` |
 | Keyboard | Fully operable. Controls are built on React Aria Components, which implement the WAI-ARIA Authoring Practices (tabs, disclosure, radio group, combobox, dialog). `Escape` emits `escape`. |
 | Focus | Always visible (2.4.7, 2.4.11), with at least 3:1 contrast. Enforced by the sanitizer. |
-| Overlay | `role="dialog"`, `aria-modal="true"`, focus contained while open and restored on close, host scroll locked by the loader |
+| Overlay | Two layers. The loader's `<dialog>` (`showModal()`) makes the host page inert, traps focus, restores the previously focused element on every close path, locks host scroll and has an `aria-label` ("Payment verification", an English constant until the loader can use the catalog). Inside the frame, the overlay view is `role="dialog"` with `aria-modal="true"` and `aria-labelledby` pointing at its heading, and takes focus on mount |
+| Overlay controls | A Close button (the only SDK-owned control) and Escape; a backdrop click does nothing. After any outcome the frame and Close are removed and a `role="status"` "Confirming your payment…" message is shown, with focus back on the dialog. A frame redirect that has sent no message for 60 s adds a status hint that it is taking longer and the customer can close the window |
+| Overlay layout | Full screen on a phone; on a larger viewport a centred panel, 600×400 for the 3DS challenge and 600×640 for a redirect page. Only class names are tested (jsdom has no layout) |
 | Target size | At least 24×24 CSS px (2.5.8) |
 | Contrast | Debug mode warns when merchant tokens give a text contrast below 4.5:1 or a UI component contrast below 3:1 |
 | Motion | `prefers-reduced-motion` turns transitions and skeleton shimmer off |
@@ -174,3 +176,5 @@ fonts?: Array<
 | Redundant entry | Prefilled and known values are not asked for again (3.3.7) |
 | Accessible authentication | No cognitive tests; OTP and 3DS fields allow paste (3.3.8) |
 | Screen readers | Card brand changes announced; saved methods are a radio group with brand, last4 and expiry in the name |
+
+**Not verified in a real browser:** the modal focus trap and Escape from inside the nested cross-origin frame (Escape pressed while focus is in the ACS frame is not seen by the overlay; the loader's `cancel` event covers the dialog itself), the phone and desktop layouts, the opaque canvas on a dark host page (the overlay sets no `color-scheme`), the iOS Safari scroll-lock limitation, and the Storybook a11y checks (stories were built, not run).

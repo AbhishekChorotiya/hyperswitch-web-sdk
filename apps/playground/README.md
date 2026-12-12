@@ -60,12 +60,22 @@ Confirm needs `payment_method: card` and a card object (never read or logged). I
 `requires_customer_action` with a `next_action` for `three-ds` and the `ddc*` scenarios; retrieve then
 reflects it. The confirm body's `return_url` is stored on the payment.
 
-| Scenario       | `next_action`                                                      | Page                                                                                    |
-| -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| `three-ds`     | `redirect_to_url` to `/mock-3ds?payment_id=`                       | marks the payment `succeeded`, redirects to the stored return URL with the result       |
-| `ddc`          | `invoke_ddc`, `/mock-ddc?payment_id=&mode=ddc`, `timeout_ms: 1000` | posts a `redirect_mode: if_required` message to its parent; payment becomes `succeeded` |
-| `ddc-required` | same, `mode=ddc-required`                                          | posts a `required` message (return URL plus result params); payment becomes `succeeded` |
-| `ddc-timeout`  | same, `mode=ddc-timeout`                                           | posts nothing; the payment stays `requires_customer_action`                             |
+| Scenario                       | `next_action`                                                         | Page                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `three-ds`                     | `redirect_to_url` to `/mock-3ds?payment_id=`                          | marks the payment `succeeded`, redirects to the stored return URL with the result                    |
+| `ddc`                          | `invoke_ddc`, `/mock-ddc?payment_id=&mode=ddc`, `timeout_ms: 1000`    | posts a `redirect_mode: if_required` message to its parent; payment becomes `succeeded`              |
+| `ddc-required`                 | same, `mode=ddc-required`                                             | posts a `required` message (return URL plus result params); payment becomes `succeeded`              |
+| `ddc-timeout`                  | same, `mode=ddc-timeout`                                              | posts nothing; the payment stays `requires_customer_action`                                          |
+| `three-ds-invoke-frictionless` | `three_ds_invoke`; E6 returns `trans_status` `Y`                      | the authorize page posts `poll_status`; E8 answers `pending`, then `completed` (payment `succeeded`) |
+| `three-ds-invoke-challenge`    | `three_ds_invoke`; E6 returns `C` with an ACS URL on `127.0.0.1:5252` | the overlay shows the ACS page; Complete succeeds, Fail ends `failed` with `authentication_failed`   |
+| `three-ds-invoke-acs-poll`     | same as the challenge                                                 | the ACS page itself posts `poll_status` (`poll_rogue`); the SDK must ignore it                       |
+| `hidden-iframe`                | `invoke_hidden_iframe`; E7 `complete_authorize`                       | no overlay; the payment becomes `succeeded`                                                          |
+| `iframe-redirect`              | `redirect_to_url` with `is_iframe_redirection_enabled: true`          | the overlay shows `/mock-redirect-frame`, which posts `openurl_if_required`                          |
+
+The 3DS scenarios reuse the `cards` fixture. The mock also serves E6 `POST /payments/{id}/3ds/authentication`,
+E7 `POST /payments/{id}/complete_authorize` and E8 `GET /poll/status/{poll_id}`. Their shapes, and the
+poll id and message origins, are mock-only until captured from a real sandbox. After Pay, the
+overlay (if any) opens over this page; the outcome shows in `#confirm-result`.
 
 The mock pages look the payment up by `payment_id` and only ever redirect to the return URL stored by
 the confirm, never to a query parameter. After a redirect the page finds

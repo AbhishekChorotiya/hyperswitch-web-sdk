@@ -16,6 +16,7 @@ interface ConfirmRequest {
 export function createSessionConfirmHandler(
   getEngine: () => SessionEngine | undefined,
   registry: FrameRegistry,
+  onSettled?: () => void,
 ): (request: ConfirmRequest) => Promise<ConfirmResult> {
   return ({ returnUrl, paymentMethod }) => {
     const engine = getEngine();
@@ -33,7 +34,8 @@ export function createSessionConfirmHandler(
         },
       }),
     };
-    return engine.confirm(options);
+    // The overlay (if one was shown) goes away with the confirm, whatever its result.
+    return engine.confirm(options).finally(onSettled);
   };
 }
 

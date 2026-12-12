@@ -9,10 +9,15 @@ import { type Logger, safe } from "@openpurchase/core/telemetry";
 import * as z from "zod/mini";
 
 import {
+  BACKEND_MESSAGE_MAX_BYTES,
+  backendWireMessageSchema,
   type createHostLink,
   type ForeignRejection,
   listenToForeignWindow,
+  THREE_DS_METHOD_MESSAGE_MAX_BYTES,
+  threeDsMethodMessageSchema,
 } from "../../shared/index.js";
+import { runHiddenFrame } from "./hidden-frame.js";
 
 const NAVIGATE_TIMEOUT_MS = 5000;
 const MAX_MESSAGE_BYTES = 8192;
@@ -124,6 +129,58 @@ export function createNextActionHost(deps: {
         });
         iframe.setAttribute("src", url);
       });
+    },
+
+    async runThreeDsMethod({ url, fieldName, value, completion }, { timeoutMs, signal }) {
+      let origin: string;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        return { kind: "frame_error" };
+      }
+      const outcome = await runHiddenFrame(
+        { clock, logger, sdkOrigin },
+        {
+          url,
+          form: { fieldName, value },
+          completion:
+            completion === "message"
+              ? {
+                  kind: "message",
+                  schema: threeDsMethodMessageSchema,
+                  // SECURITY: the method page's own origin; the window check is the frame's.
+                  origins: [origin],
+                  maxBytes: THREE_DS_METHOD_MESSAGE_MAX_BYTES,
+                }
+              : { kind: "load" },
+          channel: "three_ds_method",
+          timeoutMs,
+          signal,
+        },
+      );
+      // The message's content does not matter, only that the page posted one.
+      return outcome.kind === "message" ? { kind: "completed" } : outcome;
+    },
+
+    async runAuthorize({ url, messageOrigins }, { timeoutMs, signal }) {
+      const outcome = await runHiddenFrame(
+        { clock, logger, sdkOrigin },
+        {
+          url,
+          completion: {
+            kind: "message",
+            schema: backendWireMessageSchema,
+            origins: messageOrigins,
+            maxBytes: BACKEND_MESSAGE_MAX_BYTES,
+          },
+          channel: "three_ds_authorize",
+          timeoutMs,
+          signal,
+        },
+      );
+      if (outcome.kind === "message") return { kind: "message", message: outcome.data };
+      // A `load` completion is never requested here.
+      return outcome.kind === "completed" ? { kind: "frame_error" } : outcome;
     },
   };
 }

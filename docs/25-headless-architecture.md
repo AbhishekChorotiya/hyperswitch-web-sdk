@@ -90,6 +90,8 @@ type NextActionView =
 type PresenterOutcome = { type: 'shown' } | { type: 'dismissed' } | { type: 'completed' };
 ```
 
+**Built so far (M1):** `core/src/ports/next-action-presenter.ts` implements two views only: `{ type: 'three_ds_challenge'; request: { url; fieldName; value: Sensitive<string> }; messageOrigins }` and `{ type: 'redirect'; url; target: 'frame'; messageOrigins }`. `PresenterOutcome` is `{ type: 'completed'; message } | { type: 'dismissed'; reason: 'close' | 'escape' }` (no `shown`). The web `OverlayPresenter` lives in the controller and talks to the overlay frame over its sibling link. Page redirects do not use the presenter; they go through `NextActionHost.navigate`. `MerchantPresenter` and the other views come later.
+
 Presenters available:
 
 | Presenter | Used when | What it does |

@@ -24,6 +24,24 @@ describe("createSessionConfirmHandler", () => {
     expect(confirm).toHaveBeenCalledWith({ returnUrl: "https://m.example/done" });
   });
 
+  it("calls onSettled after the confirm resolved, and after it rejected", async () => {
+    const onSettled = vi.fn();
+    const ok = createSessionConfirmHandler(
+      () => fakeEngine(() => Promise.resolve({ status: "succeeded", payment })),
+      registry,
+      onSettled,
+    );
+    await ok({});
+    expect(onSettled).toHaveBeenCalledOnce();
+    const failing = createSessionConfirmHandler(
+      () => fakeEngine(() => Promise.reject(new Error("boom"))),
+      registry,
+      onSettled,
+    );
+    await expect(failing({})).rejects.toThrow("boom");
+    expect(onSettled).toHaveBeenCalledTimes(2);
+  });
+
   it("passes no returnUrl key when the request has none", async () => {
     const confirm = vi.fn().mockResolvedValue({ status: "succeeded", payment });
     await createSessionConfirmHandler(() => fakeEngine(confirm), registry)({});

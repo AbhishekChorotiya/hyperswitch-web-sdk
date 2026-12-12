@@ -75,6 +75,8 @@ interface TelemetryCatalog {
   'next_action.presented':            { 'openpurchase.next_action.type': string; presenter: 'overlay' | 'merchant' | 'native' | 'navigation' };
   'next_action.completed':            { 'openpurchase.next_action.type': string; outcome: string; duration_ms: number };
   'next_action.unsupported':          { 'openpurchase.next_action.type': string };
+  'overlay.shown':                    { view_type: 'three_ds_challenge' | 'redirect' };
+  'overlay.dismissed':                { reason: 'close' | 'escape' };
   'three_ds.method.completed':        { indicator: 'Y' | 'N' | 'U'; duration_ms: number };
   'three_ds.authentication.completed':{ 'trans_status': string; challenged: boolean };
   'three_ds.challenge.completed':     { duration_ms: number };

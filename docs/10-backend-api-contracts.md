@@ -61,9 +61,9 @@ Header spellings match the constants in `router/src/lib.rs` (`headers::*`). The 
 | E3 | Wallet session tokens | `POST /payments/session_tokens` | same | session init when the list has a wallet that needs a token; at click for delayed tokens |
 | E4 | Confirm | `POST /payments/{payment_id}/confirm` | same | `confirm()` |
 | E5 | Retrieve | `GET /payments/{payment_id}?client_secret=&force_sync=` | same | reconciliation, polling, `retrievePayment()` |
-| E6 | External 3DS authentication | `POST /payments/{payment_id}/3ds/authentication` | same | `three_ds_invoke` |
-| E7 | Complete authorize | `POST /payments/{payment_id}/complete_authorize` | same | `invoke_hidden_iframe` |
-| E8 | Poll status | `GET /poll/status/{poll_id}` | `api-key` / `Authorization` (no client secret) | 3DS polling |
+| E6 | External 3DS authentication (implemented) | `POST /payments/{payment_id}/3ds/authentication` | same | `three_ds_invoke` |
+| E7 | Complete authorize (implemented) | `POST /payments/{payment_id}/complete_authorize` | same | `invoke_hidden_iframe` |
+| E8 | Poll status (implemented) | `GET /poll/status/{poll_id}` | `api-key` / `Authorization` (no client secret) | 3DS polling |
 | E9 | Post session tokens | `POST /payments/{payment_id}/post_session_tokens` | same | PayPal SDK flow (`sdk_next_action = post_session_tokens`) |
 | E10 | Tax calculation | `POST /payments/{payment_id}/calculate_tax` | same | wallet shipping address change when `is_tax_calculation_enabled` |
 | E11 | Eligibility | `POST /payments/{payment_id}/eligibility` | same | P1: card BIN typed (surcharge, offers, blocks) or `sdk_next_action = eligibility_check` |
@@ -207,7 +207,7 @@ Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault
 { "client_secret": "…", "device_channel": "BRW", "threeds_method_comp_ind": "Y" | "N" | "U" }
 ```
 
-Response `PaymentsExternalAuthenticationResponse` ([11 §5](./11-payment-flow-and-next-actions.md#5-3ds-browser)). `sdk_information` is sent only on React Native with `device_channel: "APP"`.
+Response `PaymentsExternalAuthenticationResponse` ([11 §5](./11-payment-flow-and-next-actions.md#5-3ds-browser)). The SDK reads only `trans_status`, `acs_url`, `challenge_request` (≤ 8192) and `challenge_request_key`; an unknown `trans_status` becomes `other` with a contract report, and `challenge_request_key` is used as the form field name only if it matches `^[A-Za-z][A-Za-z0-9_]{0,31}$`, else `creq`. `sdk_information` is sent only on React Native with `device_channel: "APP"`. The call always goes to this fixed path through the gateway, never to the URL in `three_ds_data`. `threeds_method_comp_ind` is `Y` (method completed), `N` (timed out or failed) or `U` (no method step). Not idempotent: never retried; on failure the engine does one `force_sync` retrieve instead (doc 11 §5). Verified against the playground mock only.
 
 ### E7 · Complete authorize
 
@@ -215,11 +215,13 @@ Response `PaymentsExternalAuthenticationResponse` ([11 §5](./11-payment-flow-an
 { "client_secret": "…", "threeds_method_comp_ind": "Y" | "N" | "U" }
 ```
 
-`shipping` is sent only for wallet flows that require it.
+`shipping` is sent only for wallet flows that require it. Not idempotent: never retried. The response is read as a payment (it may carry a new `next_action`).
 
 ### E8 · Poll status
 
-`GET /poll/status/{poll_id}`. Response `{ poll_id, status: 'pending' | 'completed' | 'not_found' }`.
+`GET /poll/status/{poll_id}`. Response `{ poll_id, status: 'pending' | 'completed' | 'not_found' }`; an unknown status counts as `pending`. Authenticated with the API key only: the endpoint declares `hasClientSecret: false`, so no client secret goes in the query. The `poll_id`, delay and frequency come from the `poll_status` message of the backend result page, not from `three_ds_data.poll_config` (doc 11 §4); the SDK clamps them (1..10 s, at most 60). The `poll_id` shape and the posting origins are **verified against the playground mock only**, not a real sandbox.
+
+**`is_iframe_redirection_enabled`** is read from E4, E5 and E7 responses into the payment update only when `true`; it decides whether a `redirect_to_url` loads in the overlay (doc 11 §6.2). A retrieve that returns a payment without the flag resolves a later redirect as a page target.
 
 ### E9 · Post session tokens
 

@@ -10,7 +10,7 @@ Read this fully before you change `shared/protocol` (including `links.ts`) or an
 4. **Robustness.** Handshakes, timeouts, cancellation and reloads are explicit.
 5. **Traceability.** Every message carries correlation ids. Payloads are never logged.
 
-Standards used: HTML **`postMessage` / `MessageChannel` / `MessagePort`** (transferable ports), the iframe **`sandbox`** attribute, **Permissions Policy** (`allow`), **Referrer Policy**, **Popover API** (top layer). For RPC semantics we use a request/response correlation model like JSON-RPC 2.0 (`id`, `result` / `error`), without the JSON-RPC envelope.
+Standards used: HTML **`postMessage` / `MessageChannel` / `MessagePort`** (transferable ports), the iframe **`sandbox`** attribute, **Permissions Policy** (`allow`), **Referrer Policy**, **`<dialog>` with `showModal()`** (top layer; ADR-031). For RPC semantics we use a request/response correlation model like JSON-RPC 2.0 (`id`, `result` / `error`), without the JSON-RPC envelope.
 
 ## 2. Channels
 
@@ -99,9 +99,11 @@ If the controller is still booting, the element retries the hello with backoff (
 
 A hello for a frame that has not been announced yet is refused (its port is closed). The element keeps retrying, so an element created before its `frame.expect` arrives still links once it does.
 
+**Overlay frames link once per announce.** The overlay registry (`controller/registry/overlay-registry.ts`) takes exactly one sibling link per `overlay.expect`. A second hello for the same `ov_` id is refused and reported as `security.message_rejected`; there is no relink. The host page can read the overlay's URL and build a frame with the same id, so a second hello must not take over a link that will carry the creq. The loader announces again only after `overlay.release`. Nothing sensitive is sent before the link is up. The loader waits for `overlay.ready`; a failed handshake or a ready timeout removes the frame and rejects the `overlay.request`.
+
 ### 4.3 Foreign windows
 
-Implemented in `apps/sdk/src/shared/protocol/foreign-window.ts` for the DDC frame (the controller's `createNextActionHost`); the redirect-page `openurl_if_required` and `poll_status` messages are not handled yet.
+Implemented in `apps/sdk/src/shared/protocol/foreign-window.ts` for these nested frames: the DDC frame, the 3DS method frame and the hidden authorize frame (all in the controller, `createNextActionHost` and `hidden-frame.ts`), and the 3DS challenge and frame-redirect frames (in the overlay). All backend-page and method-page schemas live in the one file `shared/protocol/messages/backend-redirect.ts`.
 
 ```ts
 // SECURITY: only the exact nested window and origin(s) are accepted.
@@ -119,10 +121,10 @@ listenToForeignWindow({
 **Backend redirect pages** (`router/src/core/utils.rs`) post these with `'*'`:
 - `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`
 - `{ openurl_if_required: url }`
-- `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }` (`frequency` and `delay_in_secs` arrive as **numeric strings**: the page renders them quoted)
+- `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }` (`frequency` and `delay_in_secs` arrive as **numeric strings**: the page renders them quoted; `backendWireMessageSchema` reads numbers and numeric strings of up to 4 digits)
 - `next_action.redirect_mode` is `"required"` or `"if_required"`.
 
-One module-level `message` listener serves all entries (added on the first, removed on the last). Each entry checks the exact `source`, the exact `origins`, size, schema and its AbortSignal; the first valid message wins. Rejections are reported by reason, never with `event.data`. The DDC message schema is a strict outer `{ next_action }` with an inner loose object reading only `type: 'redirect_to_url'`, `url` (≤ 4096) and `redirect_mode`. The SDK accepts them only from the nested frame it created and only from the API origin. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
+One module-level `message` listener serves all entries (added on the first, removed on the last). Each entry checks the exact `source`, the exact `origins`, size, schema and its AbortSignal; the first valid message wins. Rejections are reported by reason, never with `event.data`. `backendWireMessageSchema` accepts one of three strict outer shapes and turns it into core's `BackendMessage` (`poll_status`, `openurl_if_required`, `redirect`), at most 8192 bytes: `{ next_action }` with an inner loose object reading only `type: 'redirect_to_url'`, `url` (≤ 4096) and `redirect_mode`; `{ openurl_if_required }` (the URL is read for its shape only and never used); `{ poll_status }` with `poll_id` 1 to 200 characters. The 3DS method page's completion post has no documented schema, so `threeDsMethodMessageSchema` accepts any string of ≤ 64 characters or a small object (≤ 1024 bytes); the exact window and origin checks carry the security. The SDK accepts them only from the nested frame it created. Allowed origins: the DDC and frame-redirect frames `[apiOrigin]`; the 3DS challenge and the hidden authorize frame `[apiOrigin, origin(three_ds_authorize_url)]` (the second only when it passes the URL policy). The ACS origin is never allowed to post a completion. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
 
 ## 5. Message envelope
 
@@ -175,18 +177,20 @@ Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.co
 | `session.refresh` | L→C | `{}` → `{ error? }`. Transport failures resolve `{ error }`; `flow_in_progress`, `session_destroyed` and abort reject |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
 | `session.validate_form` | L→C | `{ paymentMethodType, values }` → `{ errors }` |
-| `session.confirm` | L→C | Today `{ returnUrl?, paymentMethod?: { savedPaymentMethodId ≤ 200, cvcFrameId? } }` (strict, `returnUrl` max 2048 characters) → `ConfirmResult` (the public type; `error` is an `OpError`). The controller reads the new card from the card elements' sibling links, so no card data crosses this link. `cvcFrameId` must be a frame announced as a saved-card CVC (`isSavedCvc`) with a live link, else `invalid_option` (or `required_field_missing` when it has no link yet) The loader waits up to 120 s; a timeout or closed link becomes `status: 'unknown'` with `payment_outcome_unknown`. Later: `ConfirmCommand` with form values for non-card methods and redirect |
+| `session.confirm` | L→C | Today `{ returnUrl?, paymentMethod?: { savedPaymentMethodId ≤ 200, cvcFrameId? } }` (strict, `returnUrl` max 2048 characters) → `ConfirmResult` (the public type; `error` is an `OpError`). The controller reads the new card from the card elements' sibling links, so no card data crosses this link. `cvcFrameId` must be a frame announced as a saved-card CVC (`isSavedCvc`) with a live link, else `invalid_option` (or `required_field_missing` when it has no link yet) The loader waits up to 12 min (`CONFIRM_TIMEOUT_MS`: the engine pauses its 100 s deadline while the overlay is shown, with a 10 min inactivity cap, [11 §3](./11-payment-flow-and-next-actions.md#3-next-action-catalog)); a timeout or closed link becomes `status: 'unknown'` with `payment_outcome_unknown`. Later: `ConfirmCommand` with form values for non-card methods and redirect |
 | `session.handle_next_action` | L→C | → `ConfirmResult` |
 | `session.tokenize` | L→C | → `TokenizeResult` |
 | `wallets.availability` | L→C | → `Record<WalletType, WalletAvailability>` |
 | `wallets.payment_request` | L→C | `{ walletType }` → wallet sheet request (amounts, networks, merchant ids; public) for the headless bridge |
 | `wallet.sealed_token` | L→C | `{ walletType, sealed: string, contacts? }` → continues confirm (**wallet exception**, ADR-017) |
 | `wallet.merchant_validation` | L↔C | Apple Pay `onvalidatemerchant` → merchant session (the session itself is fine to give to the host) |
-| `frame.expect` | L→C | `{ frameId, elementType, isSavedCvc }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'`, `'cardNumber'`, `'cardExpiry'`, `'cardCvc'` or `'cardholderName'`, `isSavedCvc` is true only for a branded `cardCvc`. The controller takes the element type only from here, never from the element's hello. Overlay frames are not announced this way yet |
+| `frame.expect` | L→C | `{ frameId, elementType, isSavedCvc }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'`, `'cardNumber'`, `'cardExpiry'`, `'cardCvc'` or `'cardholderName'`, `isSavedCvc` is true only for a branded `cardCvc`. The controller takes the element type only from here, never from the element's hello. Overlay frames use `overlay.expect` instead |
+| `overlay.expect` | L→C | `{ frameId }` → `{}` (request, 10 s). Strict; `frameId` is `ov_` + 16 to 32 hex characters. The loader announces before it creates the frame; the controller's overlay registry then accepts one sibling link for that id (§4.2) |
 | `frame.gone` | L→C | `{ frameId }` (event) |
 | `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
-| `navigate.request` | C→L | Implemented. Request `{ url ≤ 8192, reason: 'redirect_to_url' \| 'ddc_redirect' }` → `{ accepted }`. The loader re-checks the URL policy and accepts only while a `confirm()` is in flight |
-| `overlay.request` / `overlay.release` | C→L | `{ view }` |
+| `navigate.request` | C→L | Implemented. Request `{ url ≤ 8192, reason: 'redirect_to_url' \| 'ddc_redirect' \| 'frame_redirect' }` → `{ accepted }`. The loader re-checks the URL policy and accepts only while a `confirm()` is in flight |
+| `overlay.request` | C→L | Request `{ view: 'three_ds_challenge' \| 'redirect' }` (an enum only; what the view shows travels on the controller-overlay link) → `{ accepted }`. Honoured only while a `confirm()` is in flight. The loader creates the overlay lazily, and replies after the overlay's sibling link is up (`overlay.ready`) and the dialog is shown. The controller waits up to 60 s |
+| `overlay.release` | C→L | `{}` (event), once per confirm from the confirm handler's `finally`, so the frame is reused across hops. The loader removes the overlay, restores scroll and focus, and sends `frame.gone` for the `ov_` id. It honours a release even with no confirm in flight; an RPC timeout or `session.destroy` removes the overlay in the loader's own `finally` |
 | `frame.focus` | C→L | `{ frameId }` (event): focus the first invalid field after a failed collect |
 | `session.event` | C→L | Built: `{ type: 'paymentmethodschange' }` only, sent after the `session.snapshot` that holds the new lists (the loader builds the change from its mirrored snapshot). Later: `statuschange`, `expire`, `error` |
 
@@ -224,12 +228,14 @@ Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.co
 
 | Type | Dir | Payload |
 |---|---|---|
-| `view.show` | C→O | `NextActionView` (+ engine-only data such as the `creq` form for 3DS) |
-| `view.outcome` | O→C | `PresenterOutcome` |
+| `view.show` | C→O | Event, ≤ 24 KB. `NextActionView`: `three_ds_challenge { request: { url, fieldName, value }, messageOrigins }` (`value` is the creq, `Sensitive`) or `redirect { url, target: 'frame', messageOrigins }`. Strict. A later `view.show` replaces the view being shown |
+| `view.outcome` | O→C | Event. `PresenterOutcome`: `completed { message: BackendMessage }` (the first valid message from the nested frame) or `dismissed { reason: 'close' \| 'escape' }`. The presenter holds the pending promise; there is no request/response pair |
 
 ### Loader ↔ Overlay (host link)
 
-`overlay.shown`, `overlay.hidden`, `overlay.escape`. The loader manages the top layer, scroll lock and focus restore.
+Events only, all empty and public: `overlay.ready` (O→L, sent once the overlay's controller link is up and its `view.show` listener is registered; the loader shows the dialog and answers `overlay.request` after it), `overlay.shown` (L→O) and `overlay.escape` (L→O). The loader owns the dialog: top layer, scroll lock, focus capture and restore. The `<dialog>` `cancel` event is not prevented; the dialog closes, the loader forwards `overlay.escape`, and the overlay turns it into `dismissed { reason: 'escape' }`. `overlay.hidden` is not a message: the loader hides the dialog itself.
+
+The overlay message maps (`controllerToOverlay`, `overlayToController`) are not re-exported from the shared barrel the loader imports, so the loader bundle (13.8 kB brotli of the 15 kB limit) carries only the host-overlay events.
 
 ## 7. User activation (gestures)
 
@@ -245,11 +251,16 @@ Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.co
 |---|---|---|---|
 | Controller | `allow-scripts allow-same-origin allow-forms` | – | `name="op-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
 | Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"`. **Built differs:** `sandbox="allow-scripts allow-same-origin"` (no forms, no popups; wallets need the wider set later), `allow="payment"`, `referrerpolicy="no-referrer"`, and an English `title` per element type (not localized yet) |
-| Overlay | same as element | `payment; clipboard-write` | Popover API (`popover="manual"`) when supported, else `position: fixed` at max z-index |
-| Nested ACS/DDC/PSP | inherits overlay sandbox (not yet implemented for ACS/PSP) | – | `referrerpolicy="no-referrer"` |
-| Nested DDC (implemented) | `allow-scripts allow-same-origin allow-forms`, nested in the **controller** (no overlay yet) | – | `referrerpolicy="no-referrer"`, `aria-hidden`, `tabindex=-1`, empty `title`, hidden |
+| Overlay (built differs, see below) | `allow-scripts allow-same-origin allow-forms` | `allow=""`, `referrerpolicy="origin"` | A loader-created `<dialog>` wraps the frame; `showModal()` when available, else `position: fixed; inset: 0` (ADR-031). Frame id `ov_` + hex, `title` and the dialog's `aria-label` "Payment verification" (English constant: the loader may not import the i18n catalog) |
+| Nested ACS (3DS challenge) and frame-redirect page | `allow-scripts allow-same-origin allow-forms`, nested in the **overlay** | `allow=""` | `referrerpolicy="no-referrer"`. Not yet implemented for PSP pages |
+| Nested 3DS method, hidden authorize, hidden iframe | `allow-scripts allow-same-origin allow-forms`, nested in the **controller** (`hidden-frame.ts`) | – | `referrerpolicy="no-referrer"`, hidden; a URL on the SDK origin is refused (`security.url_rejected`, `frame_error`) |
+| Nested DDC (implemented) | `allow-scripts allow-same-origin allow-forms`, nested in the **controller**; still has its own frame code in `next-action-host.ts`, not the shared hidden-frame runner | – | `referrerpolicy="no-referrer"`, `aria-hidden`, `tabindex=-1`, empty `title`, hidden |
 
-`allow-same-origin` keeps the real SDK origin. Without it the origin is opaque `null`, which breaks origin checks. `allow-top-navigation` is **never** granted; only the loader navigates the top window. The controller sandbox gains `allow-forms` only because the nested DDC frame auto-submits a form; popups and top navigation are never granted (a security deviation from the earlier table).
+The overlay does not set `payment` or `clipboard-write` yet: neither view needs them. Add them with the display and wallet views (M2/M3).
+
+The overlay's own document is not `popover`-based: the dialog gives native inertness for the host page, a focus trap, top-layer stacking above merchant dialogs and a `cancel` event, which the Popover API does not. Backdrop clicks do not dismiss. Scroll lock is `overflow: hidden !important` on the host root with the previous value and priority restored (a counter handles nesting); it does not stop rubber-band scrolling on iOS Safari. A released overlay is `display: none`.
+
+`allow-same-origin` keeps the real SDK origin. Without it the origin is opaque `null`, which breaks origin checks. `allow-top-navigation` is **never** granted; only the loader navigates the top window. The controller sandbox gains `allow-forms` only because the nested DDC, 3DS method and authorize frames auto-submit a form; popups and top navigation are never granted (a security deviation from the earlier table).
 
 ## 9. Lifecycle
 

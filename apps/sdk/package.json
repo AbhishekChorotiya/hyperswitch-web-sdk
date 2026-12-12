@@ -58,14 +58,25 @@
       "name": "controller (guardrail ~90 kB)",
       "path": [
         "dist/v*/assets/*.js",
-        "!dist/v*/assets/element-*.js"
+        "!dist/v*/assets/element-*.js",
+        "!dist/v*/assets/overlay-*.js",
+        "!dist/v*/assets/ui-*.js"
       ]
     },
     {
       "name": "element runtime (guardrail ~120 kB)",
       "path": [
         "dist/v*/assets/*.js",
-        "!dist/v*/assets/controller-*.js"
+        "!dist/v*/assets/controller-*.js",
+        "!dist/v*/assets/overlay-*.js"
+      ]
+    },
+    {
+      "name": "overlay runtime (guardrail ~120 kB)",
+      "path": [
+        "dist/v*/assets/*.js",
+        "!dist/v*/assets/controller-*.js",
+        "!dist/v*/assets/element-*.js"
       ]
     }
   ]

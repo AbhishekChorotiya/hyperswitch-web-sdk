@@ -1,0 +1,94 @@
+// Creates the overlay iframe inside a modal dialog and links to it; the dialog stays closed until `show`.
+import {
+  connectFrame,
+  createHostOverlayLink,
+  type FrameBootParams,
+  HandshakeError,
+  PROTOCOL_VERSION,
+  randomHex,
+  toFrameUrl,
+} from "../../shared/index.js";
+import { createOverlayDialog } from "../overlay/overlay-dialog.js";
+
+// Time the overlay has to link to the controller after its own handshake with the loader.
+const READY_TIMEOUT_MS = 10_000;
+// English only for now: the loader cannot import the i18n catalog.
+const OVERLAY_LABEL = "Payment verification";
+
+export interface OverlayFrame {
+  readonly frameId: string;
+  show(): void;
+  remove(): void;
+}
+
+export async function createOverlayFrame(options: {
+  controllerId: string;
+  /** Tells the controller which frame may link, before the frame exists. */
+  announce: (frameId: string) => Promise<void>;
+}): Promise<OverlayFrame> {
+  const { controllerId, announce } = options;
+  const frameId = `ov_${randomHex(16)}`;
+  const boot: FrameBootParams = {
+    protocol: PROTOCOL_VERSION,
+    runtime: "overlay",
+    frameId,
+    controllerId,
+    hostOrigin: location.origin,
+    bootNonce: randomHex(16),
+  };
+  // SECURITY: the controller links only to a frame announced here, and only once.
+  await announce(frameId);
+
+  const iframe = document.createElement("iframe");
+  iframe.name = `op-ov-${frameId}`;
+  iframe.title = OVERLAY_LABEL;
+  // SECURITY: no top navigation and no popups; `allow-forms` is inherited by the nested 3DS challenge frame.
+  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+  iframe.setAttribute("allow", "");
+  iframe.referrerPolicy = "origin";
+  iframe.src = toFrameUrl(__OP_SDK_ORIGIN__, __OP_VERSION__, boot);
+
+  let link: ReturnType<typeof createHostOverlayLink> | undefined;
+  const dialog = createOverlayDialog(iframe, {
+    label: OVERLAY_LABEL,
+    onEscape: () => {
+      link?.emit("overlay.escape", {});
+    },
+  });
+  const connection = connectFrame(iframe, {
+    sdkOrigin: __OP_SDK_ORIGIN__,
+    boot,
+    signal: undefined,
+  });
+  // May run from a `<head>` script before `<body>` exists, though the DOM types say it's never null.
+  ((document.body as HTMLElement | null) ?? document.documentElement).append(dialog.element);
+  try {
+    const port = await connection;
+    const opened = createHostOverlayLink(port);
+    link = opened;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        reject(new HandshakeError("sibling_link_timeout"));
+      }, READY_TIMEOUT_MS);
+      opened.on("overlay.ready", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    return {
+      frameId,
+      show() {
+        dialog.open();
+        opened.emit("overlay.shown", {});
+      },
+      remove() {
+        opened.close();
+        dialog.remove();
+      },
+    };
+  } catch (error) {
+    link?.close();
+    dialog.remove();
+    throw error;
+  }
+}

@@ -185,6 +185,8 @@ if (process.argv.includes("--prod")) {
   app.use(vite.middlewares);
 }
 
+// The mock ACS and 3DS method pages are served from this loopback host: another origin than `localhost`.
+app.listen(port, "127.0.0.1");
 app.listen(port, "localhost", () => {
   const names = [...backends.keys()].join(", ");
   console.log(`playground: ${origin} (backends: ${names})`);

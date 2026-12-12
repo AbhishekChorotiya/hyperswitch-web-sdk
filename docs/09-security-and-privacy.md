@@ -19,7 +19,7 @@ Security is the top priority. The code is open source, so we assume attackers re
 |---|---|---|
 | T1 | Skimming script on the merchant page | CHD only in cross-origin iframes; events carry no values |
 | T2 | Attacker page embeds our iframes | Host-origin pinning; exact-origin messaging; confirm needs the merchant's credential |
-| T3 | Clickjacking of wallet or pay buttons | Native wallet buttons; no SDK pay button; part styling cannot change position, opacity or z-index ([16 §3.2](./16-theming-localization-accessibility.md#32-sanitizer-security)); IntersectionObserver v2 visibility check where supported (P2) |
+| T3 | Clickjacking of wallet or pay buttons | Native wallet buttons; no SDK pay button; part styling cannot change position, opacity or z-index ([16 §3.2](./16-theming-localization-accessibility.md#32-sanitizer-security)); IntersectionObserver v2 visibility check where supported (P2, **deferred, not built**). The overlay's only SDK-owned controls are Close and the keyboard Escape; a backdrop click does not dismiss. The overlay is a modal `<dialog>`, so the host page is inert while it is shown ([05 §8](./05-iframe-communication.md#8-iframe-attributes)) |
 | T4 | Spoofed messages | Ports after an authenticated handshake; origin + source + nonce; schemas ([05](./05-iframe-communication.md)) |
 | T5 | Open redirect / script URLs | URL policy (§7) |
 | T6 | XSS in SDK frames | No HTML sinks (lint, incl. `dangerouslySetInnerHTML`); React escaping; Trusted Types; strict CSP; token/part sanitizer; schema strings rendered as text |
@@ -32,6 +32,8 @@ Security is the top priority. The code is open source, so we assume attackers re
 | T13 | Reverse tab-nabbing | `noopener` popups unless the flow needs the opener, and then origin-checked messages |
 | T14 | Resource exhaustion | Bounded polling and retries with `AbortSignal` |
 | T15 | Script on the merchant page points `apiBaseUrl` at its own server, so our frames send it the credential and CHD | `apiBaseUrl` must be one of the build's `OP_API_ORIGINS`, checked again in the controller (ADR-027); CSP `connect-src` (§5) |
+| T16 | Host page builds its own frame with the overlay's id to take over the sibling link that carries the creq | The loader announces each overlay id (`overlay.expect`) and the controller accepts one link per announce; a second hello is refused and logged `security.message_rejected` ([05 §4.2](./05-iframe-communication.md#42-sibling-link)). The creq is sent only after the link is up, never on the host link |
+| T17 | The ACS or a connector page forges a completion message (for example `poll_status` with a poll id of its own) | Messages count only from the exact nested frame window, an allowed origin (the API origin and the origin of `three_ds_authorize_url`; **not** the ACS origin) and the strict schema in `backend-redirect.ts`. Poll delays are clamped (1..10 s, at most 60 polls) and the engine always ends with a server retrieve, so a forged message can only trigger a poll |
 
 ## 3. PCI DSS
 
@@ -68,6 +70,7 @@ report-to csp;
 ```
 
 - `frame-src https:` cannot be narrowed because ACS and connector pages are on arbitrary domains. These frames are nested only in the overlay or controller, which hold no CHD, and their messages are checked by origin, source and schema.
+- **Overlay and 3DS frames:** the 3DS method, hidden authorize and hidden iframe steps run in frames nested in the controller; the challenge and frame redirect run in frames nested in the overlay. Neither holds card data: the card is collected only in element frames and sent from the controller. The creq is `Sensitive`: it reaches the overlay only on the controller-overlay sibling link, is not logged and is not in any telemetry field. Nested frames are sandboxed `allow-scripts allow-same-origin allow-forms` (never top navigation or popups). **CSP for the 3DS pages is not verified:** the playground mock sets no CSP header, so `frame-src` and `form-action` have only been reasoned about.
 - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(self)`.
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups` (overlay); `Cross-Origin-Resource-Policy: cross-origin` (assets).
 - `Referrer-Policy: strict-origin-when-cross-origin`; `no-referrer` on nested third-party frames.
@@ -90,6 +93,7 @@ All URLs pass `core/lib/url-policy.ts`:
 |---|---|
 | `returnUrl` (merchant or server default) | Valid URL. `https:`; `http:` only for `localhost` / `127.0.0.1`. Custom app schemes only if listed in `OpenPurchase` option `allowedAppSchemes` (webviews). No credentials. ≤ 2048 characters. |
 | `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials, ≤ 8192 characters, judged on the parsed `URL` protocol (never a raw prefix). The SDK origin is rejected (`redirect_to_url`, DDC `iframe_url`). Dev builds only (`allowLocalHttp`): `http://localhost` / `127.0.0.1` for the playground mock. Navigation uses the normalized `href`. Never logged as a URL or query string. |
+| ACS URL (`acs_url`) | Same rule as the row above (`https:`, ≤ 8192). On the 3DS path the E6 call goes to the fixed gateway endpoint, never to `three_ds_authentication_url`. A `three_ds_authentication_url` on a different origin than the API only logs `security.url_rejected` (reason `authentication_url_origin`, WARN) and the flow continues; the authorize URL is added to the allowed message origins only when it passes the policy. The overlay also refuses non-http(s) URLs itself and dismisses. |
 | URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment; every `returnUrl` query pair preserved; no duplicates; ≤ 4096 characters (DDC message). Implemented as `redirectModeHref` for the DDC message. |
 | Font sources | `https:` on an allowlisted host |
 

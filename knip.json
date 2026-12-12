@@ -6,6 +6,7 @@
         "src/loader/main.ts",
         "src/controller/main.ts",
         "src/element/main.ts",
+        "src/overlay/main.ts",
         "scripts/*.js",
         "*.config.js",
         ".storybook/*.ts",

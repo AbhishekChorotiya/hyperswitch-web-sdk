@@ -19,7 +19,9 @@ import type { SessionSnapshot } from "@openpurchase/core/session";
 import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 import { createElementFrame } from "../frames/create-element-frame.js";
+import { createOverlayFrame } from "../frames/create-overlay-frame.js";
 import { isNavigableUrl, navigatePage } from "../navigation/navigate.js";
+import { createOverlayManager } from "../overlay/overlay-manager.js";
 import { createElements } from "./elements.js";
 import { frameIdOf } from "./field-element.js";
 
@@ -27,8 +29,10 @@ export type ControllerLink = ReturnType<typeof createControllerLink>;
 
 // Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff.
 const SESSION_INIT_TIMEOUT_MS = 45_000;
-// Longer than the controller's confirm worst case: the request, then reconcile (about 31 s of backoff plus calls).
-const CONFIRM_TIMEOUT_MS = 120_000;
+// Longer than the controller's confirm worst case: the engine's 100 s deadline, which pauses while a 3DS challenge is
+// shown, plus that challenge's 10 min inactivity cap, plus the reconcile after it.
+const CONFIRM_TIMEOUT_MS = 12 * 60_000;
+const OVERLAY_EXPECT_TIMEOUT_MS = 10_000;
 
 // Snapshots are mirrored locally so property reads on the proxy stay synchronous.
 export async function initPaymentSession(
@@ -65,6 +69,28 @@ export async function initPaymentSession(
     }, 0);
     return { accepted: true };
   });
+  // SECURITY: like navigation, an overlay is honoured only while the merchant's confirm() is waiting.
+  const overlay = createOverlayManager({
+    isConfirmInFlight: () => confirmsInFlight > 0,
+    createFrame: () =>
+      createOverlayFrame({
+        controllerId: frame.controllerId,
+        announce: async (frameId) => {
+          await link.request(
+            "overlay.expect",
+            { frameId },
+            { timeoutMs: OVERLAY_EXPECT_TIMEOUT_MS },
+          );
+        },
+      }),
+    onRemoved: (frameId) => {
+      link.emit("frame.gone", { frameId });
+    },
+  });
+  link.handle("overlay.request", () => overlay.request());
+  link.on("overlay.release", () => {
+    overlay.release();
+  });
   let snapshot: SessionSnapshot;
   try {
     snapshot = await link.request(
@@ -77,6 +103,7 @@ export async function initPaymentSession(
       { signal, timeoutMs: SESSION_INIT_TIMEOUT_MS },
     );
   } catch (error) {
+    overlay.destroy();
     link.close();
     frame.remove();
     throw toPublicError(error);
@@ -187,6 +214,8 @@ export async function initPaymentSession(
         throw toPublicError(error);
       } finally {
         confirmsInFlight -= 1;
+        // Also on an RPC timeout: the overlay must not outlive the confirm, and scroll and focus come back.
+        if (confirmsInFlight === 0) overlay.release();
       }
     },
     destroy() {
@@ -194,6 +223,7 @@ export async function initPaymentSession(
       isDestroyed = true;
       elements.destroy();
       changeListeners.clear();
+      overlay.destroy();
       // Removing the iframe ends the controller; its `pagehide` handler flushes telemetry.
       link.close();
       frame.remove();
