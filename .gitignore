@@ -10,3 +10,5 @@ storybook-static/
 .env.*
 !.env.example
 .DS_Store
+.next/
+next-env.d.ts

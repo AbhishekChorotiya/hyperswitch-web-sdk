@@ -1,0 +1,12 @@
+// TypeScript config for server/: the Vite dev-server plugin, bundled by Vite when it loads vite.config.js.
+{
+  "extends": "@repo/tsconfig/base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["${configDir}"]
+}

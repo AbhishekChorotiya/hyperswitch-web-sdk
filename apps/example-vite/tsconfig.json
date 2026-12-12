@@ -1,0 +1,8 @@
+// TypeScript config for the example's browser code (src/).
+{
+  "extends": "@repo/tsconfig/dom.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "types": ["vite/client"]
+  }
+}

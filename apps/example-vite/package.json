@@ -1,0 +1,31 @@
+{
+  "name": "@repo/example-vite",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/check-client-secrets.js",
+    "dev": "vite",
+    "typecheck": "tsc -p tsconfig.json && tsc -p server",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@openpurchase/js": "workspace:*",
+    "@openpurchase/react": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
+    "@repo/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

@@ -14,11 +14,22 @@
       ],
       "vite": false,
       "ignoreDependencies": ["@formatjs/cli"]
+    },
+    "packages/react": {
+      "entry": ["src/index.ts", "scripts/*.js", "*.config.js"],
+      "vite": false
+    },
+    "apps/example-nextjs": {
+      "entry": ["scripts/*.js", "*.config.js"]
+    },
+    "apps/example-vite": {
+      "entry": ["server/*.ts", "*.config.js"]
     }
   },
   "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],
   "ignore": ["core/**"],
   "ignoreIssues": {
+    "packages/react/src/test-utils/fake-op.ts": ["exports", "types"],
     "pnpm-workspace.yaml": ["catalog"]
   }
 }
