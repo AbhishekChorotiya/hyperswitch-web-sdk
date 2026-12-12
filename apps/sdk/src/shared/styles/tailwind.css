@@ -1,0 +1,58 @@
+/* Entry stylesheet for the SDK frames: cascade layers, Tailwind parts, and the token mapping (doc 16 §3.3). */
+@layer op.base, op.components, op.utilities, op.theme, op.merchant;
+
+@import "tailwindcss/theme.css" layer(op.theme);
+@import "tailwindcss/preflight.css" layer(op.base);
+@import "tailwindcss/utilities.css" layer(op.utilities);
+@import "@openpurchase/assets/tokens.css" layer(op.theme);
+
+@source "../../";
+
+/* `inline` keeps utilities pointing at the --op-* variables, so a token override restyles everything. */
+@theme inline {
+  --color-*: initial;
+  --color-primary: var(--op-color-text-primary);
+  --color-secondary: var(--op-color-text-secondary);
+  --color-placeholder: var(--op-color-text-placeholder);
+  --color-disabled: var(--op-color-text-disabled);
+  --color-on-action: var(--op-color-text-on-action);
+  --color-link: var(--op-color-text-link);
+  --color-surface: var(--op-color-surface-default);
+  --color-surface-raised: var(--op-color-surface-raised);
+  --color-surface-sunken: var(--op-color-surface-sunken);
+  --color-surface-selected: var(--op-color-surface-selected);
+  --color-border: var(--op-color-border-default);
+  --color-border-strong: var(--op-color-border-strong);
+  --color-border-selected: var(--op-color-border-selected);
+  --color-action: var(--op-color-action-primary);
+  --color-action-hover: var(--op-color-action-primary-hover);
+  --color-action-pressed: var(--op-color-action-primary-pressed);
+  --color-error: var(--op-color-feedback-error);
+  --color-error-surface: var(--op-color-feedback-error-surface);
+  --color-success: var(--op-color-feedback-success);
+  --color-warning: var(--op-color-feedback-warning);
+  --color-info: var(--op-color-feedback-info);
+  --color-focus-ring: var(--op-color-focus-ring);
+
+  --font-base: var(--op-font-family-base);
+  --font-mono: var(--op-font-family-mono);
+  --text-base: var(--op-font-size-base);
+  --text-label: var(--op-font-size-label);
+  --text-caption: var(--op-font-size-caption);
+  --font-weight-normal: var(--op-font-weight-normal);
+  --font-weight-medium: var(--op-font-weight-medium);
+
+  --radius-control: var(--op-radius-control);
+  --radius-container: var(--op-radius-container);
+  --radius-pill: var(--op-radius-pill);
+
+  --spacing: var(--op-space-unit);
+  --spacing-control-y: var(--op-space-control-padding-block);
+  --spacing-control-x: var(--op-space-control-padding-inline);
+  --spacing-stack: var(--op-space-stack-gap);
+  --spacing-inline: var(--op-space-inline-gap);
+  --spacing-icon: var(--op-size-icon);
+  --spacing-control: var(--op-size-control-height);
+
+  --default-transition-duration: var(--op-motion-duration-fast);
+}

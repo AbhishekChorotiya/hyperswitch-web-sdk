@@ -27,9 +27,9 @@ packages/
 │     │  ├─ payment-status.ts             IntentStatus classification
 │     │  ├─ payment.ts                    PaymentSummary, AvailablePaymentMethod (domain only; wire mapping lives in api/readers)
 │     │  ├─ address.ts
-│     │  └─ card/                         brands.ts (IIN table), card-number.ts, expiry.ts, cvc.ts
+│     │  └─ card/                         brands.ts (brand table), detect-brand.ts, card-number.ts, card-expiry.ts, card-cvc.ts, mask-card-number.ts, mask-expiry.ts, card-details.ts, index.ts (exported as `@openpurchase/core/domain`)
 │     ├─ validation/                      thin wrappers over card-validator, libphonenumber-js, ibantools, postcode-validator + own checksums (aba-routing.ts, cpf.ts, cnpj.ts, …)
-│     ├─ formatting/                      card-number-mask.ts, expiry-mask.ts (caret-aware, pure)
+│     ├─ formatting/                      (planned) general formatting; the card maskers (caret-aware, pure) live in domain/card/ today
 │     ├─ api/                             the ONLY code that knows the backend wire format (doc 28)
 │     │  ├─ wire/                         hand-written wire types (only fields we use) + `…NotInSpec` lists (doc 28 §3.1)
 │     │  ├─ http/                         api-client.ts (own client over HttpPort), endpoints.ts
@@ -60,9 +60,10 @@ packages/
 │     └─ lib/                             result.ts, async.ts (timeout, retry with AbortSignal; poll added with polling), ids.ts (uuid v7 via RandomPort), sensitive.ts
 ├─ core-react/                            @openpurchase/core-react: hooks over core (useSessionSnapshot, useFormField,
 │                                         useNextActionView, …) for React DOM and React Native
-├─ assets/                                @openpurchase/assets
-│  ├─ locales/<bcp47>.json                ICU messages
-│  ├─ tokens/                             DTCG: base.tokens.json, themes/<name>.<scheme>.tokens.json
+├─ assets/                                @openpurchase/assets (private)
+│  ├─ locales/<bcp47>.json                ICU messages (planned; `en` messages are a typed lookup in apps/sdk shared/i18n today)
+│  ├─ tokens/                             DTCG: primitives.tokens.json (tier 1, `ref.*`, not emitted), themes/<name>.<scheme>.tokens.json (today: default.light)
+│  ├─ scripts/build-tokens.js             Style Dictionary → dist/tokens.css (`--op-*` variables; export `@openpurchase/assets/tokens.css`)
 │  ├─ geo/subdivisions/<cc>.json          ISO 3166-2
 │  └─ icons/                              card-brands/, payment-methods/, banks/ (SVG)
 └─ wire/                                  @openpurchase/hyperswitch-wire (private: checks core/api/wire against the spec, doc 28 §3.1)
@@ -103,7 +104,7 @@ apps/
 │     ├─ element/                         SDK origin, visible
 │     │  ├─ main.ts                       reads boot params → lazy-loads element type
 │     │  ├─ payment/                      payment-element.tsx, layouts/, method-list/, saved-methods/, save-consent/
-│     │  ├─ card/                         card-element.tsx, fields/ (card-number, card-expiry, card-cvc, cardholder-name)
+│     │  ├─ card/                         card-element.tsx (combined number + expiry + CVC), card-fields.ts, brand-names.ts; split fields and cardholder name later
 │     │  ├─ express-checkout/
 │     │  ├─ address/
 │     │  ├─ forms/                        schema renderer: render-form.tsx, field-components/
@@ -114,11 +115,11 @@ apps/
 │     ├─ shared/                          shared by SDK-origin runtimes (loader may import only protocol/, random-hex.ts and api-origin.ts)
 │     │  ├─ protocol/                     envelope.ts, rpc-channel.ts, links.ts (one factory per link end),
 │     │  │                                handshake.ts (host + sibling), boot-params.ts, messages/*.ts (foreign-window.ts added with redirect / 3DS, M1)
-│     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (text-field, select, …)
+│     │  ├─ ui/                           design-system components on React Aria + tailwind-variants (today: text-input-field.tsx, field-group.tsx, brand-badge.tsx; index.ts)
 │     │  ├─ theme/                        token normalize/resolve, part compiler, sanitizer, cascade layers, adopted-stylesheets
-│     │  ├─ styles/                       tailwind entry (generated @theme from tokens, @layer order)
-│     │  ├─ i18n/                         locale resolver, react-intl provider (precompiled catalogs)
-│     │  ├─ a11y/                         live-region.ts, focus.ts
+│     │  ├─ styles/                       tailwind.css: @layer order, Tailwind parts into layers, tokens.css into op.theme, hand-written @theme inline mapping to var(--op-*)
+│     │  ├─ i18n/                         today: messages.ts (typed `en` lookup, `message(key)`); later: locale resolver, react-intl provider (precompiled catalogs)
+│     │  ├─ a11y/                         live-region.ts (`announce`), focus.ts (`focusFirstInvalid`)
 │     │  ├─ dom/                          safe DOM helpers, script-loader.ts
 │     │  ├─ random-hex.ts                 randomHex() for nonces and frame ids (Web Crypto)
 │     │  └─ api-origin.ts                 allowed API origins (loader and controller both check)

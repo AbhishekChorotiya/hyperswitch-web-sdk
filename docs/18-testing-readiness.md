@@ -20,8 +20,8 @@ The unit layer is running in core (lib, readers, credential parsing, failure map
 |---|---|---|---|
 | Unit | **Running**; grows with the code | Vitest | core: brands, validation, masking, request contributors (incl. allowlist), readers (incl. unknown-value fallbacks), CAC evaluator, form compiler, resolvers, machines, redaction. Web: `loadOpenPurchase`, loader options |
 | Contract | Later | Vitest + fixtures, live sandbox smoke test, compatibility matrix | readers vs real responses; contributor list vs doc 10 table; unknown-value fallbacks; capability variants; superposition seed → golden schemas ([28 §7](./28-contract-evolution-and-changeability.md#7-detecting-backend-changes-early)) |
-| Protocol | **Running** (`apps/sdk`) | Vitest + MessageChannel | handshake, origin checks, schema rejection, timeouts, sensitivity typing |
-| Component | Later | Vitest + Testing Library (React) + axe + Storybook interaction tests | fields, form renderer, payment element layouts |
+| Protocol | **Running** (`apps/sdk`) | Vitest + MessageChannel | handshake, origin checks, schema rejection, timeouts, sensitivity typing (including a type-level test that `secure_input.collect` carries `Sensitive` and host messages cannot) |
+| Component | **Started** (`apps/sdk`: `shared/ui`, `element/card`; jsdom via a `// @vitest-environment jsdom` docblock per file); axe and Storybook interaction tests in CI later | Vitest + Testing Library (React) + axe + Storybook interaction tests | fields, form renderer, payment element layouts |
 | E2E | Later | Playwright (Chromium, WebKit, Firefox) | playground + sandbox: card, 3DS challenge, redirects, wallets (mocked), split fields, headless forms and saved cards, tokenization |
 | Security | Later | Playwright | hostile host page: spoofed messages, data exfiltration attempts, CSP reports |
 | Visual | Later | Playwright screenshots | themes × color schemes × locales (incl. RTL) |

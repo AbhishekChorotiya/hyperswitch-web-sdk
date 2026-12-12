@@ -100,6 +100,15 @@
         <button type="submit">initPaymentSession()</button>
         <button type="button" id="destroy">destroy()</button>
       </form>
+      <section id="pay-section" hidden>
+        <h2>3. Pay with the card element</h2>
+        <div id="card"></div>
+        <p>
+          <button type="button" id="pay">Pay (session.confirm())</button>
+        </p>
+        <pre id="card-events" aria-live="polite"></pre>
+        <pre id="confirm-result" aria-live="polite"></pre>
+      </section>
       <pre id="output" aria-live="polite"></pre>
     </main>
     <script type="module" src="/src/main.ts"></script>

@@ -51,6 +51,13 @@ interface Payment {
   readonly currency: string;
   readonly customerId: string | null;
   readonly expiresAt: number;
+  // Set by a confirm; retrieve then reports the same outcome.
+  confirmed?: Outcome;
+}
+
+interface Outcome {
+  readonly status: string;
+  readonly next_action?: Record<string, unknown>;
 }
 
 interface NewPayment {
@@ -136,7 +143,13 @@ function respond(recorded: Recorded, payment: Payment): Recorded {
   for (const [key, value] of Object.entries(fields)) if (key in body) body[key] = value;
   if ("net_amount" in body) body.net_amount = payment.amount;
   if ("expires_on" in body) body.expires_on = new Date(payment.expiresAt).toISOString();
-  if (body.intent_data) Object.assign(body.intent_data, fields);
+  if (body.intent_data) {
+    Object.assign(body.intent_data, fields);
+    // Fixtures keep the expiry they were recorded with; a fresh payment must not start expired.
+    if ("expires_on" in body.intent_data) {
+      body.intent_data["expires_on"] = new Date(payment.expiresAt).toISOString();
+    }
+  }
   return { status: recorded.status, body };
 }
 
@@ -180,12 +193,26 @@ function findPayment(
   return payment;
 }
 
+// The scenario implies the confirm result: the `three-ds` one asks for a customer action.
+function outcomeOf(payment: Payment): Outcome {
+  if (payment.scenario !== "three-ds") return { status: "succeeded" };
+  return {
+    status: "requires_customer_action",
+    next_action: { type: "redirect_to_url", redirect_to_url: `${sdkOrigin}/mock-3ds` },
+  };
+}
+
+function withOutcome(recorded: Recorded, outcome: Outcome | undefined): Recorded {
+  if (outcome === undefined || recorded.status !== 200) return recorded;
+  return { status: recorded.status, body: { ...recorded.body, ...outcome } };
+}
+
 function send(res: Response, payment: Payment | undefined, call: keyof Scenario): void {
   if (payment === undefined) return;
   const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
   const { status, body } = isExpired
     ? expired
-    : respond(scenarioOf(payment.scenario)[call], payment);
+    : withOutcome(respond(scenarioOf(payment.scenario)[call], payment), payment.confirmed);
   res.status(status).json(body);
 }
 
@@ -282,6 +309,30 @@ router.get("/v1/sdk/configs/:platform/sdk_config.json", (req, res) => {
 
 router.get("/payments/:id/client", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "paymentMethods");
+});
+
+interface ConfirmBody {
+  client_secret?: string;
+  payment_method?: string;
+  payment_method_data?: { card?: unknown };
+}
+
+// Card payments only. The body is checked for shape; card values are never read or logged.
+router.post("/payments/:id/confirm", (req, res) => {
+  const {
+    client_secret: clientSecret,
+    payment_method: method,
+    payment_method_data: data,
+  } = (req.body ?? {}) as ConfirmBody;
+  const payment = findPayment(req, res, req.params.id, clientSecret);
+  if (payment === undefined) return;
+  if (method !== "card" || typeof data?.card !== "object" || data.card === null) {
+    missingParam(res, "payment_method_data.card");
+    return;
+  }
+  const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
+  if (!isExpired) payment.confirmed = outcomeOf(payment);
+  send(res, payment, "payment");
 });
 
 router.get("/payments/:id", (req, res) => {

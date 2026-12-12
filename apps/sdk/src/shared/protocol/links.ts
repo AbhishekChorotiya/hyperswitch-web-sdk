@@ -36,6 +36,16 @@ export function createHostLink(port: MessagePort, onReject?: OnReject) {
   });
 }
 
+// The loader's end of the link to an element frame; `createElementHostLink` is the frame's end.
+export function createHostElementLink(port: MessagePort, onReject?: OnReject) {
+  return createRpcChannel<typeof elementToHost, typeof hostToElement>(port, {
+    name: "host-element",
+    incoming: elementToHost,
+    outgoing: hostToElement,
+    onReject,
+  });
+}
+
 export function createElementHostLink(port: MessagePort, onReject?: OnReject) {
   return createRpcChannel<typeof hostToElement, typeof elementToHost>(port, {
     name: "host-element",

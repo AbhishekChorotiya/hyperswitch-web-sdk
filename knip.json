@@ -7,7 +7,9 @@
         "src/controller/main.ts",
         "src/element/main.ts",
         "scripts/*.js",
-        "*.config.js"
+        "*.config.js",
+        ".storybook/*.ts",
+        "src/**/*.stories.tsx"
       ],
       "vite": false
     }

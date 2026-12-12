@@ -1,5 +1,5 @@
 // Wires up the playground page: create a payment, then load the SDK and start a payment session.
-import type { PaymentSession } from "@openpurchase/js";
+import type { CardElement, PaymentSession } from "@openpurchase/js";
 import { IntegrationError, isOpError, loadOpenPurchase } from "@openpurchase/js";
 
 import { createPayment, getBackends } from "./merchant-api.js";
@@ -9,15 +9,24 @@ const createForm = document.querySelector<HTMLFormElement>("#create-form");
 const sessionForm = document.querySelector<HTMLFormElement>("#session-form");
 const output = document.querySelector<HTMLPreElement>("#output");
 const destroyButton = document.querySelector<HTMLButtonElement>("#destroy");
+const paySection = document.querySelector<HTMLElement>("#pay-section");
+const payButton = document.querySelector<HTMLButtonElement>("#pay");
+const cardEvents = document.querySelector<HTMLPreElement>("#card-events");
+const confirmResult = document.querySelector<HTMLPreElement>("#confirm-result");
 const sandboxNote = document.querySelector<HTMLSpanElement>("#sandbox-note");
 const scenarioRow = document.querySelector<HTMLParagraphElement>("#scenario-row");
 
 let session: PaymentSession | undefined;
+let cardElement: CardElement | undefined;
 let backends: Backends | undefined;
 
 const show = (value: unknown): void => {
   if (output)
     output.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+};
+
+const showIn = (target: HTMLPreElement | null, text: unknown): void => {
+  if (target) target.textContent = JSON.stringify(text, null, 2);
 };
 
 const input = (form: HTMLFormElement | null, name: string) =>
@@ -98,9 +107,50 @@ input(sessionForm, "preset")?.addEventListener("change", () => {
   setValue(sessionForm, "clientSecret", preset);
 });
 
+// The events carry completeness, brand and an error code, never card values.
+const mountCard = (next: PaymentSession): void => {
+  const element = next.elements().create("card");
+  element.on("change", (event) => {
+    showIn(cardEvents, event);
+  });
+  element.mount("#card");
+  cardElement = element;
+  if (paySection) paySection.hidden = false;
+};
+
+const teardownCard = (): void => {
+  cardElement?.destroy();
+  cardElement = undefined;
+  if (paySection) paySection.hidden = true;
+  showIn(cardEvents, "");
+  showIn(confirmResult, "");
+};
+
+const pay = async (): Promise<void> => {
+  if (!session) return;
+  if (payButton) payButton.disabled = true;
+  showIn(confirmResult, "Confirming…");
+  try {
+    const result = await session.confirm();
+    showIn(confirmResult, { status: result.status, error: result.error });
+  } catch (error) {
+    if (error instanceof IntegrationError) {
+      showIn(confirmResult, `IntegrationError ${error.code}: ${error.message}`);
+    } else if (isOpError(error)) showIn(confirmResult, { opError: error });
+    else showIn(confirmResult, String(error));
+  } finally {
+    if (payButton) payButton.disabled = false;
+  }
+};
+
+payButton?.addEventListener("click", () => {
+  void pay();
+});
+
 const startSession = async (): Promise<void> => {
   const apiBaseUrl = value(sessionForm, "apiBaseUrl");
   show("Loading…");
+  teardownCard();
   session?.destroy();
 
   try {
@@ -113,6 +163,7 @@ const startSession = async (): Promise<void> => {
       clientSecret: value(sessionForm, "clientSecret"),
     });
     session = next;
+    if (next) mountCard(next);
     show({
       id: next?.id,
       state: next?.state,
@@ -132,6 +183,7 @@ sessionForm?.addEventListener("submit", (event) => {
 });
 
 destroyButton?.addEventListener("click", () => {
+  teardownCard();
   session?.destroy();
   show({ state: session?.state });
 });

@@ -20,7 +20,7 @@ Detection and Luhn come from Braintree's maintained **credit-card-type** and **c
 ```ts
 interface CardBrandSpec {
   brand: CardBrand;                                // 'visa' | 'mastercard' | 'amex' | 'discover' | 'diners' | 'jcb' | 'unionpay' | 'maestro' | 'rupay' | 'cartes_bancaires' | 'interac' | 'elo' | 'mir' | 'eftpos_au' | …
-  wireNetwork: CardNetworkWire;                    // backend PascalCase: 'Visa', 'AmericanExpress', …
+  wireNetwork?: string;                            // backend PascalCase: 'Visa', 'AmericanExpress', …; absent for brands the backend has no network for (Elo, Mir, and brands only known through co-badging)
   libraryType: string;                             // credit-card-type id ('visa', 'american-express', or our addCard id)
   panLengths: readonly number[];                   // from the library's `lengths`
   cvcLength: number;                               // from `code.size`
@@ -29,11 +29,13 @@ interface CardBrandSpec {
 }
 ```
 
-- **Detection** calls `creditCardType(prefix)`, which returns every possible match ordered by pattern strength. One match → `certain`; several → `possible`. It returns `{ brand, certainty: 'possible' | 'certain' }`. The icon may show a *possible* brand; validation uses only a *certain* one.
+- **Detection** (`detectBrand(pan): readonly BrandMatch[]`, in `detect-brand.ts`) calls `creditCardType(prefix)`, which returns every possible match ordered by pattern strength. One match → `certain`; several → `possible`. Each match is `{ brand, certainty: 'possible' | 'certain' }`; an empty or unknown prefix gives `[]`. Cartes Bancaires, Interac and eftpos AU are registered without prefixes (co-badged with Visa or Mastercard), so only the backend lookup can name them. The icon may show a *possible* brand; validation uses only a *certain* one.
 - **Co-badged cards (P1):** the eligible networks are `GET /cards/{bin}` → `co_badged_card_networks`, intersected with the `card_networks` enabled in the list. The customer picks one (EU IFR Art. 8 requires that choice), and it is sent as `card_network`.
 - There are no test-card exceptions. Every PAN must pass Luhn when its brand requires it.
 
 ## 3. Validation and formatting (core, pure)
+
+Implemented in `core/packages/core/src/domain/card/` and exported through `@openpurchase/core/domain`: `brands.ts` (`CARD_BRAND_SPECS`, `getCardBrandSpec`), `detect-brand.ts`, `card-number.ts` (`validateCardNumber`, `passesLuhn`), `card-expiry.ts`, `card-cvc.ts`, `mask-card-number.ts`, `mask-expiry.ts` (shared helpers in `mask.ts`) and `card-details.ts`. `validateExpiry` takes `now` as epoch milliseconds, like `ClockPort.now()`. `card-validator` is used only for the CVC length check: Luhn and expiry are our own, because the library's cannot cover the custom brands and it reads the clock itself. Not built yet: `validateCardholderName`, co-badged card lookup.
 
 | Function | Rules → error codes |
 |---|---|

@@ -20,8 +20,9 @@ git submodule update --remote core   # move core/ to the latest core main, then 
 pnpm --filter @openpurchase/hyperswitch-wire generate   # regenerate the spec types the wire check uses; wire-sync runs it nightly
 pnpm contract   # rebuild contract-manifest.json (pnpm contract:check in CI)
 
+pnpm --filter @openpurchase/sdk storybook   # design-system and card element components in isolation (port 6006)
+
 # later
-pnpm storybook        # M1: design-system and element components in isolation (mock session)
 pnpm example <name>   # run an example app (next-app-router, nuxt, sveltekit, …) against the local SDK
 ```
 

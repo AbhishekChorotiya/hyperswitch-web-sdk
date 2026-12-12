@@ -160,7 +160,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 
 ## 6. Message catalog (protocol v1)
 
-M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, `element.ready` and `session.view`. The other messages are added with their features. Today's `SessionSnapshot` has no saved methods yet.
+Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expect`, `frame.gone`, `session.view`, `secure_input.collect`, `element.ready`, `element.changed` and `element.resize`. The other messages are added with their features. Today's `SessionSnapshot` has no saved methods yet.
 
 ### Loader ↔ Controller (host link)
 
@@ -171,14 +171,14 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 | `session.refresh` | L→C | → `{ error? }` |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
 | `session.validate_form` | L→C | `{ paymentMethodType, values }` → `{ errors }` |
-| `session.confirm` | L→C | `ConfirmCommand` (public parts: element refs, form values for non-card methods, returnUrl, redirect) → `ConfirmResult` |
+| `session.confirm` | L→C | Today `{ returnUrl? }` (strict, max 2048 characters) → `ConfirmResult` (the public type; `error` is an `OpError`). The controller reads the card from the card element's sibling link, so no card data crosses this link. The loader waits up to 120 s; a timeout or closed link becomes `status: 'unknown'` with `payment_outcome_unknown`. Later: `ConfirmCommand` with form values for non-card methods and redirect |
 | `session.handle_next_action` | L→C | → `ConfirmResult` |
 | `session.tokenize` | L→C | → `TokenizeResult` |
 | `wallets.availability` | L→C | → `Record<WalletType, WalletAvailability>` |
 | `wallets.payment_request` | L→C | `{ walletType }` → wallet sheet request (amounts, networks, merchant ids; public) for the headless bridge |
 | `wallet.sealed_token` | L→C | `{ walletType, sealed: string, contacts? }` → continues confirm (**wallet exception**, ADR-017) |
 | `wallet.merchant_validation` | L↔C | Apple Pay `onvalidatemerchant` → merchant session (the session itself is fine to give to the host) |
-| `frame.expect` | L→C | `{ frameId }` → `{}` (request: the loader creates the frame after the reply). The runtime is part of the id prefix (`el_`, `ov_`) |
+| `frame.expect` | L→C | `{ frameId, elementType }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'` today. The controller takes the element type only from here, never from the element's hello. Overlay frames are not announced this way yet |
 | `frame.gone` | L→C | `{ frameId }` (event) |
 | `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
 | `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
@@ -191,8 +191,10 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 |---|---|---|
 | `element.configure` / `element.update` | L→E | validated element options, appearance, locale |
 | `element.focus` / `.blur` / `.clear` | L→E | – |
-| `element.ready` (sent once the sibling link is up and the first `session.view` arrived) / `.resized { height }` / `.focused` / `.blurred` / `.escaped` / `.load_failed` | E→L | – |
-| `element.changed` | E→L | public change detail (no values) |
+| `element.ready` (sent once the sibling link is up and the first `session.view` arrived) | E→L | `{}` |
+| `element.resize` | E→L | `{ height }`: integer 0..2000; the loader applies it to the iframe (the iframe cannot size itself) |
+| `element.changed` | E→L | Strict: `{ complete, empty, brand?, error?: { code, message } }`. `brand` is the `CardBrand` enum, `code` one of the 9 card validation codes. No values and no BIN |
+| `.focused` / `.blurred` / `.escaped` / `.load_failed` | E→L | not built yet |
 | `wallet.click` (RPC) | E→L | `{ walletType }` → merchant `click` resolution (must reply in 1 s) |
 | `wallet.shipping_address_changed` / `.shipping_option_changed` (RPC) | E→L | redacted address (country, region, city, postal code) / option id → merchant update |
 | `wallet.confirm_requested` (RPC) | E→L | `confirmation: 'manual'` only: public contact summary → merchant `confirm` event; the authorization stays in the element until `session.confirm()` |
@@ -203,10 +205,10 @@ M0 implements `session.init`, `session.snapshot`, `frame.expect`, `frame.gone`, 
 | Type | Dir | Payload |
 |---|---|---|
 | `session.view` | C→E | the projection for this element type: methods, masked saved methods, form schemas **with prefill defaults**, wallet tokens for its wallets |
-| `secure_input.collect` (RPC) | C→E | `{ flowId, parts }` → `Sensitive<SecureParts>` or `{ fieldErrors }` |
+| `secure_input.collect` (RPC) | C→E | Today `{ flowId }` → `{ card: Sensitive<CardDetails> }` or `{ fieldErrors: { field, code }[] }` (max 3; `field` is `cardNumber`, `cardExpiry` or `cardCvc`; `code` one of the 9 card validation codes). Strict schemas with a maximum length on every string. Invalid input is a value, not a throw, so the element can focus the first invalid field. The controller turns `fieldErrors` into a validation `OpError`; a timeout (5 s) or closed link returns a retryable `internal_error`. Later: `parts` for split fields |
 | `form.collect` (RPC) | C→E | `{ flowId }` → `{ paymentMethodType, values, saveConsent }` |
-| `flow.state` | C→E | `{ flowId, phase }` |
-| `field.state` | E→C | `{ field, complete, brand?, binPrefix? (Sensitive) }` |
+| `flow.state` (not built) | C→E | `{ flowId, phase }` |
+| `field.state` (not built) | E→C | `{ field, complete, brand?, binPrefix? (Sensitive) }` |
 | `wallet.authorized` | E→C | `Sensitive<WalletAuthorization>` |
 | `wallet.tax_request` (RPC) | E→C | `{ shipping }` → totals |
 

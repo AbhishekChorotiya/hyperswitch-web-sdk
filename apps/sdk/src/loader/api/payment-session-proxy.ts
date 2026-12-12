@@ -1,6 +1,9 @@
 // Builds the PaymentSession proxy: starts a controller frame and mirrors its snapshots locally.
 import {
   type AvailablePaymentMethod,
+  type ConfirmParams,
+  type ConfirmResult,
+  type Elements,
   type OpError,
   IntegrationError,
   type PaymentSession,
@@ -12,9 +15,15 @@ import type { SessionSnapshot } from "@openpurchase/core/session";
 
 import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
+import { createElementFrame } from "../frames/create-element-frame.js";
+import { createElements } from "./elements.js";
+
+export type ControllerLink = ReturnType<typeof createControllerLink>;
 
 // Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff.
 const SESSION_INIT_TIMEOUT_MS = 45_000;
+// Longer than the controller's confirm worst case: the request, then reconcile (about 31 s of backoff plus calls).
+const CONFIRM_TIMEOUT_MS = 120_000;
 
 // Snapshots are mirrored locally so property reads on the proxy stay synchronous.
 export async function initPaymentSession(
@@ -58,6 +67,11 @@ export async function initPaymentSession(
     snapshot = next;
   });
 
+  const elements = createElements({
+    controller: link,
+    controllerId: frame.controllerId,
+    createFrame: createElementFrame,
+  });
   let isDestroyed = false;
   const session: PaymentSession = {
     get id(): string {
@@ -72,9 +86,42 @@ export async function initPaymentSession(
     get paymentMethods(): readonly AvailablePaymentMethod[] {
       return snapshot.paymentMethods;
     },
+    elements(): Elements {
+      return elements;
+    },
+    async confirm(params?: ConfirmParams): Promise<ConfirmResult> {
+      if (isDestroyed) {
+        throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
+      }
+      const { returnUrl, signal } = params ?? {};
+      try {
+        // The signal only stops this wait; it is never sent to the controller.
+        return await link.request("session.confirm", returnUrl === undefined ? {} : { returnUrl }, {
+          signal,
+          timeoutMs: CONFIRM_TIMEOUT_MS,
+        });
+      } catch (error) {
+        if (error instanceof RpcError && ["rpc_timeout", "rpc_closed"].includes(error.code)) {
+          // The payment may have gone through: say so rather than suggest paying again.
+          return {
+            status: "unknown",
+            payment: snapshot.payment,
+            error: {
+              type: "api_error",
+              code: "payment_outcome_unknown",
+              message:
+                "We could not confirm the result of this payment. Do not pay again until it has been checked.",
+              isRetryable: false,
+            },
+          };
+        }
+        throw toPublicError(error);
+      }
+    },
     destroy() {
       if (isDestroyed) return;
       isDestroyed = true;
+      elements.destroy();
       // Removing the iframe ends the controller; its `pagehide` handler flushes telemetry.
       link.close();
       frame.remove();

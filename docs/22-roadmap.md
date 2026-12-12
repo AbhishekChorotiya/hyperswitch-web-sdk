@@ -24,15 +24,17 @@ There are no dates yet. We estimate after M0. Each milestone ends with playgroun
 - **Exit (met):** a session proxy talks to the controller engine over authenticated ports; size tracking runs in CI (size-limit hard limit for `openpurchase.js`, size table in the job summary); packages pass the SSR import smoke test (Node 26 and 22.12).
 
 ## M1 · Session engine + cards (v1)
-- [ ] Carried over from M0: Storybook (React + Vite, a11y and interactions addons, in `apps/sdk`); self-hosted Turborepo remote cache; npm scope + trusted publishing for the merchant packages.
-- [ ] E2/E4/E5 wire types, readers and contributors (E1, auth, headers and error mapping are done in M0).
+- [x] Storybook (React + Vite in `apps/sdk`, `@storybook/addon-a11y`; interaction checks are `play` functions, not yet run in CI).
+- [ ] Carried over from M0, remaining: self-hosted Turborepo remote cache; npm scope + trusted publishing for the merchant packages.
+- [ ] E2/E4/E5 wire types, readers and contributors (E1, auth, headers and error mapping are done in M0). Not done: the mock backend answers E4 confirm (`POST /payments/{id}/confirm`, card only) but core has no E4 wire types or confirm builder yet.
 - [ ] Session machine, part 2: `busy` (flows), `refresh`, `retrievePayment`, saved methods; providers in the engine config.
-- [ ] Card brands, validation, masking.
-- [ ] Secure fields (`cardNumber`, `cardExpiry`, `cardCvc`, `cardholderName`, `card`), `SecureInputProvider`.
-- [ ] Confirm builder (allowlist, browser info, customer acceptance).
+- [x] Card brands, validation, masking (`core/domain/card`: brand table, detection, number / expiry / CVC validators, number and expiry maskers; table tests). Not done: co-badged card lookup, cardholder name validation.
+- [ ] Secure fields. Done: the combined `card` element (number, expiry, CVC in one iframe), `secure_input.collect`, the controller's `createElementSecureInput`. Not done: split fields (`cardNumber`, `cardExpiry`, `cardCvc`), `cardholderName`, the `SecureInputProvider` interface in core.
+- [ ] Confirm builder (allowlist, browser info, customer acceptance). Done: `session.confirm` from loader to engine, collecting the card from the card element and returning `ConfirmResult`. Not done: the builder pieces named here, headless saved card + CVC, `signal` on the wire.
 - [ ] Next actions: `redirect_to_url`, `three_ds_invoke`, `invoke_hidden_iframe`, `invoke_ddc`; overlay presenter; `listenToForeignWindow` and backend redirect-page schemas (05 §4.3).
-- [ ] Theming (Style Dictionary → Tailwind theme, parts, sanitizer, cascade layers); React Aria design-system components; FormatJS; `en` + one RTL locale.
+- [ ] Theming and design system. Done: Style Dictionary tokens (one default light theme) → `--op-*` CSS, Tailwind entry with the cascade layers, React Aria components (`TextInputField`, `FieldGroup`, `BrandBadge`), a typed `en` message lookup, focus and live-region helpers. Not done: merchant `appearance` / `parts`, sanitizer, dark and other themes, FormatJS, a second locale and RTL, React Compiler codegen (only its lint rules run).
 - [ ] `@openpurchase/react` (providers, card elements, hooks) + Next.js and Vite examples.
+- [ ] Playground scenario for the card element and `confirm()`: the mock backend side is done; the page is not.
 - **Exit:** sandbox card payments (frictionless, challenge, redirect) via split fields **and** headless saved card + CVC.
 
 ## M2 · Forms + payment element

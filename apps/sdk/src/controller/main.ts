@@ -2,6 +2,7 @@
 import { IntegrationError } from "@openpurchase/core/public";
 import {
   createSessionEngine,
+  ERROR_MESSAGES_EN,
   type SessionEngine,
   type SessionSnapshot,
 } from "@openpurchase/core/session";
@@ -21,6 +22,8 @@ import {
 } from "../shared/index.js";
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
+import { createSessionConfirmHandler } from "./handlers/session-confirm.js";
+import { createElementSecureInput } from "./providers/element-secure-input.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
 const boot = parseBootParams(location.hash);
@@ -30,6 +33,7 @@ function startController(boot: FrameBootParams): void {
   const sdkOrigin = location.origin;
   const nextId = createIdGenerator({ clock: browserClock, random: browserRandom });
   const logger = createControllerLogger(nextId());
+  // SECURITY: the card frame is whichever frame the host announced with `frame.expect`; never what a frame says about itself.
   const expectedFrames = new Set<string>();
   const siblings = new Map<string, ElementSiblingLink>();
   let engine: SessionEngine | undefined;
@@ -66,6 +70,15 @@ function startController(boot: FrameBootParams): void {
       if (engine) sendView(link, engine.snapshot.getState());
     },
   });
+
+  // `frame.expect` carries only `card` today, so every expected element frame is the card element.
+  const getCardLink = (): ElementSiblingLink | undefined => {
+    for (const frameId of expectedFrames) {
+      const link = siblings.get(frameId);
+      if (link) return link;
+    }
+    return undefined;
+  };
 
   void linkToHost();
 
@@ -108,6 +121,11 @@ function startController(boot: FrameBootParams): void {
         ports: { http: createFetchHttp(), clock: browserClock, device: browserDevice },
         nextId,
         logger,
+        secureInput: createElementSecureInput({
+          getCardLink,
+          nextId,
+          messages: (code) => ERROR_MESSAGES_EN[code],
+        }),
       });
       // `OpError` is a value; thrown here it crosses the link and rejects initPaymentSession.
       // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -124,6 +142,11 @@ function startController(boot: FrameBootParams): void {
       expectedFrames.add(frameId);
       return {};
     });
+
+    host.handle(
+      "session.confirm",
+      createSessionConfirmHandler(() => engine),
+    );
 
     host.on("frame.gone", ({ frameId }) => {
       expectedFrames.delete(frameId);

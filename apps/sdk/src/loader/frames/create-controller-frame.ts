@@ -9,7 +9,7 @@ import {
 
 export async function createControllerFrame(
   signal: AbortSignal | undefined,
-): Promise<{ port: MessagePort; remove: () => void }> {
+): Promise<{ port: MessagePort; controllerId: string; remove: () => void }> {
   const controllerId = `ctl_${randomHex(16)}`;
   const boot: FrameBootParams = {
     protocol: PROTOCOL_VERSION,
@@ -38,6 +38,7 @@ export async function createControllerFrame(
     const port = await connection;
     return {
       port,
+      controllerId,
       remove: () => {
         iframe.remove();
       },

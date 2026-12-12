@@ -27,9 +27,9 @@ export const envelopeSchema = z.object({
 
 const optionalString = z.exactOptional(z.string().check(z.maxLength(256)));
 
-const opErrorSchema = z.object({
-  type: z.string(),
-  code: z.string(),
+export const opErrorSchema = z.object({
+  type: z.string().check(z.maxLength(64)),
+  code: z.string().check(z.maxLength(64)),
   message: z.string().check(z.maxLength(512)),
   field: optionalString,
   declineCode: optionalString,

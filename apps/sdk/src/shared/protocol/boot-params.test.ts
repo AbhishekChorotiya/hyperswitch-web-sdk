@@ -51,4 +51,12 @@ describe("toFrameUrl / parseBootParams", () => {
   ])("rejects %s", (name, params) => {
     expect(parseBootParams(fragmentOf(params))).toBeUndefined();
   });
+
+  it("round-trips an element type and rejects an unknown one", () => {
+    const withType = { ...boot, elementType: "card" as const };
+    expect(
+      parseBootParams(new URL(toFrameUrl("https://sdk.example", "1.0.0", withType)).hash),
+    ).toEqual(withType);
+    expect(parseBootParams(fragmentOf({ ...boot, elementType: "iban" }))).toBeUndefined();
+  });
 });

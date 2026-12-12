@@ -14,6 +14,7 @@ export {
   createControllerSiblingLink,
   createElementHostLink,
   createElementSiblingLink,
+  createHostElementLink,
   createHostLink,
   type ElementSiblingLink,
 } from "./protocol/links.js";

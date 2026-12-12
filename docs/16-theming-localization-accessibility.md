@@ -25,7 +25,7 @@ Tier 3  Component          input.background, input.border, button.background, ta
 
 - **Semantic tokens are the main public surface.** About 40 tokens cover 90% of branding needs (colour, type, shape, density).
 - **Component tokens** default to aliases of semantic tokens. Merchants override them only for fine control.
-- Every public token has a **stable name**, a **DTCG type**, a **default per colour scheme**, and is documented. The list is generated from `packages/assets/tokens/*.tokens.json`.
+- Every public token has a **stable name**, a **DTCG type**, a **default per colour scheme**, and is documented. The list is generated from `core/packages/assets/tokens/**/*.tokens.json` (`@openpurchase/assets`; tier 1 primitives sit in a `ref` group and are not emitted).
 
 ### 2.1 Public semantic tokens (initial set)
 
@@ -108,16 +108,18 @@ Both forms normalize to the same internal token map.
 
 ### 3.3 Delivery inside frames
 
+**Built so far:** one default light theme (`--op-*` variables from `core/packages/assets`, 43 today), the layer order below in `apps/sdk/src/shared/styles/tailwind.css`, and delivery as an **external hashed stylesheet** linked from `element.html` (allowed by `style-src 'self'`), with no inline `<style>`, no `style` attributes in our HTML and no `adoptedStyleSheets`. Not built: merchant tokens, `parts`, the sanitizer, other themes, dark mode. Steps 1, 2, 3 (constructable stylesheets) and 6 below are the target.
+
 1. Normalize: DTCG/flat → resolve aliases → resolve per colour scheme.
 2. Compile into a CSS custom-property block plus part rules, using `data-part` attributes and the state attributes React Aria sets (`[data-part="input"][data-focus-visible] { … }`).
 3. Apply through **constructable stylesheets** (`adoptedStyleSheets`), so CSP can stay `style-src 'self'`. The HTML never contains `style` attributes (the build checks prerendered shells). React's `style` prop, which React Aria uses for positioning and visually hidden text, is applied through the CSSOM, which `style-src 'self'` allows.
 4. **Cascade layers** fix the order: `@layer op.base, op.components, op.utilities, op.theme, op.merchant`. Tailwind utilities live in `op.utilities`; token variables in `op.theme`; sanitized merchant `parts` in `op.merchant`, so they win without `!important`.
-5. Components use only semantic and component variables. Tailwind's `@theme` is generated from the DTCG files (Style Dictionary), so utilities such as `bg-surface` resolve to `var(--op-color-surface-default)`, never raw values.
+5. Components use only semantic and component variables. Tailwind's `@theme inline` block maps the token variables to utilities (written by hand in `tailwind.css` today; generating it from the DTCG files is planned), so utilities such as `bg-surface` resolve to `var(--op-color-surface-default)`, never raw values.
 6. `forced-colors: active` → tokens map to system colours (`CanvasText`, `Field`, `Highlight`) automatically.
 
 ### 3.4 Built-in themes
 
-These are token files, not code: `packages/assets/tokens/themes/{default,minimal,contrast}.{light,dark}.tokens.json`. `none` gives an unstyled baseline with only semantic defaults, for merchants who bring all the tokens.
+These are token files, not code: `core/packages/assets/tokens/themes/{default,minimal,contrast}.{light,dark}.tokens.json`. `none` gives an unstyled baseline with only semantic defaults, for merchants who bring all the tokens.
 
 ### 3.5 Fonts
 
@@ -143,7 +145,8 @@ fonts?: Array<
 | **ECMA-402 `Intl`** | Numbers, currency (`Intl.NumberFormat`), dates, country and region names (`Intl.DisplayNames`), list formatting, plural rules |
 | **Unicode CLDR** | Comes through `Intl`; we do not ship our own country, currency or date data |
 
-- **Catalogs** live in `@openpurchase/assets/locales/<bcp47>.json`, with flat, dotted, semantic keys (`card.number.label`, `error.card_number_invalid`).
+- **Built so far:** `apps/sdk/src/shared/i18n/messages.ts` is a typed `en` lookup (`message(key)`, `MessageKey`) for the card labels, placeholders and the 8 card error keys. FormatJS, catalog files, locale resolution and RTL are not built yet.
+- **Catalogs** (target) live in `@openpurchase/assets/locales/<bcp47>.json`, with flat, dotted, semantic keys (`card.number.label`, `error.card_number_invalid`).
   - `en` is the source catalog. A generated `MessageKey` type turns a missing key into a compile error.
   - CI checks that all catalogs are complete. At runtime a missing key falls back to `en` and is reported.
 - **Resolution:** `Intl.LocaleMatcher`-style best fit over `[options.locale, ...navigator.languages]` against the supported list, then `en`.

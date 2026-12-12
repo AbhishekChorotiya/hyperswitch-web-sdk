@@ -69,7 +69,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | Lit / web components | Shadow DOM adds nothing inside our own iframe. Weaker ecosystem for accessible form controls. |
 
 **Rules:**
-- Function components and hooks only. React Compiler is on; `eslint-plugin-react-hooks` (with compiler rules) enforces its requirements.
+- Function components and hooks only. React Compiler is the target: today only its lint rules run (`eslint-plugin-react-hooks`); the compiler codegen is not enabled yet; `eslint-plugin-react-hooks` (with compiler rules) enforces its requirements.
 - `dangerouslySetInnerHTML` is banned by lint ([09](./09-security-and-privacy.md)).
 - SDK frames are client-rendered from a **prerendered static shell** (skeleton HTML built at build time, [27 §5](./27-frameworks-ssr-ssg.md#5-inside-the-sdk-frames)).
 
@@ -91,7 +91,7 @@ We use it for: `TextField`, `NumberField`, `Select`, `ComboBox` (searchable coun
 ## 5. Styling: Tailwind CSS v4 + tailwind-variants
 
 - **Tailwind v4** generates static CSS at build time, so there is no runtime styling engine and no `'unsafe-inline'` in our CSP.
-- Tailwind v4 is built on **CSS custom properties**. Its `@theme` block is generated from our DTCG tokens by Style Dictionary, so every utility (`bg-surface`, `text-primary`, `rounded-control`) resolves to a public token variable (`--op-color-surface-default`). Merchant token overrides therefore restyle everything automatically.
+- Tailwind v4 is built on **CSS custom properties**. Style Dictionary builds the token variables from our DTCG tokens (`core/packages/assets`, `dist/tokens.css`) and Tailwind's `@theme inline` block (hand-written today) maps them, so every utility (`bg-surface`, `text-primary`, `rounded-control`) resolves to a public token variable (`--op-color-surface-default`). Merchant token overrides therefore restyle everything automatically.
 - **tailwind-variants** defines component variants and slots in one typed object (`size`, `state`, `layout`).
 - Assistants write Tailwind fluently, and it keeps style next to markup, which makes review easy.
 
@@ -99,7 +99,7 @@ We use it for: `TextField`, `NumberField`, `Select`, `ComboBox` (searchable coun
 ```css
 @layer op.base, op.components, op.utilities, op.theme, op.merchant;
 ```
-Sanitized merchant `parts` rules go into `op.merchant`, which beats Tailwind utilities without `!important` ([16 §3.3](./16-theming-localization-accessibility.md#33-delivery-inside-frames)).
+The entry CSS (`apps/sdk/src/shared/styles/tailwind.css`) puts Tailwind's theme, preflight and utilities into `op.theme`, `op.base` and `op.utilities`, and the generated tokens into `op.theme`; the CSS is emitted as an external file. Sanitized merchant `parts` rules go into `op.merchant` (not built yet), which beats Tailwind utilities without `!important` ([16 §3.3](./16-theming-localization-accessibility.md#33-delivery-inside-frames)).
 
 **Considered:** CSS Modules (fine, but more files and less AI fluency), runtime CSS-in-JS such as Emotion or styled-components (runtime cost and CSP conflicts), vanilla-extract / Panda (good, smaller communities).
 
@@ -172,6 +172,8 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 
 ## 10. Internationalization: FormatJS
 
+*Not adopted in code yet:* `@formatjs/*` and `react-intl` are not installed; labels come from a typed `en` lookup (`apps/sdk/src/shared/i18n`).
+
 - Messages use **ICU MessageFormat**, which every translation platform supports.
 - **`@formatjs/cli`** extracts and **precompiles** catalogs to ASTs at build time, so no parsing happens in the browser.
 - **`react-intl`** in frames, **`@formatjs/intl`** in core (error messages, accessible labels built outside components). RN uses `react-intl` with the same catalogs.
@@ -204,7 +206,7 @@ Rules arrive from server config as **serializable references** (`{ rule: 'iban' 
 | Types | TypeScript strict |
 | Lint | ESLint (flat config) + typescript-eslint `strict-type-checked` + `eslint-plugin-react-hooks` (incl. compiler rules) + `@eslint-react/eslint-plugin` + `eslint-plugin-boundaries` + our own plugin (`tooling/eslint-plugin`, [20 §2](./20-developer-experience.md#2-tooling)) |
 | Formatting | Prettier (+ `prettier-plugin-tailwindcss` for class order) |
-| Components | Storybook (React + Vite) with the a11y and interactions addons |
+| Components | Storybook (React + Vite) with the a11y addon; interaction checks are `play` functions using `storybook/test` (not run in CI yet) |
 | Mock backend | A small Node server in the playground ([18 §3](./18-testing-readiness.md#3-mock-backend)); MSW for tests |
 | Tests (later) | Vitest, Testing Library (React), axe-core, Playwright |
 | Bundle size | size-limit (hard limit for `openpurchase.js`, prints every artifact's size); a bundle visualizer later |

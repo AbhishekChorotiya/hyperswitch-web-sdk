@@ -9,7 +9,10 @@ pnpm --filter @repo/playground build   # then `start` serves the built page
 pnpm --filter @repo/playground start
 ```
 
-The page has two steps: **create a payment**, then **start the SDK session** with it.
+The page has three steps: **create a payment**, **start the SDK session** with it, then **pay**. After
+the session starts the card element is mounted in `#card`; its `change` events (completeness, brand,
+error code, never card values) show in `#card-events`. **Pay** calls `session.confirm()` and shows the
+status and error in `#confirm-result`. `destroy()` tears the element down.
 
 ## Server
 
@@ -44,6 +47,10 @@ sandbox responses, recorded by `server/capture.ts`.
 | `GET /v1/sdk/configs/{platform}/sdk_config.json?client_secret=` | `api-key: <MOCK_PUBLISHABLE_KEY>` | E2 SDK config         |
 | `GET /payments/{id}/client?client_secret=`                      | `api-key: <MOCK_PUBLISHABLE_KEY>` | E1 payment methods    |
 | `GET /payments/{id}?client_secret=`                             | `api-key: <MOCK_PUBLISHABLE_KEY>` | E5 payment            |
+| `POST /payments/{id}/confirm` (`client_secret` in body)         | `api-key: <MOCK_PUBLISHABLE_KEY>` | E4 confirmed payment  |
+
+Confirm needs `payment_method: card` and a card object (never read or logged). It gives `succeeded`, or
+`requires_customer_action` for `three-ds`; retrieve then reflects it.
 
 The keys are exported from `mock-backend.ts`. CORS allows the SDK origin `http://localhost:9050`.
 

@@ -239,6 +239,8 @@ The same elements, the same form schema and the same next-action engine are used
 
 ## 6. Elements (UI layer)
 
+**Built so far** (`core/packages/core/src/public/elements.ts`): `session.elements()` takes no options yet and returns an `Elements` with only `create('card', options?)`; `options` is an empty bag reserved for later. A session has one card element at a time (a second `create` throws `IntegrationError('element_conflict')`). The returned `CardElement` has `mount(target: string | MountTarget)`, `unmount()`, `destroy()` and `on('ready' | 'change', listener)`, which returns a function that removes the listener. `MountTarget` is `{ readonly nodeType: number }`, so an `HTMLElement` is assignable and core needs no DOM lib. The event is not an `EventTarget` event: `on('change')` receives `CardElementChangeEvent` (`{ complete, empty, brand?, error?: { code, message } }`) directly, not under `detail`. `unmount()` removes the iframe and loses what the customer typed; a later `mount()` creates a fresh frame. `mount` throws `mount_target_not_found` or `element_destroyed`. A failure while creating the frame is not reported yet (no `error` event). Not built: `get`, `update`, `validate`, `appearance` / `fonts` / `locale` options, element `update` / `focus` / `blur` / `clear`, the other element types and the other events. The sections below are the target.
+
 ```ts
 interface ElementsOptions {
   appearance?: Appearance;        // doc 16
@@ -357,6 +359,8 @@ interface AddressElementOptions {
 Styling is not an element option. It lives in `appearance` (doc 16), shared by every element of the group. Per-part differences (for example a wider CVC input) use `appearance.parts`.
 
 ## 7. Confirm
+
+**Built so far:** `confirm(params?: ConfirmParams)` with `ConfirmParams { returnUrl?: string; signal?: AbortSignal }`. It collects the card from the mounted card element and returns `ConfirmResult`. `signal` is handled in the loader and never sent. Calling it before a card element is mounted throws `IntegrationError('unknown_payment_method')` (no better code exists yet). The loader waits up to 120 s; if the answer is lost it returns `status: 'unknown'` with `payment_outcome_unknown`. `ConfirmResult` now lives in `public`. Everything else in 7.1 is the target.
 
 ### 7.1 Parameters
 

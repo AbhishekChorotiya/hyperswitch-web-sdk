@@ -3,6 +3,8 @@ import { boundaries, createConfig } from "@repo/eslint-config";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default [
+  // Storybook's build output.
+  { ignores: ["storybook-static/"] },
   ...createConfig({ tsconfigRootDir: import.meta.dirname }),
   {
     files: ["src/**/*.{ts,tsx}"],

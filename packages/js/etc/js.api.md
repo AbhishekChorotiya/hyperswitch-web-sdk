@@ -18,6 +18,51 @@ export interface AvailablePaymentMethod {
 export type CardBrand = "visa" | "mastercard" | "amex" | "discover" | "diners" | "jcb" | "unionpay" | "maestro" | "rupay" | "cartes_bancaires" | "interac" | "elo" | "mir" | "eftpos_au";
 
 // @public
+export interface CardElement {
+    destroy(): void;
+    mount(target: string | MountTarget): void;
+    on(type: "ready", listener: () => void): () => void;
+    on(type: "change", listener: (event: CardElementChangeEvent) => void): () => void;
+    unmount(): void;
+}
+
+// @public
+export interface CardElementChangeEvent {
+    readonly brand?: CardBrand;
+    readonly complete: boolean;
+    readonly empty: boolean;
+    readonly error?: {
+        readonly code: OpErrorCode;
+        readonly message: string;
+    };
+}
+
+// @public
+export type CardElementOptions = Readonly<Record<string, never>>;
+
+// @public
+export interface ConfirmParams {
+    readonly returnUrl?: string;
+    readonly signal?: AbortSignal;
+}
+
+// @public
+export type ConfirmResult = {
+    readonly status: "succeeded" | "requires_capture" | "processing";
+    readonly payment: PaymentSummary;
+    readonly error?: undefined;
+} | {
+    readonly status: "failed" | "requires_payment_method" | "expired" | "unknown";
+    readonly payment: PaymentSummary;
+    readonly error: OpError;
+};
+
+// @public
+export interface Elements {
+    create(type: "card", options?: CardElementOptions): CardElement;
+}
+
+// @public
 export class IntegrationError extends Error {
     static [Symbol.hasInstance](value: unknown): boolean;
     constructor(code: IntegrationErrorCode, message: string, options?: {
@@ -43,6 +88,11 @@ export interface LoadOpOptions extends OpOptions {
     readonly nonce?: string;
     readonly sdkOrigin?: string;
     readonly version?: string;
+}
+
+// @public
+export interface MountTarget {
+    readonly nodeType: number;
 }
 
 // @public
@@ -86,7 +136,9 @@ export type PaymentKind = "payment" | "setup" | "payment-and-save" | "recurring"
 
 // @public
 export interface PaymentSession {
+    confirm(params?: ConfirmParams): Promise<ConfirmResult>;
     destroy(): void;
+    elements(): Elements;
     readonly id: string;
     readonly payment: PaymentSummary;
     readonly paymentMethods: readonly AvailablePaymentMethod[];
