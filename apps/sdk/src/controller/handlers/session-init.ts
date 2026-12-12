@@ -1,0 +1,100 @@
+// Host-link handler for session.init: creates the one session engine of this frame and publishes its snapshots.
+import {
+  createSessionEngine,
+  type SessionEngine,
+  type SessionSnapshot,
+} from "@openpurchase/core/session";
+import type { Logger } from "@openpurchase/core/telemetry";
+
+import type { createHostLink } from "../../shared/index.js";
+import { CLIENT_INFO, createBasePorts } from "../client-info.js";
+import type { EngineHolder } from "../engine-holder.js";
+import { createErrorMessages } from "../messages/error-messages.js";
+import { createNextActionHost } from "../ports/next-action-host.js";
+import { browserClock } from "../ports/browser-ports.js";
+import type { OverlayPresenter } from "../providers/overlay-presenter.js";
+import { createElementSecureInput } from "../providers/element-secure-input.js";
+import type { FrameRegistry } from "../registry/frame-registry.js";
+import { sendView } from "../sibling-links.js";
+import { assertAllowedApiOrigin } from "./assert-allowed-api-origin.js";
+import { createPaymentMethodsChangeDetector } from "./payment-methods-change.js";
+
+interface InitRequest {
+  publishableKey: string;
+  clientSecret?: string | undefined;
+  sdkAuthorization?: string | undefined;
+  apiBaseUrl: string;
+  locale: string;
+}
+
+interface SessionInitDeps {
+  host: Pick<ReturnType<typeof createHostLink>, "emit" | "request">;
+  presenter: OverlayPresenter;
+  registry: FrameRegistry;
+  engineHolder: EngineHolder;
+  /** Throws when this frame already took a credential (an earlier session.init or a retrieve). */
+  claimCredential: (message: string) => void;
+  nextId: () => string;
+  logger: Logger;
+  sdkOrigin: string;
+}
+
+export function createSessionInitHandler(
+  deps: SessionInitDeps,
+): (request: InitRequest) => Promise<SessionSnapshot> {
+  const { host, presenter, registry, engineHolder, claimCredential, nextId, logger, sdkOrigin } =
+    deps;
+  return async (request) => {
+    // One engine per frame: a second engine would leak and mix its snapshots with the first.
+    claimCredential("session.init was already called, or this frame retrieved a payment.");
+    assertAllowedApiOrigin(request.apiBaseUrl, "OpenPurchase");
+    const result = await createSessionEngine({
+      publishableKey: request.publishableKey,
+      credential: {
+        clientSecret: request.clientSecret,
+        sdkAuthorization: request.sdkAuthorization,
+      },
+      apiBaseUrl: request.apiBaseUrl,
+      locale: request.locale,
+      client: CLIENT_INFO,
+      ports: {
+        ...createBasePorts(),
+        host: createNextActionHost({ link: host, clock: browserClock, logger, sdkOrigin }),
+        presenter,
+      },
+      allowLocalHttp: __OP_ALLOW_LOCAL_API__,
+      sdkOrigin,
+      nextId,
+      logger,
+      secureInput: createElementSecureInput({
+        registry,
+        nextId,
+        messages: createErrorMessages(request.locale),
+        onInvalid: (frameId) => {
+          host.emit("frame.focus", { frameId });
+        },
+      }),
+    });
+    // `OpError` is a value; thrown here it crosses the link and rejects initPaymentSession.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error
+    if (!result.ok) throw result.error;
+    engineHolder.set(result.value);
+    publishSnapshots(result.value, host, registry);
+    return result.value.snapshot.getState();
+  };
+}
+
+/** Sends every snapshot to the host, and the session view to each linked element frame. */
+function publishSnapshots(
+  engine: SessionEngine,
+  host: Pick<ReturnType<typeof createHostLink>, "emit">,
+  registry: FrameRegistry,
+): void {
+  const hasListsChanged = createPaymentMethodsChangeDetector(engine.snapshot.getState());
+  engine.snapshot.subscribe((snapshot) => {
+    host.emit("session.snapshot", snapshot);
+    // After the snapshot, so the loader's mirror already holds the new lists.
+    if (hasListsChanged(snapshot)) host.emit("session.event", { type: "paymentmethodschange" });
+    for (const { link } of registry.linked()) sendView(link, snapshot);
+  });
+}

@@ -7,6 +7,7 @@ import {
 } from "@openpurchase/core/session";
 
 import type { FrameRegistry } from "../registry/frame-registry.js";
+import { requireEngine } from "./require-engine.js";
 
 interface ConfirmRequest {
   returnUrl?: string | undefined;
@@ -18,24 +19,28 @@ export function createSessionConfirmHandler(
   registry: FrameRegistry,
   onSettled?: () => void,
 ): (request: ConfirmRequest) => Promise<ConfirmResult> {
-  return ({ returnUrl, paymentMethod }) => {
-    const engine = getEngine();
-    if (!engine) {
-      throw new IntegrationError("invalid_option", "session.confirm needs session.init first.");
-    }
-    const options: ConfirmOptions = {
-      ...(returnUrl !== undefined && { returnUrl }),
-      ...(paymentMethod !== undefined && {
-        paymentMethod: {
-          savedPaymentMethodId: paymentMethod.savedPaymentMethodId,
-          ...(paymentMethod.cvcFrameId !== undefined && {
-            cvc: toSecureFieldRef(checkSavedCvcFrame(registry, paymentMethod.cvcFrameId)),
-          }),
-        },
-      }),
-    };
+  return (request) => {
+    const engine = requireEngine(getEngine, "session.confirm");
+    const options = toConfirmOptions(request, registry);
     // The overlay (if one was shown) goes away with the confirm, whatever its result.
     return engine.confirm(options).finally(onSettled);
+  };
+}
+
+function toConfirmOptions(
+  { returnUrl, paymentMethod }: ConfirmRequest,
+  registry: FrameRegistry,
+): ConfirmOptions {
+  return {
+    ...(returnUrl !== undefined && { returnUrl }),
+    ...(paymentMethod !== undefined && {
+      paymentMethod: {
+        savedPaymentMethodId: paymentMethod.savedPaymentMethodId,
+        ...(paymentMethod.cvcFrameId !== undefined && {
+          cvc: toSecureFieldRef(checkSavedCvcFrame(registry, paymentMethod.cvcFrameId)),
+        }),
+      },
+    }),
   };
 }
 

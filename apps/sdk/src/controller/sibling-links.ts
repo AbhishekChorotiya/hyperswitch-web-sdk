@@ -1,0 +1,96 @@
+// The controller's links to its sibling frames: element frames and the overlay frame.
+import type { SessionSnapshot } from "@openpurchase/core/session";
+import { type Logger, safe } from "@openpurchase/core/telemetry";
+
+import {
+  acceptSiblingLinks,
+  createControllerOverlayLink,
+  createElementSiblingLink,
+  type ElementSiblingLink,
+  type FrameBootParams,
+  type RejectedMessage,
+} from "../shared/index.js";
+import type { EngineHolder } from "./engine-holder.js";
+import type { CvcContext } from "./registry/cvc-context.js";
+import type { FrameRegistry } from "./registry/frame-registry.js";
+import type { OverlayRegistry } from "./registry/overlay-registry.js";
+
+interface SiblingLinkDeps {
+  sdkOrigin: string;
+  logger: Logger;
+  registry: FrameRegistry;
+  overlayRegistry: OverlayRegistry;
+  cvcContext: CvcContext;
+  engineHolder: EngineHolder;
+  reportRejection: (rejection: RejectedMessage) => void;
+}
+
+const isOverlayFrameId = (frameId: string): boolean => frameId.startsWith("ov_");
+
+export function sendView(link: ElementSiblingLink, snapshot: SessionSnapshot): void {
+  link.emit("session.view", { sessionId: snapshot.id, state: snapshot.state });
+}
+
+/** Accepts the links frames announce, and returns the handle that forgets a frame's nonce. */
+export function startSiblingLinks(
+  boot: FrameBootParams,
+  deps: SiblingLinkDeps,
+): ReturnType<typeof acceptSiblingLinks> {
+  return acceptSiblingLinks(boot, {
+    sdkOrigin: deps.sdkOrigin,
+    isExpected: (frameId) => isExpectedFrame(frameId, deps),
+    onLink: ({ frameId, port }) => {
+      if (isOverlayFrameId(frameId)) linkOverlay(frameId, port, deps);
+      else linkElement(frameId, port, deps);
+    },
+  });
+}
+
+function isExpectedFrame(
+  frameId: string,
+  { registry, overlayRegistry, logger }: SiblingLinkDeps,
+): boolean {
+  if (!isOverlayFrameId(frameId)) return registry.isExpected(frameId);
+  const canLink = overlayRegistry.canLink(frameId);
+  // SECURITY: one link per announcement; a second hello for the same id never replaces the first.
+  if (!canLink) logUnexpectedOverlayHello(logger);
+  return canLink;
+}
+
+// `RejectedMessage` has no `unexpected_frame` reason, so this event is logged directly.
+function logUnexpectedOverlayHello(logger: Logger): void {
+  logger.log(
+    "security.message_rejected",
+    {
+      channel: safe("controller-overlay"),
+      type: safe("link.hello"),
+      reason: safe("unexpected_frame"),
+    },
+    "WARN",
+  );
+}
+
+function linkOverlay(
+  frameId: string,
+  port: MessagePort,
+  { overlayRegistry, reportRejection }: SiblingLinkDeps,
+): void {
+  overlayRegistry.link(frameId, createControllerOverlayLink(port, reportRejection));
+}
+
+function linkElement(
+  frameId: string,
+  port: MessagePort,
+  { registry, cvcContext, engineHolder, reportRejection }: SiblingLinkDeps,
+): void {
+  const link = createElementSiblingLink(port, reportRejection);
+  // A new link for a known frame means it reloaded: the registry closes the dead one.
+  registry.link(frameId, link);
+  link.on("field.state", (state) => {
+    cvcContext.onFieldState(frameId, state);
+  });
+  const frame = registry.linked().find((linked) => linked.frameId === frameId);
+  if (frame) cvcContext.sendTo(frame);
+  const engine = engineHolder.get();
+  if (engine) sendView(link, engine.snapshot.getState());
+}
