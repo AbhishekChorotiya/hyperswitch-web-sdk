@@ -9,7 +9,7 @@
 5. **Sensitive data is local and short-lived.** Card input lives only in the secure field's component state. It is copied into a request during `collect` and dropped after the call.
 6. **Framework-agnostic.** Stores and machines are in `@openpurchase/core`, and UI frameworks only bind to them.
 
-These are the patterns of unidirectional data flow (Flux/Elm architecture) and statecharts (Harel). We use **XState v5** for flows and **Zustand** (`zustand/vanilla`) for readable data, both framework-agnostic ([26 §6](./26-tech-stack.md#6-state-xstate-for-flows-zustand-for-data)).
+These are the patterns of unidirectional data flow (Flux/Elm architecture) and statecharts (Harel). We use **XState v5** for the session lifecycle (payment flows are async functions that report into it, ADR-035) and **Zustand** (`zustand/vanilla`) for readable data, both framework-agnostic ([26 §6](./26-tech-stack.md#6-state-xstate-for-flows-zustand-for-data)).
 
 ## 2. Ownership
 
@@ -71,12 +71,14 @@ export function createSnapshotStore(initial: SessionSnapshot) {
 
 ### 4.1 Session ([25 §6](./25-headless-architecture.md#6-session-lifecycle-engine-state-machine))
 
-`created → loading → ready ⇄ busy → completed`, plus `failed`, `expired`, `destroyed`.
+`created → loading → ready ⇄ busy → completed`, `ready ⇄ refreshing`, plus `failed`, `expired`, `destroyed`. `refreshing` is internal (merchants see `ready`); a confirm or refresh can start only from `ready`, so they never overlap.
 
 - **Required for `ready`:** the client list (E1).
 - **Streamed:** SDK config (E2) and wallet tokens (E3).
 
 ### 4.2 Confirm
+
+The logical model of `runConfirm` and the next-action loop. They are built as async functions, not as a machine (ADR-035); only `flow.start` and `flow.end` / `flow.expired` reach the session machine.
 
 ```
 idle ─confirm─► validating ─✗─► failed(integration|validation)
@@ -106,7 +108,7 @@ pristine ─input─► editing ─blur─► touched
 
 ## 5. Data flows
 
-**Built so far (M1 step 1):** the machine accepts `list.refreshed` in `ready` only and `flow.expired` in `ready` too, so an expired secret seen on refresh (IR_08, IR_52) ends the session. `refresh()` while a flow or another refresh runs throws `flow_in_progress`; a failed refresh keeps the old list and resolves `{ error }`; a terminal status completes the session. The snapshot projection no longer skips list-only changes. Saved methods and their private data (wire payment method type, `requires_cvv`, guest flag, mandate flag) live on `PaymentMethodList` in the machine context. `retrievePayment(config)` is a separate engine export: one E5 call with `force_sync`, mapped like a confirm result, never cached.
+**Built so far (M1 step 1, refresh state added later):** a refresh moves the machine to `refreshing`, which alone accepts `list.refreshed`, `refresh.end` and the refresh's `flow.expired`, so an expired secret seen on refresh (IR_08, IR_52) ends the session; the expiry timer keeps running, and a refresh that outlives the expiry resolves `session_expired`. `refresh()` while a flow or another refresh runs throws `flow_in_progress`; a failed refresh keeps the old list and resolves `{ error }`; a terminal status completes the session. The snapshot projection no longer skips list-only changes. Saved methods and their private data (wire payment method type, `requires_cvv`, guest flag, mandate flag) live on `PaymentMethodList` in the machine context. `retrievePayment(config)` is a separate engine export: one E5 call with `force_sync`, mapped like a confirm result, never cached.
 
 ### 5.1 Boot
 

@@ -30,7 +30,7 @@ This SDK will be maintained for years, by many contributors and with AI coding a
 | Accessible UI components | **React Aria Components** (Adobe) | ~9M | Frames |
 | Styling | **Tailwind CSS v4** + **tailwind-variants** | ~195M / ~7.6M | Frames |
 | Design-token build | **Style Dictionary v5** (DTCG) | ~3.5M | Build |
-| Flow state (session, confirm, next action) | **XState v5** | ~9M | Core |
+| Flow state (session lifecycle; flows report into it, ADR-035) | **XState v5** | ~9M | Core |
 | App / UI state | **Zustand v5** (`zustand/vanilla` in core) | ~100M | Core, frames |
 | Forms | **TanStack Form** (`@tanstack/form-core` + `@tanstack/react-form`) | ~7.7M | Core, frames, RN |
 | Schema validation | **Zod v4** (`zod/mini` in the loader, which has a hard size limit) | ~470M | Core, loader, frames |
@@ -109,7 +109,8 @@ There are two kinds of state, and each gets the tool built for it:
 
 | Kind | Example | Tool |
 |---|---|---|
-| **Flows**: steps, async effects, timeouts, cancellation | session lifecycle, confirm, next action, wallet sheet, polling | **XState v5** state machines |
+| **Lifecycle**: states, events, timers | session lifecycle (refresh, flows, expiry); later wallet sheets | **XState v5** state machines |
+| **Flows**: steps, async effects, timeouts, cancellation | confirm, next action, polling | async functions with `Result`, `AbortSignal` and a deadline, reporting events into the session machine (ADR-035) |
 | **Data that components read** | snapshot projections in frames, selected payment method, layout state | **Zustand** stores |
 | **Local component state** | input focus, open/closed | React `useState` |
 

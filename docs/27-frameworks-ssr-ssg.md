@@ -44,7 +44,8 @@ const opPromise = loadOpenPurchase('pk_snd_…', { profileId: 'pro_…' });
 
 ```tsx
 'use client';
-import { OpProvider, PaymentSessionProvider, PaymentElement, usePaymentSession } from '@openpurchase/react';
+import { loadOpenPurchase } from '@openpurchase/js';
+import { OpProvider, PaymentSessionProvider, Card, usePaymentSession } from '@openpurchase/react';
 
 const opPromise = loadOpenPurchase(process.env.NEXT_PUBLIC_HYPERSWITCH_PUBLISHABLE_KEY!);
 
@@ -52,7 +53,7 @@ export function Checkout({ clientSecret }: { clientSecret: string }) {
   return (
     <OpProvider op={opPromise}>
       <PaymentSessionProvider options={{ clientSecret }} elementsOptions={{ appearance, locale: 'auto' }}>
-        <PaymentElement options={{ layout: 'tabs' }} fallbackHeight={320} />
+        <Card fallbackHeight={44} />
         <PayButton />
       </PaymentSessionProvider>
     </OpProvider>
@@ -62,12 +63,18 @@ export function Checkout({ clientSecret }: { clientSecret: string }) {
 function PayButton() {
   const { session, state } = usePaymentSession();   // state: 'loading' on the server and first client render
   return (
-    <button disabled={state !== 'ready'} onClick={() => session?.confirm()}>
+    <button disabled={state !== 'ready'} onClick={() => session?.confirm({ returnUrl: 'https://shop.example/return' })}>
       Pay
     </button>
   );
 }
 ```
+
+**Status (M1 step 4).** The snippet above builds today (`Card` replaces the payment element, which is M2). Built: `OpProvider`, `PaymentSessionProvider`, `Card`, `CardNumber`, `CardExpiry`, `CardCvc`, `CardholderName`, `useOpenPurchase`, `usePaymentSession`, `usePaymentMethods`. The rules below are the target; the gaps are:
+- `usePaymentSession().state` is read on init and on `paymentmethodschange` only. Core has no `statuschange` event and no `subscribe` / `getSnapshot` yet, so a state change by another actor does not re-render. Outcomes come from `ConfirmResult`, not from `state`.
+- No `PaymentElement`, `OpResourceHints` or element `update()`. A `CardCvc` `brand` change recreates the element; other option changes are not applied (use `key`). `elementsOptions` changes call `elements.update()`.
+- The server snapshot is a constant `loading`, but it is built with `useState` and effects, not `useSyncExternalStore` over the session.
+- `fallbackHeight` is a `min-height` on the element container for its whole life.
 
 **SSR rules in the React package:**
 - `useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)`. The binding adds one state, `'loading'`, for the time before `initPaymentSession` resolves; after that `state` mirrors `session.state` ([25 §6](./25-headless-architecture.md#6-session-lifecycle-engine-state-machine)). The server snapshot is a constant `{ state: 'loading' }`, and the first client render uses the same value, so hydration always matches.
@@ -144,5 +151,5 @@ Then use the API in [07](./07-merchant-api.md) directly.
 ## 9. Verification in CI
 
 - **Import smoke test** (`pnpm ssr:smoke`, [29 §9](./29-repository-build-and-toolchain.md#9-quality-tooling)): every published package is imported in Node 26 and 22.12, as ESM and CJS. No errors and no global access. An edge runtime (`workerd` / `edge-runtime`) is added with the framework bindings.
-- **Example apps** (in `examples/`) are built and run with Playwright on every release: Next.js App Router (SSR + static page), React Router v7 (SSR), Vite SPA, Nuxt, SvelteKit, Angular SSR, Astro (static), plain HTML.
+- **Example apps** (in `apps/example-*`; `example-nextjs` and `example-vite` exist, run by hand against the mock backend, no Playwright yet) are built and run with Playwright on every release: Next.js App Router (SSR + static page), React Router v7 (SSR), Vite SPA, Nuxt, SvelteKit, Angular SSR, Astro (static), plain HTML.
 - **Hydration check:** the React example runs with hydration error reporting turned on, and any hydration warning fails the job.

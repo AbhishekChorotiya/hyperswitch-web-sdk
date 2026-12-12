@@ -134,7 +134,7 @@ packages/
 └─ vue/ · angular/ · svelte/              merchant bindings (P1/P2)
 core/                                     git submodule → openpurchase-core (its tooling/ provides the ESLint, tsconfig and Vite presets)
 scripts/                                  ssr-smoke.js, check-catalog-sync.js, core-pin.js, setup-hooks.js
-examples/                                 next-app-router, react-router, vite-spa, nuxt, sveltekit, angular-ssr, astro, html
+apps/example-nextjs/ · apps/example-vite/ built (flat under apps/*, ADR-034); later examples: react-router, nuxt, sveltekit, angular-ssr, astro, html
 AGENTS.md                                 conventions for contributors and AI assistants (doc 26 §13)
 docs/                                     design docs
 ```

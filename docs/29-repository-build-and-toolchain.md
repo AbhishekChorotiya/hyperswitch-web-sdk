@@ -46,13 +46,14 @@ openpurchase-core/                        openpurchase-web/
 ├─ packages/                                 ├─ core/        git submodule → openpurchase-core
 │  ├─ core/        @openpurchase/core         ├─ apps/
 │  ├─ core-react/  @openpurchase/core-react   │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
-│  ├─ assets/      @openpurchase/assets       │  └─ playground/ demo merchant + mock backend
-│  └─ wire/        backend spec check         ├─ packages/
-├─ tooling/        tsconfig, ESLint config    │  ├─ js/         @openpurchase/js (npm)
-│                  + plugin, Vite presets     │  ├─ react/      @openpurchase/react (npm)
+│  ├─ assets/      @openpurchase/assets       │  ├─ playground/ demo merchant + mock backend
+│  └─ wire/        backend spec check         │  └─ example-nextjs/ · example-vite/
+├─ tooling/        tsconfig, ESLint config    ├─ packages/
+│                  + plugin, Vite presets     │  ├─ js/         @openpurchase/js (npm)
+│                                             │  ├─ react/      @openpurchase/react (npm)
 ├─ scripts/        contract manifest          │  └─ vue/ · angular/ · svelte/
-├─ fixtures/       shared backend fixtures,   ├─ examples/     next-app-router, react-router, vite-spa, nuxt, …
-│                  CAC conformance cases      ├─ scripts/      ssr-smoke.js, check-catalog-sync.js
+├─ fixtures/       shared backend fixtures,   ├─ scripts/      ssr-smoke.js, check-catalog-sync.js
+│                  CAC conformance cases      │
 ├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md  ├─ docs/         design docs (this folder)
 └─ pnpm-workspace.yaml · turbo.json · …       └─ pnpm-workspace.yaml (includes core/packages/*, core/tooling/*) · …
 ```
@@ -117,7 +118,7 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 
 ```yaml
 # web repo; core's own file lists packages/* and tooling/*
-packages: ['apps/*', 'packages/*', 'examples/*', 'core/packages/*', 'core/tooling/*']
+packages: ['apps/*', 'packages/*', 'core/packages/*', 'core/tooling/*']
 
 catalog:
   react: ^19.3.0
