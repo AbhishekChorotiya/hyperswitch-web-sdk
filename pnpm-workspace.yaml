@@ -58,6 +58,8 @@ catalog:
   style-dictionary: ^5.8.0
   tailwind-variants: ^4.1.0
   tailwindcss: ^4.3.5
+  # Minifies openpurchase.js (smaller than Vite's default oxc minifier; doc 15).
+  terser: ^5.51.4
   turbo: ^2.11.0
   # typescript-eslint and API Extractor need the TS 6 compiler API.
   typescript: ~6.0.3

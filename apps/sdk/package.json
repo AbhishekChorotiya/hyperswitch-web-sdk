@@ -47,6 +47,7 @@
     "size-limit": "catalog:",
     "storybook": "catalog:",
     "tailwindcss": "catalog:",
+    "terser": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
