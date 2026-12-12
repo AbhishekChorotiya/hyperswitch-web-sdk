@@ -85,7 +85,16 @@ export const hostToController = {
 } satisfies Messages;
 
 export const controllerToHost = {
-  requests: {},
+  requests: {
+    // The loader re-checks the URL and only accepts while a confirm is in flight.
+    "navigate.request": {
+      request: z.strictObject({
+        url: z.string().check(z.maxLength(8192)),
+        reason: z.enum(["redirect_to_url", "ddc_redirect"]),
+      }),
+      response: z.strictObject({ accepted: z.boolean() }),
+    },
+  },
   events: {
     "session.snapshot": sessionSnapshotSchema,
   },

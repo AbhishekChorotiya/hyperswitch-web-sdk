@@ -31,7 +31,10 @@
             Mock scenario
             <select name="scenario">
               <option value="cards">cards</option>
-              <option value="three-ds">three-ds</option>
+              <option value="three-ds">three-ds (redirect)</option>
+              <option value="ddc">ddc (if required)</option>
+              <option value="ddc-required">ddc-required (redirect after DDC)</option>
+              <option value="ddc-timeout">ddc-timeout (DDC never answers)</option>
               <option value="customer">customer (saved card)</option>
               <option value="eur">eur</option>
               <option value="succeeded">succeeded</option>
@@ -109,6 +112,7 @@
         <pre id="card-events" aria-live="polite"></pre>
         <pre id="confirm-result" aria-live="polite"></pre>
       </section>
+      <pre id="return-status" aria-live="polite"></pre>
       <pre id="output" aria-live="polite"></pre>
     </main>
     <script type="module" src="/src/main.ts"></script>

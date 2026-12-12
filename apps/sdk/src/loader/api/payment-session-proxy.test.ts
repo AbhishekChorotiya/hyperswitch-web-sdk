@@ -86,3 +86,58 @@ describe("session.confirm()", () => {
     await expect(session.confirm()).rejects.toMatchObject({ code: "session_destroyed" });
   });
 });
+
+describe("navigate.request", () => {
+  // `end()` is the controller's side of the link, which is who sends navigate.request.
+  const ask = (url: string): Promise<{ accepted: boolean }> =>
+    end().request("navigate.request", { url, reason: "redirect_to_url" });
+
+  it("accepts a valid url only while confirm is in flight, then navigates", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const session = await open();
+    let finish: (() => void) | undefined;
+    end().handle(
+      "session.confirm",
+      () =>
+        new Promise((resolve) => {
+          finish = () => {
+            resolve({ status: "succeeded", payment });
+          };
+        }),
+    );
+    const pending = session.confirm();
+    await vi.waitFor(() => {
+      expect(finish).toBeDefined();
+    });
+    await expect(ask("https://bank.example/3ds?x=1")).resolves.toEqual({ accepted: true });
+    await vi.waitFor(() => {
+      expect(assign).toHaveBeenCalledWith("https://bank.example/3ds?x=1");
+    });
+    finish?.();
+    await pending;
+    assign.mockClear();
+    await expect(ask("https://bank.example/again")).resolves.toEqual({ accepted: false });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bad url during confirm without navigating", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const session = await open();
+    end().handle("session.confirm", () => new Promise(() => undefined));
+    const controller = new AbortController();
+    void session.confirm({ signal: controller.signal }).catch(() => undefined);
+    for (const url of [
+      "javascript:alert(1)",
+      "https://u:p@bank.example/",
+      "http://bank.example/",
+    ]) {
+      await expect(ask(url)).resolves.toEqual({ accepted: false });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(assign).not.toHaveBeenCalled();
+    controller.abort();
+  });
+});

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type * as z from "zod/mini";
 
 import { controllerToElement } from "./controller-element.js";
-import { hostToController } from "./host-controller.js";
+import { controllerToHost, hostToController } from "./host-controller.js";
 import { elementToHost } from "./host-element.js";
 
 const collect = controllerToElement.requests["secure_input.collect"];
@@ -152,5 +152,34 @@ describe("host links never carry Sensitive", () => {
     type ConfirmResponse = NoSensitive<z.input<typeof confirm.response>>;
     const accepted: ConfirmResponse = { status: "succeeded", payment: payment as never };
     expect(accepted).toBeDefined();
+  });
+});
+
+describe("navigate.request", () => {
+  const navigate = controllerToHost.requests["navigate.request"];
+
+  it("accepts a url with a known reason and rejects extra keys, other reasons or huge urls", () => {
+    expect(
+      navigate.request.safeParse({ url: "https://b.example/x", reason: "redirect_to_url" }).success,
+    ).toBe(true);
+    expect(
+      navigate.request.safeParse({ url: "https://b.example/x", reason: "ddc_redirect" }).success,
+    ).toBe(true);
+    expect(
+      navigate.request.safeParse({ url: "https://b.example/x", reason: "other" }).success,
+    ).toBe(false);
+    expect(
+      navigate.request.safeParse({ url: "https://b.example/x", reason: "ddc_redirect", extra: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      navigate.request.safeParse({ url: "x".repeat(8193), reason: "ddc_redirect" }).success,
+    ).toBe(false);
+  });
+
+  it("answers with exactly { accepted: boolean }", () => {
+    expect(navigate.response.safeParse({ accepted: false }).success).toBe(true);
+    expect(navigate.response.safeParse({ accepted: "yes" }).success).toBe(false);
+    expect(navigate.response.safeParse({ accepted: true, url: "x" }).success).toBe(false);
   });
 });

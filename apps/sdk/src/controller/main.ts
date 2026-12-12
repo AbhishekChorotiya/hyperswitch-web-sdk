@@ -23,6 +23,7 @@ import {
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
 import { createSessionConfirmHandler } from "./handlers/session-confirm.js";
+import { createNextActionHost } from "./ports/next-action-host.js";
 import { createElementSecureInput } from "./providers/element-secure-input.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
@@ -118,7 +119,14 @@ function startController(boot: FrameBootParams): void {
         apiBaseUrl: request.apiBaseUrl,
         locale: request.locale,
         client: { version: __OP_VERSION__, source: "hyperswitch-web", platform: "web" },
-        ports: { http: createFetchHttp(), clock: browserClock, device: browserDevice },
+        ports: {
+          http: createFetchHttp(),
+          clock: browserClock,
+          device: browserDevice,
+          host: createNextActionHost({ link: host, clock: browserClock, logger, sdkOrigin }),
+        },
+        allowLocalHttp: __OP_ALLOW_LOCAL_API__,
+        sdkOrigin,
         nextId,
         logger,
         secureInput: createElementSecureInput({

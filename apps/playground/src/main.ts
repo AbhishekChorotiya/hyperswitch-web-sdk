@@ -14,6 +14,7 @@ const payButton = document.querySelector<HTMLButtonElement>("#pay");
 const cardEvents = document.querySelector<HTMLPreElement>("#card-events");
 const confirmResult = document.querySelector<HTMLPreElement>("#confirm-result");
 const sandboxNote = document.querySelector<HTMLSpanElement>("#sandbox-note");
+const returnStatus = document.querySelector<HTMLPreElement>("#return-status");
 const scenarioRow = document.querySelector<HTMLParagraphElement>("#scenario-row");
 
 let session: PaymentSession | undefined;
@@ -131,7 +132,10 @@ const pay = async (): Promise<void> => {
   if (payButton) payButton.disabled = true;
   showIn(confirmResult, "Confirming…");
   try {
-    const result = await session.confirm();
+    const pending = session.confirm();
+    // A redirect leaves the page without settling, so say so while the confirm is pending.
+    showIn(confirmResult, "Redirecting…");
+    const result = await pending;
     showIn(confirmResult, { status: result.status, error: result.error });
   } catch (error) {
     if (error instanceof IntegrationError) {
@@ -147,12 +151,27 @@ payButton?.addEventListener("click", () => {
   void pay();
 });
 
+const rememberConnection = (): void => {
+  try {
+    sessionStorage.setItem(
+      "playground.connection",
+      JSON.stringify({
+        publishableKey: value(sessionForm, "publishableKey"),
+        apiBaseUrl: value(sessionForm, "apiBaseUrl"),
+      }),
+    );
+  } catch {
+    // Storage blocked: the return flow falls back to the mock backend.
+  }
+};
+
 const startSession = async (): Promise<void> => {
   const apiBaseUrl = value(sessionForm, "apiBaseUrl");
   show("Loading…");
   teardownCard();
   session?.destroy();
 
+  rememberConnection();
   try {
     const op = await loadOpenPurchase(value(sessionForm, "publishableKey"), {
       sdkOrigin: import.meta.env.VITE_OP_SDK_ORIGIN,
@@ -187,3 +206,36 @@ destroyButton?.addEventListener("click", () => {
   session?.destroy();
   show({ state: session?.state });
 });
+
+// Back from a redirect: the backend appends the client secret, so a session reads the final status.
+const showReturnedPayment = async (clientSecret: string): Promise<void> => {
+  // The query carries the secret; drop it before anything else.
+  history.replaceState(null, "", location.pathname);
+  showIn(returnStatus, "Returned from the redirect, reading the payment…");
+  let connection: { publishableKey?: string; apiBaseUrl?: string } = {};
+  try {
+    connection = JSON.parse(
+      sessionStorage.getItem("playground.connection") ?? "{}",
+    ) as typeof connection;
+  } catch {
+    // No stored connection: use the mock backend.
+  }
+  try {
+    const mock = (await getBackends()).mock;
+    const publishableKey = connection.publishableKey ?? mock?.publishableKey ?? "";
+    const apiBaseUrl = connection.apiBaseUrl ?? mock?.apiBaseUrl;
+    const op = await loadOpenPurchase(publishableKey, {
+      sdkOrigin: import.meta.env.VITE_OP_SDK_ORIGIN,
+      version: import.meta.env.VITE_OP_SDK_VERSION,
+      ...(apiBaseUrl && { apiBaseUrl }),
+    });
+    const returned = await op?.initPaymentSession({ clientSecret });
+    showIn(returnStatus, { returned: { status: returned?.payment.status } });
+    returned?.destroy();
+  } catch (error) {
+    showIn(returnStatus, `Return failed: ${String(error)}`);
+  }
+};
+
+const returnedSecret = new URLSearchParams(location.search).get("payment_intent_client_secret");
+if (returnedSecret) void showReturnedPayment(returnedSecret);

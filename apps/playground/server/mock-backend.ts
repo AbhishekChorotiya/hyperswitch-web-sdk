@@ -12,6 +12,11 @@ export const MOCK_MERCHANT_ID = "merchant_mock_0001";
 export const MOCK_ORGANIZATION_ID = "org_mockOrganization01";
 
 const sdkOrigin = "http://localhost:9050";
+const playgroundOrigin = "http://localhost:5252";
+// Scenarios that reuse a recorded fixture and only differ in the confirm outcome.
+const ddcModes = ["ddc", "ddc-required", "ddc-timeout"];
+const fixtureOfScenario = (scenario: string): string =>
+  ddcModes.includes(scenario) ? "cards" : scenario;
 const fixtures = new URL("./fixtures/", import.meta.url);
 
 // Only the fields the mock and capture.ts read or change are typed.
@@ -51,6 +56,8 @@ interface Payment {
   readonly currency: string;
   readonly customerId: string | null;
   readonly expiresAt: number;
+  // The confirm body's return_url wins over the fixture's.
+  returnUrl?: string;
   // Set by a confirm; retrieve then reports the same outcome.
   confirmed?: Outcome;
 }
@@ -69,6 +76,7 @@ interface NewPayment {
   readonly currency?: string | undefined;
   readonly customerId?: string | undefined;
   readonly sessionExpiry?: number | undefined;
+  readonly returnUrl?: string | undefined;
 }
 
 const readJson = (path: string): unknown =>
@@ -114,8 +122,9 @@ function scenarioOf(name: string): Scenario {
 }
 
 function addPayment(input: NewPayment): Payment {
-  const recorded = scenarioOf(input.scenario).payment.body;
+  const recorded = scenarioOf(fixtureOfScenario(input.scenario)).payment.body;
   const payment: Payment = {
+    ...(input.returnUrl !== undefined && { returnUrl: input.returnUrl }),
     id: input.id,
     clientSecret: input.clientSecret,
     scenario: input.scenario,
@@ -195,16 +204,38 @@ function findPayment(
 
 // The scenario implies the confirm result: the `three-ds` one asks for a customer action.
 function outcomeOf(payment: Payment): Outcome {
-  if (payment.scenario !== "three-ds") return { status: "succeeded" };
-  return {
-    status: "requires_customer_action",
-    next_action: { type: "redirect_to_url", redirect_to_url: `${sdkOrigin}/mock-3ds` },
-  };
+  const pageQuery = `payment_id=${encodeURIComponent(payment.id)}`;
+  if (payment.scenario === "three-ds") {
+    return {
+      status: "requires_customer_action",
+      next_action: {
+        type: "redirect_to_url",
+        redirect_to_url: `${playgroundOrigin}/mock-3ds?${pageQuery}`,
+      },
+    };
+  }
+  if (ddcModes.includes(payment.scenario)) {
+    return {
+      status: "requires_customer_action",
+      next_action: {
+        type: "invoke_ddc",
+        ddc_data: {
+          iframe_url: `${playgroundOrigin}/mock-ddc?${pageQuery}&mode=${payment.scenario}`,
+          timeout_ms: 1000,
+        },
+      },
+    };
+  }
+  return { status: "succeeded" };
 }
 
 function withOutcome(recorded: Recorded, outcome: Outcome | undefined): Recorded {
   if (outcome === undefined || recorded.status !== 200) return recorded;
-  return { status: recorded.status, body: { ...recorded.body, ...outcome } };
+  const body: Body = { ...recorded.body, ...outcome };
+  // The payment-methods response carries the payment's status in intent_data, which a returning session reads.
+  if (recorded.body.intent_data)
+    body.intent_data = { ...recorded.body.intent_data, status: outcome.status };
+  return { status: recorded.status, body };
 }
 
 function send(res: Response, payment: Payment | undefined, call: keyof Scenario): void {
@@ -212,7 +243,10 @@ function send(res: Response, payment: Payment | undefined, call: keyof Scenario)
   const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
   const { status, body } = isExpired
     ? expired
-    : withOutcome(respond(scenarioOf(payment.scenario)[call], payment), payment.confirmed);
+    : withOutcome(
+        respond(scenarioOf(fixtureOfScenario(payment.scenario))[call], payment),
+        payment.confirmed,
+      );
   res.status(status).json(body);
 }
 
@@ -240,6 +274,7 @@ interface CreatePaymentBody {
   currency?: string;
   customer_id?: string;
   session_expiry?: number;
+  return_url?: string;
   metadata?: { mock_scenario?: string };
 }
 
@@ -254,6 +289,7 @@ router.post("/payments", (req, res) => {
     currency,
     customer_id: customerId,
     session_expiry: sessionExpiry,
+    return_url: returnUrl,
     metadata,
   } = (req.body ?? {}) as CreatePaymentBody;
   if (amount === undefined) {
@@ -267,8 +303,8 @@ router.post("/payments", (req, res) => {
   const requested = metadata?.mock_scenario ?? "cards";
   const isExpired = requested === "expired";
   const scenario = isExpired ? "cards" : requested;
-  if (!scenarios.has(scenario)) {
-    const names = [...scenarios.keys(), "expired"].join(", ");
+  if (!scenarios.has(scenario) && !ddcModes.includes(scenario)) {
+    const names = [...scenarios.keys(), ...ddcModes, "expired"].join(", ");
     fail(res, 422, "IR_06", `mock_scenario must be one of: ${names}`);
     return;
   }
@@ -282,8 +318,9 @@ router.post("/payments", (req, res) => {
     currency,
     customerId,
     sessionExpiry,
+    returnUrl,
   });
-  res.json(respond(scenarioOf(scenario).payment, payment).body);
+  res.json(respond(scenarioOf(fixtureOfScenario(scenario)).payment, payment).body);
 });
 
 interface SessionTokensBody {
@@ -315,6 +352,7 @@ interface ConfirmBody {
   client_secret?: string;
   payment_method?: string;
   payment_method_data?: { card?: unknown };
+  return_url?: unknown;
 }
 
 // Card payments only. The body is checked for shape; card values are never read or logged.
@@ -323,6 +361,7 @@ router.post("/payments/:id/confirm", (req, res) => {
     client_secret: clientSecret,
     payment_method: method,
     payment_method_data: data,
+    return_url: returnUrl,
   } = (req.body ?? {}) as ConfirmBody;
   const payment = findPayment(req, res, req.params.id, clientSecret);
   if (payment === undefined) return;
@@ -331,12 +370,68 @@ router.post("/payments/:id/confirm", (req, res) => {
     return;
   }
   const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
+  if (typeof returnUrl === "string") payment.returnUrl = returnUrl;
   if (!isExpired) payment.confirmed = outcomeOf(payment);
   send(res, payment, "payment");
 });
 
 router.get("/payments/:id", (req, res) => {
   send(res, findPayment(req, res, req.params.id, req.query["client_secret"]), "payment");
+});
+
+// SECURITY: the mock pages only trust the payment id; where to go back to is what the confirm stored.
+function returnTarget(payment: Payment, status: string): URL | undefined {
+  const url = URL.parse(payment.returnUrl ?? `${playgroundOrigin}/`);
+  if (url?.protocol !== "https:" && url?.protocol !== "http:") return undefined;
+  url.searchParams.set("payment_id", payment.id);
+  url.searchParams.set("status", status);
+  url.searchParams.set("payment_intent_client_secret", payment.clientSecret);
+  return url;
+}
+
+function mockPayment(req: Request, res: Response, scenarios: string[]): Payment | undefined {
+  const id = req.query["payment_id"];
+  const payment = typeof id === "string" ? payments.get(id) : undefined;
+  if (payment === undefined || !scenarios.includes(payment.scenario)) {
+    res.status(404).type("text").send("Unknown payment");
+    return undefined;
+  }
+  return payment;
+}
+
+router.get("/mock-3ds", (req, res) => {
+  const payment = mockPayment(req, res, ["three-ds"]);
+  if (payment === undefined) return;
+  payment.confirmed = { status: "succeeded" };
+  const target = returnTarget(payment, "succeeded");
+  if (target === undefined) res.status(400).type("text").send("Invalid return_url");
+  else res.redirect(target.href);
+});
+
+// Mimics the backend's DDC page: it posts the redirect message to its parent with "*", like the real one.
+router.get("/mock-ddc", (req, res) => {
+  const payment = mockPayment(req, res, ddcModes);
+  if (payment === undefined) return;
+  const target = returnTarget(payment, "succeeded");
+  if (target === undefined) {
+    res.status(400).type("text").send("Invalid return_url");
+    return;
+  }
+  if (payment.scenario === "ddc-timeout") {
+    res.type("html").send("<!doctype html><title>mock ddc</title><p>DDC never answers.</p>");
+    return;
+  }
+  payment.confirmed = { status: "succeeded" };
+  const redirectMode = payment.scenario === "ddc-required" ? "required" : "if_required";
+  const message = {
+    next_action: { type: "redirect_to_url", url: target.href, redirect_mode: redirectMode },
+  };
+  const json = JSON.stringify(message).replaceAll("<", "\\u003c");
+  res
+    .type("html")
+    .send(
+      `<!doctype html><title>mock ddc</title><script>parent.postMessage(${json}, "*");</script>`,
+    );
 });
 
 router.use(backendPaths, (req, res) => {

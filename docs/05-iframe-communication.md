@@ -101,7 +101,7 @@ A hello for a frame that has not been announced yet is refused (its port is clos
 
 ### 4.3 Foreign windows
 
-Added with redirect / 3DS (M1).
+Implemented in `apps/sdk/src/shared/protocol/foreign-window.ts` for the DDC frame (the controller's `createNextActionHost`); the redirect-page `openurl_if_required` and `poll_status` messages are not handled yet.
 
 ```ts
 // SECURITY: only the exact nested window and origin(s) are accepted.
@@ -109,7 +109,10 @@ listenToForeignWindow({
   source: nestedFrame.contentWindow,
   origins: [apiOrigin],            // or the exact ACS / DDC origin
   schema: BackendRedirectMessageSchema,
+  maxBytes,                        // size cap
   signal,                          // flow AbortSignal
+  onMessage,
+  onReject,                        // reason only: source | origin | size | schema
 });
 ```
 
@@ -119,7 +122,7 @@ listenToForeignWindow({
 - `{ poll_status: { poll_id, frequency, delay_in_secs, return_url_with_query_params } }` (`frequency` and `delay_in_secs` arrive as **numeric strings**: the page renders them quoted)
 - `next_action.redirect_mode` is `"required"` or `"if_required"`.
 
-The SDK accepts them only from the nested frame it created and only from the API origin. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
+One module-level `message` listener serves all entries (added on the first, removed on the last). Each entry checks the exact `source`, the exact `origins`, size, schema and its AbortSignal; the first valid message wins. Rejections are reported by reason, never with `event.data`. The DDC message schema is a strict outer `{ next_action }` with an inner loose object reading only `type: 'redirect_to_url'`, `url` (≤ 4096) and `redirect_mode`. The SDK accepts them only from the nested frame it created and only from the API origin. Every URL inside goes through the URL policy ([09 §7](./09-security-and-privacy.md#7-url-policy)). Backend ask B1: post to the exact SDK origin instead of `'*'`.
 
 ## 5. Message envelope
 
@@ -181,7 +184,7 @@ Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expec
 | `frame.expect` | L→C | `{ frameId, elementType }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'` today. The controller takes the element type only from here, never from the element's hello. Overlay frames are not announced this way yet |
 | `frame.gone` | L→C | `{ frameId }` (event) |
 | `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
-| `navigate.request` | C→L | `{ url, reason }` (the loader re-checks the URL policy) |
+| `navigate.request` | C→L | Implemented. Request `{ url ≤ 8192, reason: 'redirect_to_url' \| 'ddc_redirect' }` → `{ accepted }`. The loader re-checks the URL policy and accepts only while a `confirm()` is in flight |
 | `overlay.request` / `overlay.release` | C→L | `{ view }` |
 | `session.event` | C→L | `statuschange`, `paymentmethodschange`, `expire`, `error` |
 
@@ -235,12 +238,13 @@ Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expec
 
 | Frame | `sandbox` | `allow` | Other |
 |---|---|---|---|
-| Controller | `allow-scripts allow-same-origin` | – | `name="op-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
+| Controller | `allow-scripts allow-same-origin allow-forms` | – | `name="op-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
 | Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"` |
 | Overlay | same as element | `payment; clipboard-write` | Popover API (`popover="manual"`) when supported, else `position: fixed` at max z-index |
-| Nested ACS/DDC/PSP | inherits overlay sandbox | – | `referrerpolicy="no-referrer"` |
+| Nested ACS/DDC/PSP | inherits overlay sandbox (not yet implemented for ACS/PSP) | – | `referrerpolicy="no-referrer"` |
+| Nested DDC (implemented) | `allow-scripts allow-same-origin allow-forms`, nested in the **controller** (no overlay yet) | – | `referrerpolicy="no-referrer"`, `aria-hidden`, `tabindex=-1`, empty `title`, hidden |
 
-`allow-same-origin` keeps the real SDK origin. Without it the origin is opaque `null`, which breaks origin checks. `allow-top-navigation` is **never** granted; only the loader navigates the top window.
+`allow-same-origin` keeps the real SDK origin. Without it the origin is opaque `null`, which breaks origin checks. `allow-top-navigation` is **never** granted; only the loader navigates the top window. The controller sandbox gains `allow-forms` only because the nested DDC frame auto-submits a form; popups and top navigation are never granted (a security deviation from the earlier table).
 
 ## 9. Lifecycle
 

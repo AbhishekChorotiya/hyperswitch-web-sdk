@@ -16,6 +16,7 @@ import type { SessionSnapshot } from "@openpurchase/core/session";
 import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 import { createElementFrame } from "../frames/create-element-frame.js";
+import { isNavigableUrl, navigatePage } from "../navigation/navigate.js";
 import { createElements } from "./elements.js";
 
 export type ControllerLink = ReturnType<typeof createControllerLink>;
@@ -46,6 +47,20 @@ export async function initPaymentSession(
     throw toPublicError(error);
   }
   const link = createControllerLink(frame.port);
+  let confirmsInFlight = 0;
+  // SECURITY: the controller may only move the page while the merchant's confirm() is waiting; the loader re-checks the URL.
+  link.handle("navigate.request", ({ url }) => {
+    const target =
+      confirmsInFlight > 0
+        ? isNavigableUrl(url, { isLocalHttpAllowed: __OP_ALLOW_LOCAL_API__ })
+        : undefined;
+    if (!target) return { accepted: false };
+    // Later than the reply, so the controller hears `accepted` before the page unloads.
+    setTimeout(() => {
+      navigatePage(target);
+    }, 0);
+    return { accepted: true };
+  });
   let snapshot: SessionSnapshot;
   try {
     snapshot = await link.request(
@@ -94,6 +109,7 @@ export async function initPaymentSession(
         throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
       }
       const { returnUrl, signal } = params ?? {};
+      confirmsInFlight += 1;
       try {
         // The signal only stops this wait; it is never sent to the controller.
         return await link.request("session.confirm", returnUrl === undefined ? {} : { returnUrl }, {
@@ -116,6 +132,8 @@ export async function initPaymentSession(
           };
         }
         throw toPublicError(error);
+      } finally {
+        confirmsInFlight -= 1;
       }
     },
     destroy() {

@@ -9,6 +9,7 @@ export {
   connectToController,
   HandshakeError,
 } from "./protocol/handshake.js";
+export { type ForeignRejection, listenToForeignWindow } from "./protocol/foreign-window.js";
 export {
   createControllerLink,
   createControllerSiblingLink,

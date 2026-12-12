@@ -38,11 +38,11 @@ Source: `NextActionData` in `api_models/src/payments.rs`, tagged by `type`.
 
 | `type` | Payload | View | Engine plan |
 |---|---|---|---|
-| `redirect_to_url` | `redirect_to_url` | `redirect { target: 'page' }`, or `{ target: 'frame' }` when `is_iframe_redirection_enabled` | page: navigate (the promise does not settle). Frame: listen for backend messages (§6.2) → reconcile |
+| `redirect_to_url` | `redirect_to_url` | `redirect { target: 'page' }` (always; the frame target is not implemented, §6.2) | Implemented. Navigate the page (§6.1). The promise does not settle normally; a 30 s fallback returns `unknown` if the page is still alive |
 | `redirect_inside_popup` | `popup_url`, `redirect_response_url` | `popup` (behind a gate button for user activation) | watch the popup and poll the payment → reconcile |
 | `three_ds_invoke` | `three_ds_data` | `three_ds_challenge` (only when challenged) | §5 |
 | `invoke_hidden_iframe` | `iframe_data { three_ds_method_url, three_ds_method_data_submission, three_ds_method_data?, method_key, directory_server_id, message_version? }` | none (hidden) | 3DS method in a hidden frame → `POST complete_authorize { threeds_method_comp_ind }` → new response |
-| `invoke_ddc` | `ddc_data { iframe_url, timeout_ms? }` | none (hidden) | Hidden frame. Wait for the backend message `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`. `if_required` → reconcile, else navigate |
+| `invoke_ddc` | `ddc_data { iframe_url, timeout_ms? }` | none (hidden) | Implemented. Hidden frame nested in the controller (§4). Wait for the backend message `{ next_action: { type: 'redirect_to_url', url, redirect_mode } }`. `if_required`, timeout or frame error → bounded poll (§4); `required` with a URL that passes the check → navigate (`ddc_redirect`) |
 | `display_bank_transfer_information` | `bank_transfer_steps_and_charges_details` | `bank_transfer` | Resolve when the view is done or dismissed; result status as returned (pending payment) |
 | `display_voucher_information` | `voucher_details` | `voucher` | same |
 | `qr_code_information` | `image_data_url?`, `qr_code_url?`, `display_to_timestamp?`, `display_text?`, `border_color?` | `qr_code` | poll the payment until terminal or expiry |
@@ -53,9 +53,9 @@ Source: `NextActionData` in `api_models/src/payments.rs`, tagged by `type`.
 | `third_party_sdk_session_token` | `session_token` | none | wallet provider continuation (delayed Apple Pay / Google Pay token) → confirm again |
 | `invoke_sdk_client` | `next_action_data { next_action, order_id? }` | none | the PayPal provider receives `order_id` → approval → confirm |
 | `collect_otp` | `consent_data_required` | – | `unsupported` (no client submit endpoint; B3) |
-| unknown | – | – | reconcile once; if still `requires_customer_action` → `next_action_unsupported` |
+| any type not implemented, and unknown types | – | – | **Deviation:** fails immediately with `failed` + `next_action_unsupported`; no reconcile first (the plan was "reconcile once"). Only `redirect_to_url` and `invoke_ddc` are implemented today |
 
-Each resolver lives in `core/next-action/resolvers/<type>.ts` as `{ type, schema, resolve(payload, session): NextActionPlan }`. The registry is typed with `satisfies Record<NextActionType, Resolver>`, so a missing resolver fails the build.
+Implemented resolvers live in `core/packages/core/src/session/next-action/resolve.ts` (hop loop in `run-next-actions.ts`). The registry is typed `satisfies Record<NextActionTypeWire, Resolver>`, with an explicit `unsupported` stub for each of the 13 other types, so a missing entry fails the build. `NextActionTypeWire` is hand-written in `api/wire/payments.ts` and is not yet checked against the spec's `NextActionData['type']`. A missing `next_action` on an action-required status is `unsupported`; a known type with a bad payload is `failed` + `api_unexpected_response`. The hop cap is 5 (`next_action_loop_exceeded`), and the whole confirm has a 100 s deadline (below the loader's 120 s) that returns `unknown` + `payment_outcome_unknown`. The DDC `timeout_ms` is clamped to 1 s to 15 s (default 10 s). The effective `returnUrl` is validated before the confirm request; an invalid one throws `IntegrationError('return_url_invalid')`.
 
 ## 4. Poll policies
 
@@ -64,7 +64,8 @@ Each resolver lives in `core/next-action/resolvers/<type>.ts` as `{ type, schema
 | External 3DS | `three_ds_data.poll_config { delay_in_secs, frequency }` | `GET /poll/status/{poll_id}` every `delay_in_secs`, `frequency` times → then retrieve (`force_sync=true`) |
 | Wait / UPI | `poll_config` | retrieve every `delay_in_secs` until `display_to_timestamp` (cap 15 min) |
 | QR | – | retrieve every 3 s until `display_to_timestamp` (cap 15 min) |
-| After an iframe redirect or popup | – | 1 s with ×1.5 backoff, 8 attempts, the last with `force_sync=true` |
+| After DDC (`if_required` message, timeout, frame error, or a `required` message whose URL fails the check) | – | 1 s with ×1.5 backoff, 8 attempts, the last with `force_sync=true`. Stops when the status leaves `requires_customer_action`. The same `invoke_ddc` is not re-run; a new next action continues the hop loop; still action-required after 8 attempts → `unknown` + `payment_outcome_unknown` |
+| After an iframe redirect or popup | – | same (not implemented yet) |
 | After a confirm network error | – | 1 s with ×2 backoff, 5 attempts |
 
 - Polling **pauses while the page is hidden** (`VisibilityPort`) and checks immediately when it becomes visible again.
@@ -102,9 +103,11 @@ The flow follows **EMV 3-D Secure Protocol 2.x**, browser channel:
 
 ### 6.1 Page redirect (default)
 
-The engine emits `navigate.request`. The loader re-checks the URL, flushes telemetry and navigates the top window. The `confirm()` promise does not settle. On `returnUrl` the merchant calls `op.retrievePayment({ clientSecret })`, or (better) checks on its server.
+The engine flushes telemetry (`isUnloading`), then the host sends `navigate.request` `{ url, reason: 'redirect_to_url' | 'ddc_redirect' }` (5 s timeout; an RPC error counts as refused). The loader re-checks the URL (`loader/navigation/navigate.ts`, the only caller of `location.assign`), accepts only while a `confirm()` is in flight, replies `{ accepted }` and navigates the top window from a `setTimeout(0)` so the reply goes out first. The engine navigates to the normalized `url.href`. A refused navigation returns `failed` + `next_action_unsupported`. After an accepted navigation the `confirm()` promise does not settle normally: a 30 s fallback on the injected clock ends the flow with `unknown` + `payment_outcome_unknown` if the page is still alive. Telemetry logs the reason only, never a URL or query string. On `returnUrl` the merchant calls `op.retrievePayment({ clientSecret })`, or (better) checks on its server.
 
 ### 6.2 Frame redirect (`is_iframe_redirection_enabled`, set by the merchant server)
+
+**Not implemented.** Every `redirect_to_url` is a page redirect, whatever the flag says. The design below is the plan for later.
 
 The page loads in a nested frame in the overlay. Backend completion messages (`openurl_if_required`, `poll_status`) are accepted only from that frame and the API origin. Then the engine reconciles.
 

@@ -50,7 +50,19 @@ sandbox responses, recorded by `server/capture.ts`.
 | `POST /payments/{id}/confirm` (`client_secret` in body)         | `api-key: <MOCK_PUBLISHABLE_KEY>` | E4 confirmed payment  |
 
 Confirm needs `payment_method: card` and a card object (never read or logged). It gives `succeeded`, or
-`requires_customer_action` for `three-ds`; retrieve then reflects it.
+`requires_customer_action` with a `next_action` for `three-ds` and the `ddc*` scenarios; retrieve then
+reflects it. The confirm body's `return_url` is stored on the payment.
+
+| Scenario       | `next_action`                                                      | Page                                                                                    |
+| -------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `three-ds`     | `redirect_to_url` to `/mock-3ds?payment_id=`                       | marks the payment `succeeded`, redirects to the stored return URL with the result       |
+| `ddc`          | `invoke_ddc`, `/mock-ddc?payment_id=&mode=ddc`, `timeout_ms: 1000` | posts a `redirect_mode: if_required` message to its parent; payment becomes `succeeded` |
+| `ddc-required` | same, `mode=ddc-required`                                          | posts a `required` message (return URL plus result params); payment becomes `succeeded` |
+| `ddc-timeout`  | same, `mode=ddc-timeout`                                           | posts nothing; the payment stays `requires_customer_action`                             |
+
+The mock pages look the payment up by `payment_id` and only ever redirect to the return URL stored by
+the confirm, never to a query parameter. After a redirect the page finds
+`payment_intent_client_secret` in its query, starts a session, shows the status and strips the query.
 
 The keys are exported from `mock-backend.ts`. CORS allows the SDK origin `http://localhost:9050`.
 
@@ -62,6 +74,7 @@ amount, currency and customer replace the recorded ones (top level and `intent_d
 | ----------------- | ------------------------------- | -------------------------------------------------- |
 | `cards` (default) | USD, `no_three_ds`              | 26 methods; Google Pay, Apple Pay, PayPal sessions |
 | `three-ds`        | USD, `three_ds`                 | same methods, `authentication_type: three_ds`      |
+| `ddc*`            | `cards`                         | `ddc`, `ddc-required`, `ddc-timeout`: see above    |
 | `customer`        | USD, customer with a saved card | one saved Visa 4242                                |
 | `eur`             | EUR                             | 40 methods; its own SDK config                     |
 | `succeeded`       | confirmed with a test card      | status `succeeded`; session tokens → `IR_16`       |

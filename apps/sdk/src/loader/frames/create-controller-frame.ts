@@ -24,7 +24,8 @@ export async function createControllerFrame(
   iframe.name = `op-ctl-${controllerId}`;
   iframe.title = "OpenPurchase";
   // SECURITY: no top navigation and no popups for the controller; it never renders UI.
-  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+  // `allow-forms` is inherited by the nested device-data-collection frame, whose page submits a form.
+  iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
   iframe.referrerPolicy = "origin";
   iframe.tabIndex = -1;
   iframe.setAttribute("aria-hidden", "true");

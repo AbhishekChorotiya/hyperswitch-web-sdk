@@ -89,11 +89,11 @@ All URLs pass `core/lib/url-policy.ts`:
 | Use | Rule |
 |---|---|
 | `returnUrl` (merchant or server default) | Valid URL. `https:`; `http:` only for `localhost` / `127.0.0.1`. Custom app schemes only if listed in `OpenPurchase` option `allowedAppSchemes` (webviews). No credentials. ≤ 2048 characters. |
-| `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials. Logged as origin only. |
-| URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment. |
+| `redirect_to_url`, popup URL, ACS URL, DDC URL, 3DS method URL, voucher/QR URLs (backend) | `https:` only, no credentials, ≤ 8192 characters, judged on the parsed `URL` protocol (never a raw prefix). The SDK origin is rejected (`redirect_to_url`, DDC `iframe_url`). Dev builds only (`allowLocalHttp`): `http://localhost` / `127.0.0.1` for the playground mock. Navigation uses the normalized `href`. Never logged as a URL or query string. |
+| URLs in backend redirect-page messages (`openurl_if_required`, `return_url_with_query_params`, DDC redirect) | Must equal the effective `returnUrl` plus only the query params `payment_id`, `status`, `payment_intent_client_secret`. Same scheme, host, path and fragment; every `returnUrl` query pair preserved; no duplicates; ≤ 4096 characters (DDC message). Implemented as `redirectModeHref` for the DDC message. |
 | Font sources | `https:` on an allowlisted host |
 
-Top-level navigation is done only by the loader, after it re-runs the policy.
+Top-level navigation is done only by the loader, after it re-runs a small inline policy (https, or http localhost when the build allows local API; no credentials; ≤ 8192). The loader does not reject the SDK origin; core and the controller do.
 
 ## 8. Secrets and builds
 
