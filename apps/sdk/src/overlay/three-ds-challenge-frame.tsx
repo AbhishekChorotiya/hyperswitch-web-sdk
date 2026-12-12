@@ -1,19 +1,18 @@
 // The 3DS challenge: a nested frame that receives the creq through an auto-posted form.
-import type { BackendMessage, NextActionView } from "@openpurchase/core/ports";
+import type { NextActionView } from "@openpurchase/core/ports";
 import { revealSensitive } from "@openpurchase/core/lib";
 
 import { useMessage } from "../shared/i18n/index.js";
-import { NestedFrame } from "./nested-frame.jsx";
+import { type FrameViewProps, NestedFrame } from "./nested-frame.jsx";
 import { postFormToFrame } from "./post-form.js";
 
 type ChallengeView = Extract<NextActionView, { type: "three_ds_challenge" }>;
 
-export function ThreeDsChallengeFrame(props: {
-  view: ChallengeView;
-  onMessage: (message: BackendMessage) => void;
-  onLoadRefused: () => void;
-}) {
-  const { view, onMessage, onLoadRefused } = props;
+export function ThreeDsChallengeFrame({
+  view,
+  onMessage,
+  onLoadRefused,
+}: FrameViewProps<ChallengeView>) {
   const text = useMessage();
   const { url, fieldName, value } = view.request;
   return (

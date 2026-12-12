@@ -6,6 +6,14 @@ export function isFrameUrl(url: string): boolean {
   return frameUrlRejection(url, location.origin) === undefined;
 }
 
+/** Navigates the frame to `url`; false when the URL is refused. */
+export function navigateFrameTo(frame: HTMLIFrameElement, url: string): boolean {
+  // SECURITY: http(s) only; the engine already applied the URL policy.
+  if (!isFrameUrl(url)) return false;
+  frame.src = url;
+  return true;
+}
+
 /** POSTs `{ [fieldName]: value }` to `url` in the frame called `target`; false when the URL is refused. */
 export function postFormToFrame(options: {
   url: string;

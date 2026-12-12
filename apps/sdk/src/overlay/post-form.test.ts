@@ -2,7 +2,7 @@
 // Tests the frame URL check and the DOM-built POST form.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isFrameUrl, postFormToFrame } from "./post-form.js";
+import { isFrameUrl, navigateFrameTo, postFormToFrame } from "./post-form.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -58,5 +58,19 @@ describe("postFormToFrame", () => {
     ).toBe(false);
     expect(submit).not.toHaveBeenCalled();
     expect(document.querySelector("form")).toBeNull();
+  });
+});
+
+describe("navigateFrameTo", () => {
+  it("sets the frame source for an http(s) URL and refuses a script URL", () => {
+    const frame = document.createElement("iframe");
+    const load = vi
+      .spyOn(HTMLIFrameElement.prototype, "src", "set")
+      .mockImplementation(() => undefined);
+    expect(navigateFrameTo(frame, "https://acs.example.test/page")).toBe(true);
+    expect(load).toHaveBeenCalledWith("https://acs.example.test/page");
+    load.mockClear();
+    expect(navigateFrameTo(frame, "javascript:alert(1)")).toBe(false);
+    expect(load).not.toHaveBeenCalled();
   });
 });

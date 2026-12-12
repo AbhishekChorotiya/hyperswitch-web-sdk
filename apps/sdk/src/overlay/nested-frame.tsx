@@ -19,6 +19,13 @@ export interface NestedFrameProps {
   readonly onLoadRefused: () => void;
 }
 
+/** What the overlay hands a frame view: the backend message it waits for, and the refusal path. */
+export interface FrameViewProps<View> {
+  readonly view: View;
+  readonly onMessage: (message: BackendMessage) => void;
+  readonly onLoadRefused: () => void;
+}
+
 export function NestedFrame({ title, origins, load, onMessage, onLoadRefused }: NestedFrameProps) {
   const [frameName] = useState(() => `op-nf-${randomHex(8)}`);
   const ref = useRef<HTMLIFrameElement>(null);
