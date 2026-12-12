@@ -28,7 +28,8 @@ for (const dir of packageDirs) {
       if (typeof relativePath !== "string") throw new Error(`no ${format} entry in "exports"`);
       const file = join(dir, relativePath);
       if (!existsSync(file)) throw new Error(`${relativePath} is missing; run \`pnpm build\``);
-      await checkModule(await withoutBrowserGlobals(() => load(file)));
+      const module = await withoutBrowserGlobals(() => load(file));
+      await checkPackage(pkg.name, dir, module);
       console.log(`ok   ${label}`);
     } catch (error) {
       failures.push(label);
@@ -73,7 +74,17 @@ async function withoutBrowserGlobals(load) {
   }
 }
 
-async function checkModule(module) {
+async function checkPackage(name, dir, module) {
+  if (name === "@openpurchase/js") return checkJs(module);
+  if (name === "@openpurchase/react") {
+    // Resolve react and react-dom from the react package dir, so the root needs no react dependency.
+    const { check } = await import(pathToFileURL(join(dir, "scripts", "ssr-check.js")).href);
+    return check(module, { require: createRequire(join(dir, "package.json")) });
+  }
+  throw new Error(`no SSR check is defined for ${name}; add one to scripts/ssr-smoke.js`);
+}
+
+async function checkJs(module) {
   for (const name of ["loadOpenPurchase", "IntegrationError", "isOpError"]) {
     if (typeof module[name] !== "function") throw new Error(`\`${name}\` is not exported`);
   }

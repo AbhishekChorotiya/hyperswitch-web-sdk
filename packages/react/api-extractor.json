@@ -1,0 +1,28 @@
+// Configures API Extractor: the public API report (etc/react.api.md) and the .d.ts roll-up.
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+  "mainEntryPointFilePath": "<projectFolder>/dist/index.d.ts",
+  "compiler": { "tsconfigFilePath": "<projectFolder>/tsconfig.api.json" },
+  // `@openpurchase/js` and `react` are peers: their types stay imports, nothing is inlined.
+  "bundledPackages": [],
+  "apiReport": {
+    "enabled": true,
+    "reportFileName": "<unscopedPackageName>.api.md",
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/node_modules/.cache/api-extractor/"
+  },
+  "dtsRollup": {
+    "enabled": true,
+    "untrimmedFilePath": "<projectFolder>/dist/react.d.ts"
+  },
+  "docModel": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "default": { "logLevel": "warning" },
+      "ae-missing-release-tag": { "logLevel": "none" },
+      // Every type a merchant can see must be exported.
+      "ae-forgotten-export": { "logLevel": "error", "addToApiReportFile": false }
+    }
+  }
+}

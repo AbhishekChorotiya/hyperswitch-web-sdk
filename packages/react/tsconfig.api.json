@@ -1,0 +1,4 @@
+// API Extractor's view of the build: the declarations `tsc -b tsconfig.build.json` emitted.
+{
+  "extends": "./tsconfig.build.json"
+}

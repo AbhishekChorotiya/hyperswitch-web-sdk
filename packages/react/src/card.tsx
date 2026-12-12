@@ -1,0 +1,34 @@
+"use client";
+
+import type { CardElement, CardElementChangeEvent, CardElementOptions } from "@openpurchase/js";
+import type { CSSProperties, ReactElement, Ref } from "react";
+
+import { SecureElement } from "./secure-element.js";
+
+/**
+ * Props of {@link Card}.
+ * @since 0.1.0
+ */
+export interface CardProps {
+  /** Options at creation. A later change is not applied: give the component a `key` to recreate it. */
+  readonly options?: CardElementOptions | undefined;
+  /** Fires once the field is interactive. */
+  readonly onReady?: (() => void) | undefined;
+  /** Fires when the customer edits the field; the payload is core's, never card data. */
+  readonly onChange?: ((event: CardElementChangeEvent) => void) | undefined;
+  /** Receives the element handle once mounted (object or callback ref). */
+  readonly ref?: Ref<CardElement> | undefined;
+  readonly className?: string | undefined;
+  readonly style?: CSSProperties | undefined;
+  /** Minimum height in px of the container, so the page does not shift when the field appears. */
+  readonly fallbackHeight?: number | undefined;
+}
+
+/**
+ * The combined card number, expiry and security code field.
+ * Must be inside a `PaymentSessionProvider`.
+ * @since 0.1.0
+ */
+export function Card(props: CardProps): ReactElement {
+  return <SecureElement<CardElement> type="card" {...props} />;
+}

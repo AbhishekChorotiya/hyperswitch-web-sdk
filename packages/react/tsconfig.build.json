@@ -1,0 +1,15 @@
+// Build config: emits declarations for dist, excluding tests.
+{
+  "extends": "@repo/tsconfig/library.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    // DOM types for React's prop types; the code itself never touches `window` or `document` (SSR-safe).
+    "lib": ["es2022", "dom"]
+  },
+  "exclude": [
+    "${configDir}/src/**/*.test.ts",
+    "${configDir}/src/**/*.test.tsx",
+    "${configDir}/src/**/*.test-d.ts",
+    "${configDir}/src/test-utils"
+  ]
+}
