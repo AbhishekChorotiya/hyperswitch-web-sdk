@@ -12,24 +12,32 @@ import {
   BACKEND_MESSAGE_MAX_BYTES,
   backendWireMessageSchema,
   type createHostLink,
-  type ForeignRejection,
   listenToForeignWindow,
   THREE_DS_METHOD_MESSAGE_MAX_BYTES,
   threeDsMethodMessageSchema,
 } from "../../shared/index.js";
-import { runHiddenFrame } from "./hidden-frame.js";
+import { createHiddenIframe, createRejectionReporter, runHiddenFrame } from "./hidden-frame.js";
 
 const NAVIGATE_TIMEOUT_MS = 5000;
-const MAX_MESSAGE_BYTES = 8192;
+const DDC_MESSAGE_MAX_BYTES = 8192;
+const DDC_URL_MAX_LENGTH = 4096;
 
 // The backend page posts this; only the redirect shape is read, the rest is ignored.
 const ddcMessageSchema = z.strictObject({
   next_action: z.looseObject({
     type: z.literal("redirect_to_url"),
-    url: z.string().check(z.maxLength(4096)),
+    url: z.string().check(z.maxLength(DDC_URL_MAX_LENGTH)),
     redirect_mode: z.enum(["required", "if_required"]),
   }),
 });
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
 
 export function createNextActionHost(deps: {
   link: Pick<ReturnType<typeof createHostLink>, "request">;
@@ -55,12 +63,8 @@ export function createNextActionHost(deps: {
 
     runDdc(url, { timeoutMs, signal }) {
       if (signal.aborted) return Promise.resolve<DdcOutcome>({ kind: "aborted" });
-      let origin: string;
-      try {
-        origin = new URL(url).origin;
-      } catch {
-        return Promise.resolve<DdcOutcome>({ kind: "frame_error" });
-      }
+      const origin = originOf(url);
+      if (origin === undefined) return Promise.resolve<DdcOutcome>({ kind: "frame_error" });
       // SECURITY: a frame on the SDK origin would share the controller's origin and its credential.
       if (origin === sdkOrigin) {
         logger.log(
@@ -73,8 +77,7 @@ export function createNextActionHost(deps: {
 
       return new Promise<DdcOutcome>((resolve) => {
         const run = new AbortController();
-        const reported = new Set<ForeignRejection>();
-        const iframe = document.createElement("iframe");
+        const iframe = createHiddenIframe();
 
         const finish = (outcome: DdcOutcome): void => {
           if (run.signal.aborted) return;
@@ -88,16 +91,6 @@ export function createNextActionHost(deps: {
           finish({ kind: "aborted" });
         };
 
-        iframe.setAttribute(
-          "sandbox",
-          // SECURITY: forms for the page's auto-submit; never popups or top navigation.
-          "allow-scripts allow-same-origin allow-forms",
-        );
-        iframe.setAttribute("referrerpolicy", "no-referrer");
-        iframe.setAttribute("aria-hidden", "true");
-        iframe.setAttribute("tabindex", "-1");
-        iframe.setAttribute("title", "");
-        iframe.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
         iframe.addEventListener("error", () => {
           finish({ kind: "frame_error" });
         });
@@ -112,32 +105,20 @@ export function createNextActionHost(deps: {
           source: iframe.contentWindow,
           origins: [origin],
           schema: ddcMessageSchema,
-          maxBytes: MAX_MESSAGE_BYTES,
+          maxBytes: DDC_MESSAGE_MAX_BYTES,
           signal: run.signal,
           onMessage: ({ next_action: action }) => {
             finish({ kind: "message", redirectMode: action.redirect_mode, url: action.url });
           },
-          onReject: (reason) => {
-            if (reported.has(reason)) return;
-            reported.add(reason);
-            logger.log(
-              "security.message_rejected",
-              { channel: safe("ddc"), type: safe("ddc_message"), reason: safe(reason) },
-              "WARN",
-            );
-          },
+          onReject: createRejectionReporter(logger, "ddc", "ddc_message"),
         });
         iframe.setAttribute("src", url);
       });
     },
 
     async runThreeDsMethod({ url, fieldName, value, completion }, { timeoutMs, signal }) {
-      let origin: string;
-      try {
-        origin = new URL(url).origin;
-      } catch {
-        return { kind: "frame_error" };
-      }
+      const origin = originOf(url);
+      if (origin === undefined) return { kind: "frame_error" };
       const outcome = await runHiddenFrame(
         { clock, logger, sdkOrigin },
         {

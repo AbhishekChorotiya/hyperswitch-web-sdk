@@ -46,6 +46,69 @@ function isInitialBlank(iframe: HTMLIFrameElement): boolean {
   }
 }
 
+// SECURITY: forms for the page's auto-submit; never popups or top navigation.
+const HIDDEN_FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms";
+const HIDDEN_FRAME_STYLE = "position:absolute;width:0;height:0;border:0;visibility:hidden";
+
+// An invisible, sandboxed, non-focusable iframe; the caller attaches it and sets its `src` or form target.
+export function createHiddenIframe(): HTMLIFrameElement {
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("sandbox", HIDDEN_FRAME_SANDBOX);
+  iframe.setAttribute("referrerpolicy", "no-referrer");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.setAttribute("tabindex", "-1");
+  iframe.setAttribute("title", "");
+  iframe.style.cssText = HIDDEN_FRAME_STYLE;
+  return iframe;
+}
+
+// Logs each distinct rejection reason once per frame run.
+export function createRejectionReporter(
+  logger: Logger,
+  channel: string,
+  type: string,
+): (reason: ForeignRejection) => void {
+  const reported = new Set<ForeignRejection>();
+  return (reason) => {
+    if (reported.has(reason)) return;
+    reported.add(reason);
+    logger.log(
+      "security.message_rejected",
+      { channel: safe(channel), type: safe(type), reason: safe(reason) },
+      "WARN",
+    );
+  };
+}
+
+// POSTs `{ [fieldName]: value }` to `url` from a hidden form targeting the named frame.
+function submitFormInto(
+  form: HTMLFormElement,
+  frameName: string,
+  url: string,
+  data: { readonly fieldName: string; readonly value: string },
+): void {
+  form.method = "post";
+  form.action = url;
+  form.target = frameName;
+  form.hidden = true;
+  form.setAttribute("rel", "noreferrer");
+  const field = document.createElement("input");
+  field.type = "hidden";
+  field.name = data.fieldName;
+  field.value = data.value;
+  form.append(field);
+  // Attached first: a form outside the document may not submit in Firefox.
+  document.body.append(form);
+  form.submit();
+}
+
+// SECURITY: armed only after the navigation started, so the frame's initial about:blank load never completes the step.
+function armLoadCompletion(iframe: HTMLIFrameElement, onCompleted: () => void): void {
+  iframe.addEventListener("load", () => {
+    if (!isInitialBlank(iframe)) onCompleted();
+  });
+}
+
 export function runHiddenFrame<S extends z.ZodMiniType>(
   deps: { clock: ClockPort; logger: Logger; sdkOrigin: string },
   options: HiddenFrameOptions<S>,
@@ -68,8 +131,7 @@ export function runHiddenFrame<S extends z.ZodMiniType>(
 
   return new Promise<Outcome>((resolve) => {
     const run = new AbortController();
-    const reported = new Set<ForeignRejection>();
-    const iframe = document.createElement("iframe");
+    const iframe = createHiddenIframe();
     const frameName = `op-hf-${randomHex(8)}`;
     const form = formData ? document.createElement("form") : undefined;
 
@@ -87,13 +149,6 @@ export function runHiddenFrame<S extends z.ZodMiniType>(
     };
 
     iframe.name = frameName;
-    // SECURITY: forms for the page's auto-submit; never popups or top navigation.
-    iframe.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
-    iframe.setAttribute("referrerpolicy", "no-referrer");
-    iframe.setAttribute("aria-hidden", "true");
-    iframe.setAttribute("tabindex", "-1");
-    iframe.setAttribute("title", "");
-    iframe.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden";
     iframe.addEventListener("error", () => {
       finish({ kind: "frame_error" });
     });
@@ -114,39 +169,16 @@ export function runHiddenFrame<S extends z.ZodMiniType>(
         onMessage: (data) => {
           finish({ kind: "message", data });
         },
-        onReject: (reason) => {
-          if (reported.has(reason)) return;
-          reported.add(reason);
-          logger.log(
-            "security.message_rejected",
-            { channel: safe(channel), type: safe("frame_message"), reason: safe(reason) },
-            "WARN",
-          );
-        },
+        onReject: createRejectionReporter(logger, channel, "frame_message"),
       });
     }
 
-    if (form && formData) {
-      form.method = "post";
-      form.action = url;
-      form.target = frameName;
-      form.hidden = true;
-      form.setAttribute("rel", "noreferrer");
-      const field = document.createElement("input");
-      field.type = "hidden";
-      field.name = formData.fieldName;
-      field.value = formData.value;
-      form.append(field);
-      // Attached first: a form outside the document may not submit in Firefox.
-      document.body.append(form);
-      form.submit();
-    } else {
-      iframe.setAttribute("src", url);
-    }
-    // SECURITY: armed only after the navigation started, so the frame's initial about:blank load never completes the step.
+    if (form && formData) submitFormInto(form, frameName, url, formData);
+    else iframe.setAttribute("src", url);
+    // SECURITY: keep this after the submit or `src` above; see armLoadCompletion.
     if (completion.kind === "load") {
-      iframe.addEventListener("load", () => {
-        if (!isInitialBlank(iframe)) finish({ kind: "completed" });
+      armLoadCompletion(iframe, () => {
+        finish({ kind: "completed" });
       });
     }
   });
