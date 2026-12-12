@@ -86,6 +86,27 @@ describe("listenToForeignWindow", () => {
     expect(onMessage).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts data exactly at the size limit and rejects one byte over", () => {
+    const data = { ok: true };
+    const limit = JSON.stringify(data).length;
+    const exact = listen({ maxBytes: limit });
+    post(data);
+    expect(exact.onMessage).toHaveBeenCalledTimes(1);
+    const over = listen({ maxBytes: limit - 1 });
+    post(data);
+    expect(over.onReject).toHaveBeenCalledWith("size");
+  });
+
+  it("reports unserializable or undefined data as schema, not size", () => {
+    const { onMessage, onReject } = listen();
+    const circular: Record<string, unknown> = {};
+    circular["self"] = circular;
+    post(circular);
+    post(undefined);
+    expect(onMessage).not.toHaveBeenCalled();
+    expect(onReject.mock.calls).toEqual([["schema"], ["schema"]]);
+  });
+
   it("never passes the message data to onReject", () => {
     const { onReject } = listen();
     post({ secret: "s3cr3t" });

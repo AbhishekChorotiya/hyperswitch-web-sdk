@@ -12,6 +12,7 @@ import {
   PROTOCOL_VERSION,
 } from "./envelope.js";
 import type { Messages, RequestMap } from "./messages/maps.js";
+import { isTooLarge, typeOf } from "./message-size.js";
 
 export interface RejectedMessage {
   readonly channel: string;
@@ -64,17 +65,6 @@ export interface RpcChannel<
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
-
-export class RpcError extends Error {
-  override readonly name = "RpcError";
-
-  constructor(
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 
 export function createRpcChannel<
   In extends Messages,
@@ -212,6 +202,7 @@ export function createRpcChannel<
           return;
         }
         const id = nextId++;
+        // Reply, timeout and abort race; `settle` makes the first one win and cleans up the others.
         const timer = setTimeout(() => {
           settle(() => {
             rejectRequest(new RpcError("rpc_timeout", `${type} timed out after ${timeoutMs} ms`));
@@ -282,6 +273,17 @@ function lookup<V>(map: Readonly<Record<string, V>>, key: string): V | undefined
   return Object.hasOwn(map, key) ? map[key] : undefined;
 }
 
+export class RpcError extends Error {
+  override readonly name = "RpcError";
+
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 function toErrorPayload(error: unknown): ErrorPayload {
   if (error instanceof IntegrationError) {
     return { error: { code: error.code, message: error.message, name: error.name } };
@@ -306,20 +308,4 @@ function toError({ error }: ErrorPayload): unknown {
   }
   if (error.name === "OpError" && isOpError(error.opError)) return error.opError;
   return new RpcError(error.code, error.message);
-}
-
-function typeOf(data: unknown): string {
-  if (typeof data !== "object" || data === null || !Object.hasOwn(data, "type")) return "";
-  const { type } = data as { type: unknown };
-  return typeof type === "string" ? type.slice(0, 64) : "";
-}
-
-function isTooLarge(data: unknown, maxBytes: number): boolean {
-  // Structured clone has no size API; the JSON length is a close, cheap upper-bound proxy.
-  try {
-    // `JSON.stringify(undefined)` is `undefined`, although typed as a string.
-    return ((JSON.stringify(data) as string | undefined) ?? "").length > maxBytes;
-  } catch {
-    return true;
-  }
 }

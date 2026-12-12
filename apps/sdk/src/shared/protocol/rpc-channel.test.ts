@@ -269,4 +269,103 @@ describe("createRpcChannel", () => {
       code: "rpc_closed",
     });
   });
+
+  it("accepts a message exactly at the size limit and drops one byte over", async () => {
+    const message = {
+      protocol: PROTOCOL_VERSION,
+      type: "note.sent",
+      id: 1,
+      payload: { text: "edge" },
+    };
+    const limit = JSON.stringify(message).length;
+    for (const maxBytes of [limit, limit - 1]) {
+      const { channel, peer, rejections } = createRawPair({ "note.sent": maxBytes });
+      const texts: string[] = [];
+      channel.on("note.sent", ({ text }) => texts.push(text));
+      peer.postMessage(message);
+      await vi.waitFor(() => {
+        expect(texts.length + rejections.length).toBe(1);
+      });
+      if (maxBytes === limit) expect(texts).toEqual(["edge"]);
+      else
+        expect(rejections).toEqual([
+          { channel: "raw-peer", type: "note.sent", reason: "too_large" },
+        ]);
+    }
+  });
+
+  it("reports unserializable data as too_large", async () => {
+    const { peer, rejections } = createRawPair();
+    const circular: Record<string, unknown> = { type: "note.sent" };
+    circular["self"] = circular;
+    peer.postMessage(circular);
+    await vi.waitFor(() => {
+      expect(rejections).toEqual([{ channel: "raw-peer", type: "note.sent", reason: "too_large" }]);
+    });
+  });
+
+  it("reports a late reply after timeout as unexpected and ignores abort after settle", async () => {
+    const { channel, peer, rejections } = createRawPair();
+    const sent: { id: number; type: string }[] = [];
+    peer.onmessage = (event: MessageEvent) => {
+      sent.push(event.data as { id: number; type: string });
+    };
+    const controller = new AbortController();
+    const timedOut = channel
+      .request("math.add", { a: 1, b: 2 }, { timeoutMs: 20, signal: controller.signal })
+      .catch((e: unknown) => e);
+    expect(await timedOut).toMatchObject({
+      code: "rpc_timeout",
+      message: "math.add timed out after 20 ms",
+    });
+    controller.abort(new Error("late"));
+    peer.postMessage({
+      protocol: PROTOCOL_VERSION,
+      type: "math.add",
+      id: 50,
+      replyTo: sent[0]?.id,
+      payload: { sum: 3 },
+    });
+    await vi.waitFor(() => {
+      expect(rejections).toContainEqual({
+        channel: "raw-peer",
+        type: "math.add",
+        reason: "unexpected_reply",
+      });
+    });
+  });
+
+  it("rejects a malformed error reply with rpc_invalid_response", async () => {
+    const { channel, peer, rejections } = createRawPair();
+    peer.onmessage = (event: MessageEvent) => {
+      const { id, type } = event.data as { id: number; type: string };
+      peer.postMessage({
+        protocol: PROTOCOL_VERSION,
+        type,
+        id: 99,
+        replyTo: id,
+        isError: true,
+        payload: { nope: 1 },
+      });
+    };
+    const rejection = await channel.request("math.add", { a: 1, b: 2 }).catch((e: unknown) => e);
+    expect(rejection).toMatchObject({
+      code: "rpc_invalid_response",
+      message: "Invalid error for math.add",
+    });
+    expect(rejections).toContainEqual({ channel: "raw-peer", type: "math.add", reason: "schema" });
+  });
+
+  it("rejects pending requests with the closed message", async () => {
+    const { channel } = createRawPair();
+    const pending = channel.request("math.add", { a: 1, b: 2 });
+    channel.close();
+    await expect(pending).rejects.toMatchObject({
+      code: "rpc_closed",
+      message: "Channel raw-peer closed",
+    });
+    await expect(channel.request("math.add", { a: 1, b: 2 })).rejects.toMatchObject({
+      message: "Channel raw-peer is closed",
+    });
+  });
 });

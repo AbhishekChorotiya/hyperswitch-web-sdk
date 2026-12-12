@@ -1,6 +1,8 @@
 // Single checked entry point for `message` events from a window we do not control (source, origin, size, schema).
 import type * as z from "zod/mini";
 
+import { serializedLength } from "./message-size.js";
+
 export type ForeignRejection = "source" | "origin" | "size" | "schema";
 
 interface Entry {
@@ -31,9 +33,7 @@ function dispatch(event: MessageEvent): void {
     }
     let size: number;
     try {
-      // Typed as string, but `undefined` data stringifies to undefined.
-      const text = JSON.stringify(event.data) as string | undefined;
-      size = text?.length ?? 0;
+      size = serializedLength(event.data);
     } catch {
       reject("schema");
       continue;
