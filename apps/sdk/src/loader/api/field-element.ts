@@ -15,7 +15,7 @@ import {
 } from "../frames/create-element-frame.js";
 import type { PresentationStore } from "../presentation/presentation-store.js";
 import type { FocusRing, RingEntry } from "./focus-ring.js";
-import type { ControllerLink } from "./payment-session-proxy.js";
+import type { ControllerLink } from "./controller-link.js";
 
 export interface FieldElementDeps {
   readonly controller: ControllerLink;
@@ -150,35 +150,48 @@ export function createFieldElement(
         created.focus();
         link.emit("element.focus", {});
       };
-      // Before any listener: the frame renders only after `element.configure`, and the store state can't change between.
-      link.emit("element.configure", presentation.snapshot());
-      const unsubscribe = [
-        presentation.subscribe((changes) => {
-          link.emit("element.update", changes);
-        }),
-        link.on("element.warnings", ({ warnings }) => {
-          for (const warning of warnings) console.warn(`OpenPurchase: ${warning}`);
-        }),
-        link.on("element.ready", () => {
-          for (const listener of readyListeners) (listener as () => void)();
-        }),
-        link.on("element.changed", (change) => {
-          for (const listener of changeListeners) listener(change);
-        }),
-        link.on("element.advance", () => {
-          ring.advanceFrom(frameId);
-        }),
-        link.on("element.resize", ({ height }) => {
-          created.resize(height);
-        }),
-      ];
-      stopListening = () => {
-        for (const off of unsubscribe) off();
-        link.close();
-      };
+      stopListening = linkElementFrame(link, frameId, created);
     } catch {
       // No channel to report it: the element stays blank and confirm() then says to mount it.
       end();
     }
   }
+
+  // Sends the element its presentation and relays what it reports; returns what stops all of it.
+  function linkElementFrame(
+    link: ReturnType<typeof createHostElementLink>,
+    frameId: string,
+    frame: ElementFrame,
+  ): () => void {
+    // Before any listener: the frame renders only after `element.configure`, and the store state can't change between.
+    link.emit("element.configure", presentation.snapshot());
+    const unsubscribe = [
+      presentation.subscribe((changes) => {
+        link.emit("element.update", changes);
+      }),
+      link.on("element.warnings", ({ warnings }) => {
+        warnAll(warnings);
+      }),
+      link.on("element.ready", () => {
+        for (const listener of readyListeners) (listener as () => void)();
+      }),
+      link.on("element.changed", (change) => {
+        for (const listener of changeListeners) listener(change);
+      }),
+      link.on("element.advance", () => {
+        ring.advanceFrom(frameId);
+      }),
+      link.on("element.resize", ({ height }) => {
+        frame.resize(height);
+      }),
+    ];
+    return () => {
+      for (const off of unsubscribe) off();
+      link.close();
+    };
+  }
+}
+
+function warnAll(warnings: readonly string[]): void {
+  for (const warning of warnings) console.warn(`OpenPurchase: ${warning}`);
 }

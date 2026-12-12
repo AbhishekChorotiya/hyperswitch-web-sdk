@@ -7,7 +7,6 @@ import {
   type ElementsOptions,
   type OpError,
   IntegrationError,
-  isOpError,
   type PaymentMethodsChange,
   type PaymentSession,
   type PaymentSessionOptions,
@@ -17,17 +16,17 @@ import {
 } from "@openpurchase/core/public";
 import type { SessionSnapshot } from "@openpurchase/core/session";
 
-import { createControllerLink, HandshakeError, RpcError } from "../../shared/index.js";
+import { createControllerLink } from "../../shared/index.js";
 import { createControllerFrame } from "../frames/create-controller-frame.js";
 import { createElementFrame } from "../frames/create-element-frame.js";
 import { createOverlayFrame } from "../frames/create-overlay-frame.js";
 import { isNavigableUrl, navigatePage } from "../navigation/navigate.js";
 import { createOverlayManager } from "../overlay/overlay-manager.js";
 import { createPresentationStore } from "../presentation/presentation-store.js";
+import { isNoAnswerError, toErrorResult, toPublicError } from "./controller-errors.js";
+import { pickCredential } from "./credentials.js";
 import { createElements } from "./elements.js";
 import { frameIdOf } from "./field-element.js";
-
-export type ControllerLink = ReturnType<typeof createControllerLink>;
 
 // Longer than the engine's worst case for E1: 3 attempts of 10 s plus backoff.
 const SESSION_INIT_TIMEOUT_MS = 45_000;
@@ -35,6 +34,8 @@ const SESSION_INIT_TIMEOUT_MS = 45_000;
 // shown, plus that challenge's 10 min inactivity cap, plus the reconcile after it.
 const CONFIRM_TIMEOUT_MS = 12 * 60_000;
 const OVERLAY_EXPECT_TIMEOUT_MS = 10_000;
+const OUTCOME_UNKNOWN_MESSAGE =
+  "We could not confirm the result of this payment. Do not pay again until it has been checked.";
 
 // Snapshots are mirrored locally so property reads on the proxy stay synchronous.
 export async function initPaymentSession(
@@ -50,12 +51,7 @@ export async function initPaymentSession(
   const { requestedLocale, ...sessionPage } = page;
   const { clientSecret, sdkAuthorization, signal } = options;
   // Also checked by core; failing here saves creating a frame for an obvious mistake.
-  if ((clientSecret === undefined) === (sdkAuthorization === undefined)) {
-    throw new IntegrationError(
-      "invalid_credential",
-      "initPaymentSession(): pass exactly one of `clientSecret` or `sdkAuthorization`.",
-    );
-  }
+  const credential = pickCredential("initPaymentSession", { clientSecret, sdkAuthorization });
 
   let frame;
   try {
@@ -106,11 +102,7 @@ export async function initPaymentSession(
   try {
     snapshot = await link.request(
       "session.init",
-      {
-        ...sessionPage,
-        ...(clientSecret !== undefined && { clientSecret }),
-        ...(sdkAuthorization !== undefined && { sdkAuthorization }),
-      },
+      { ...sessionPage, ...credential },
       { signal, timeoutMs: SESSION_INIT_TIMEOUT_MS },
     );
   } catch (error) {
@@ -176,9 +168,7 @@ export async function initPaymentSession(
         );
       } catch (error) {
         // A frame that did not answer is a failed refresh, not a broken integration.
-        const mapped = toPublicError(error);
-        if (isOpError(mapped)) return { error: mapped };
-        throw mapped;
+        return toErrorResult(error);
       }
     },
     on(type, listener) {
@@ -192,39 +182,17 @@ export async function initPaymentSession(
       if (isDestroyed) {
         throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
       }
-      const { returnUrl, paymentMethod, signal } = params ?? {};
-      const request = {
-        ...(returnUrl !== undefined && { returnUrl }),
-        ...(paymentMethod !== undefined && {
-          paymentMethod: {
-            savedPaymentMethodId: paymentMethod.savedPaymentMethodId,
-            // SECURITY: the element handle becomes its frame id; the code itself never reaches this page's JS.
-            ...(paymentMethod.cvc !== undefined && { cvcFrameId: frameIdOf(paymentMethod.cvc) }),
-          },
-        }),
-      };
+      const request = toConfirmRequest(params);
       confirmsInFlight += 1;
       try {
         // The signal only stops this wait; it is never sent to the controller.
         return await link.request("session.confirm", request, {
-          signal,
+          signal: params?.signal,
           timeoutMs: CONFIRM_TIMEOUT_MS,
         });
       } catch (error) {
-        if (error instanceof RpcError && ["rpc_timeout", "rpc_closed"].includes(error.code)) {
-          // The payment may have gone through: say so rather than suggest paying again.
-          return {
-            status: "unknown",
-            payment: snapshot.payment,
-            error: {
-              type: "api_error",
-              code: "payment_outcome_unknown",
-              message:
-                "We could not confirm the result of this payment. Do not pay again until it has been checked.",
-              isRetryable: false,
-            },
-          };
-        }
+        // The payment may have gone through: say so rather than suggest paying again.
+        if (isNoAnswerError(error)) return outcomeUnknownResult(snapshot.payment);
         throw toPublicError(error);
       } finally {
         confirmsInFlight -= 1;
@@ -246,16 +214,30 @@ export async function initPaymentSession(
   return Object.freeze(session);
 }
 
-// Only a frame that didn't answer (timeout/closed) is worth retrying, not one that rejected the message.
-export function toPublicError(error: unknown): unknown {
-  if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
+// What the controller is sent for `confirm()`: the signal stays here, and a cvc element becomes its frame id.
+function toConfirmRequest(params: ConfirmParams | undefined) {
+  const { returnUrl, paymentMethod } = params ?? {};
   return {
-    type: "api_error",
-    code: "internal_error",
-    message: "Something went wrong. Try again.",
-    isRetryable:
-      error instanceof HandshakeError ||
-      error.code === "rpc_timeout" ||
-      error.code === "rpc_closed",
-  } satisfies OpError;
+    ...(returnUrl !== undefined && { returnUrl }),
+    ...(paymentMethod !== undefined && {
+      paymentMethod: {
+        savedPaymentMethodId: paymentMethod.savedPaymentMethodId,
+        // SECURITY: the element handle becomes its frame id; the code itself never reaches this page's JS.
+        ...(paymentMethod.cvc !== undefined && { cvcFrameId: frameIdOf(paymentMethod.cvc) }),
+      },
+    }),
+  };
+}
+
+function outcomeUnknownResult(payment: PaymentSummary): ConfirmResult {
+  return {
+    status: "unknown",
+    payment,
+    error: {
+      type: "api_error",
+      code: "payment_outcome_unknown",
+      message: OUTCOME_UNKNOWN_MESSAGE,
+      isRetryable: false,
+    },
+  };
 }

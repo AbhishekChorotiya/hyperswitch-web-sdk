@@ -13,7 +13,7 @@ import { parsePresentation } from "../presentation/parse-presentation.js";
 import type { PresentationStore } from "../presentation/presentation-store.js";
 import { createFieldElement } from "./field-element.js";
 import { createFocusRing } from "./focus-ring.js";
-import type { ControllerLink } from "./payment-session-proxy.js";
+import type { ControllerLink } from "./controller-link.js";
 
 const FIELD_TYPES: readonly string[] = [
   "card",

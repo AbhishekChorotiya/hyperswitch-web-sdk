@@ -109,6 +109,67 @@ describe("session.confirm()", () => {
     });
   });
 
+  it("resolves unknown with the exact outcome-unknown error and the mirrored payment when the controller goes silent", async () => {
+    vi.useFakeTimers();
+    const session = await open();
+    end().handle("session.confirm", () => new Promise(() => undefined));
+    const pending = session.confirm();
+    await vi.advanceTimersByTimeAsync(721_000);
+    await expect(pending).resolves.toEqual({
+      status: "unknown",
+      payment,
+      error: {
+        type: "api_error",
+        code: "payment_outcome_unknown",
+        message:
+          "We could not confirm the result of this payment. Do not pay again until it has been checked.",
+        isRetryable: false,
+      },
+    });
+  });
+
+  it("keeps navigation and the overlay allowed until the last of two overlapping confirms ends", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    const session = await open();
+    const finishers: (() => void)[] = [];
+    end().handle(
+      "session.confirm",
+      () =>
+        new Promise((resolve) => {
+          finishers.push(() => {
+            resolve({ status: "succeeded", payment });
+          });
+        }),
+    );
+    const first = session.confirm();
+    const second = session.confirm();
+    await vi.waitFor(() => {
+      expect(finishers).toHaveLength(2);
+    });
+    const ask = (): Promise<{ accepted: boolean }> =>
+      end().request("overlay.request", { view: "three_ds_challenge" });
+    await expect(ask()).resolves.toEqual({ accepted: true });
+    finishers[0]?.();
+    await first;
+    expect(overlayFrames[0]?.remove).not.toHaveBeenCalled();
+    await expect(
+      end().request("navigate.request", {
+        url: "https://bank.example/3ds",
+        reason: "redirect_to_url",
+      }),
+    ).resolves.toEqual({ accepted: true });
+    finishers[1]?.();
+    await second;
+    expect(overlayFrames[0]?.remove).toHaveBeenCalledOnce();
+    await expect(
+      end().request("navigate.request", {
+        url: "https://bank.example/again",
+        reason: "redirect_to_url",
+      }),
+    ).resolves.toEqual({ accepted: false });
+  });
+
   it("passes an IntegrationError from the controller through", async () => {
     const session = await open();
     end().handle("session.confirm", () => {

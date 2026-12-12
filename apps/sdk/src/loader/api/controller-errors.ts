@@ -1,0 +1,30 @@
+// Maps failures of the controller link to what the merchant sees.
+import { isOpError, type OpError } from "@openpurchase/core/public";
+
+import { HandshakeError, RpcError } from "../../shared/index.js";
+
+// The RPC codes that mean the frame did not answer, as opposed to answering with a rejection.
+const NO_ANSWER_CODES: readonly string[] = ["rpc_timeout", "rpc_closed"];
+
+/** True when the frame never answered (timeout or closed link). */
+export function isNoAnswerError(error: unknown): error is RpcError {
+  return error instanceof RpcError && NO_ANSWER_CODES.includes(error.code);
+}
+
+// Only a frame that didn't answer (timeout/closed) is worth retrying, not one that rejected the message.
+export function toPublicError(error: unknown): unknown {
+  if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
+  return {
+    type: "api_error",
+    code: "internal_error",
+    message: "Something went wrong. Try again.",
+    isRetryable: error instanceof HandshakeError || isNoAnswerError(error),
+  } satisfies OpError;
+}
+
+// A frame that did not answer is a failed call to report as a value; anything else is the caller's mistake.
+export function toErrorResult(error: unknown): { error: OpError } {
+  const mapped = toPublicError(error);
+  if (isOpError(mapped)) return { error: mapped };
+  throw mapped;
+}
