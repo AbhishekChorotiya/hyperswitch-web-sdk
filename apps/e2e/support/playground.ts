@@ -1,0 +1,66 @@
+// Drives the playground page (http://localhost:5252): create a mock payment, start the session, pay.
+import { expect, type FrameLocator, type Page } from "@playwright/test";
+
+export const PLAYGROUND = "http://localhost:5252";
+
+export type MockScenario =
+  | "cards"
+  | "three-ds"
+  | "ddc"
+  | "ddc-required"
+  | "ddc-timeout"
+  | "three-ds-invoke-frictionless"
+  | "three-ds-invoke-challenge"
+  | "three-ds-invoke-acs-poll"
+  | "hidden-iframe"
+  | "iframe-redirect"
+  | "customer";
+
+export interface StartOptions {
+  readonly scenario: MockScenario;
+  readonly mode?: "card" | "split" | "saved";
+  readonly locale?: "en" | "ar";
+  readonly appearance?: string;
+  readonly customerId?: string;
+}
+
+/**
+ * Creates a payment for the scenario and starts the SDK session, so the pay section is visible.
+ * The client secret stays in the page's inputs; nothing here reads or prints it.
+ */
+export async function startSession(page: Page, options: StartOptions): Promise<void> {
+  await page.goto(PLAYGROUND);
+  const sessionForm = page.locator("#session-form");
+  // The backends load asynchronously and fill the publishable key and API URL.
+  await expect(sessionForm.locator("[name=publishableKey]")).not.toHaveValue("");
+  await expect(sessionForm.locator("[name=apiBaseUrl]")).not.toHaveValue("");
+
+  const createForm = page.locator("#create-form");
+  await createForm.locator("[name=scenario]").selectOption(options.scenario);
+  if (options.customerId !== undefined) {
+    await createForm.locator("[name=customerId]").fill(options.customerId);
+  }
+  await createForm.locator("#create").click();
+  await expect(sessionForm.locator("[name=clientSecret]")).not.toHaveValue("");
+
+  if (options.mode !== undefined) await page.locator("#mode").selectOption(options.mode);
+  if (options.locale !== undefined) {
+    await page.locator("#appearance-form [name=locale]").selectOption(options.locale);
+  }
+  if (options.appearance !== undefined) {
+    await page.locator("#appearance-json").fill(options.appearance);
+  }
+  await sessionForm.getByRole("button", { name: "initPaymentSession()" }).click();
+  await expect(page.locator("#pay-section")).toBeVisible();
+}
+
+/** The combined card element's frame. */
+export const cardFrame = (page: Page): FrameLocator => page.frameLocator("#card iframe");
+
+/** The overlay (3DS challenge or redirect) and the ACS or redirect page nested in it. */
+export const overlayFrame = (page: Page): FrameLocator =>
+  page.frameLocator('iframe[title="Payment verification"]');
+export const overlayDialog = (page: Page) => overlayFrame(page).getByRole("dialog");
+export const acsFrame = (page: Page): FrameLocator => overlayFrame(page).frameLocator("iframe");
+
+export const confirmResult = (page: Page) => page.locator("#confirm-result");

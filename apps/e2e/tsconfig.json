@@ -1,0 +1,10 @@
+// TypeScript config for the E2E suite (Node, Playwright): type-check only.
+{
+  "extends": "@repo/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["es2022", "dom"],
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["*.ts", "specs", "support"]
+}

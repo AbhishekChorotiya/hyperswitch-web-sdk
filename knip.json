@@ -24,6 +24,10 @@
     },
     "apps/example-vite": {
       "entry": ["server/*.ts", "*.config.js"]
+    },
+    "apps/e2e": {
+      "entry": ["specs/*.spec.ts"],
+      "project": ["**/*.ts"]
     }
   },
   "ignoreWorkspaces": ["core/packages/*", "core/tooling/*"],

@@ -10,6 +10,7 @@
     "lint": "turbo run lint --filter=./apps/* --filter=./packages/*",
     "test": "turbo run test --filter=./apps/* --filter=./packages/* --filter=./core/packages/*",
     "size": "turbo run size --filter=./apps/* --filter=./packages/*",
+    "e2e": "pnpm --filter @repo/e2e e2e",
     "check": "turbo run typecheck lint test check:package size build build-storybook --filter=./apps/* --filter=./packages/* && turbo run test --filter=./core/packages/*",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
