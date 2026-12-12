@@ -1,4 +1,4 @@
-// Tests for the session proxy's confirm(): request shape, long timeout, local abort and error mapping.
+// Tests for the session proxy: confirm (request shape, saved card, timeout, abort), refresh, events and saved methods.
 import { IntegrationError } from "@openpurchase/core/public";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +6,26 @@ import { createHostLink } from "../../shared/index.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
 
 const payment = { id: "pay_1", status: "succeeded", amount: 100, kind: "payment" } as const;
-const snapshot = { id: "pay_1", state: "ready" as const, payment, paymentMethods: [] };
+const savedMethod = {
+  id: "tok_1",
+  type: "card",
+  card: {
+    brand: "visa" as const,
+    last4: "4242",
+    expiryMonth: 12,
+    expiryYear: 2030,
+    isExpired: false,
+  }, // gitleaks:allow
+  isDefault: true,
+  requiresCvc: true,
+};
+const snapshot = {
+  id: "pay_1",
+  state: "ready" as const,
+  payment,
+  paymentMethods: [],
+  savedPaymentMethods: [savedMethod],
+};
 
 const controllerEnds: ReturnType<typeof createHostLink>[] = [];
 vi.mock("../frames/create-controller-frame.js", () => ({
@@ -139,5 +158,121 @@ describe("navigate.request", () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(assign).not.toHaveBeenCalled();
     controller.abort();
+  });
+});
+
+describe("session.savedPaymentMethods", () => {
+  it("mirrors the saved methods of the snapshot and follows later snapshots", async () => {
+    const session = await open();
+    expect(session.savedPaymentMethods).toEqual([savedMethod]);
+    end().emit("session.snapshot", { ...snapshot, savedPaymentMethods: [] });
+    await vi.waitFor(() => {
+      expect(session.savedPaymentMethods).toEqual([]);
+    });
+  });
+});
+
+describe("session.on('paymentmethodschange')", () => {
+  it("calls listeners with both lists from the mirrored snapshot, in the order snapshot then event", async () => {
+    const session = await open();
+    const listener = vi.fn();
+    session.on("paymentmethodschange", listener);
+    end().emit("session.snapshot", { ...snapshot, savedPaymentMethods: [] });
+    end().emit("session.event", { type: "paymentmethodschange" });
+    await vi.waitFor(() => {
+      expect(listener).toHaveBeenCalledWith({ paymentMethods: [], savedPaymentMethods: [] });
+    });
+  });
+
+  it("stops after unsubscribe and after destroy, and rejects an unknown event name", async () => {
+    const session = await open();
+    const first = vi.fn();
+    const second = vi.fn();
+    session.on("paymentmethodschange", first)();
+    session.on("paymentmethodschange", second);
+    expect(() => session.on("error" as never, vi.fn())).toThrow(
+      expect.objectContaining({ code: "invalid_option" }) as Error,
+    );
+    session.destroy();
+    end().emit("session.event", { type: "paymentmethodschange" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+  });
+});
+
+describe("session.refresh()", () => {
+  it("resolves with the controller's answer, an error value included", async () => {
+    const session = await open();
+    const error = { type: "api_error", code: "internal_error", message: "x", isRetryable: true };
+    const answers: object[] = [{}, { error }];
+    end().handle("session.refresh", () => answers.shift() ?? {});
+    await expect(session.refresh()).resolves.toEqual({});
+    await expect(session.refresh()).resolves.toEqual({ error });
+  });
+
+  it("passes flow_in_progress through as a thrown IntegrationError", async () => {
+    const session = await open();
+    end().handle("session.refresh", () => {
+      throw new IntegrationError("flow_in_progress", "busy");
+    });
+    await expect(session.refresh()).rejects.toMatchObject({ code: "flow_in_progress" });
+  });
+
+  it("resolves a retryable error when the controller does not answer, and rejects on abort", async () => {
+    vi.useFakeTimers();
+    const session = await open();
+    end().handle("session.refresh", () => new Promise(() => undefined));
+    const pending = session.refresh();
+    await vi.advanceTimersByTimeAsync(46_000);
+    await expect(pending).resolves.toMatchObject({
+      error: { code: "internal_error", isRetryable: true },
+    });
+    vi.useRealTimers();
+    const controller = new AbortController();
+    const aborted = session.refresh({ signal: controller.signal });
+    controller.abort(new Error("stop"));
+    await expect(aborted).rejects.toThrow("stop");
+  });
+
+  it("throws session_destroyed after destroy()", async () => {
+    const session = await open();
+    session.destroy();
+    await expect(session.refresh()).rejects.toMatchObject({ code: "session_destroyed" });
+  });
+});
+
+describe("session.confirm({ paymentMethod })", () => {
+  it("sends the saved id alone when there is no cvc element", async () => {
+    const session = await open();
+    const seen: unknown[] = [];
+    end().handle("session.confirm", (request) => {
+      seen.push(request);
+      return { status: "succeeded", payment };
+    });
+    await session.confirm({ paymentMethod: { savedPaymentMethodId: "tok_1" } });
+    expect(seen).toEqual([{ paymentMethod: { savedPaymentMethodId: "tok_1" } }]);
+  });
+
+  it("throws invalid_option for a cvc that is not one of this SDK's elements, before any request", async () => {
+    const session = await open();
+    const handler = vi.fn(() => ({ status: "succeeded" as const, payment }));
+    end().handle("session.confirm", handler);
+    await expect(
+      session.confirm({
+        paymentMethod: { savedPaymentMethodId: "tok_1", cvc: { mount: vi.fn() } as never },
+      }),
+    ).rejects.toMatchObject({ code: "invalid_option" });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("throws required_field_missing for a cvc element that is not mounted", async () => {
+    const session = await open();
+    end().handle("session.confirm", () => ({ status: "succeeded", payment }));
+    end().handle("frame.expect", () => ({}));
+    const cvc = session.elements().create("cardCvc", { brand: "visa" });
+    await expect(
+      session.confirm({ paymentMethod: { savedPaymentMethodId: "tok_1", cvc } }),
+    ).rejects.toMatchObject({ code: "required_field_missing" });
   });
 });

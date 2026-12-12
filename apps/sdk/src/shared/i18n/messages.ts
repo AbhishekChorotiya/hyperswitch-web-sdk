@@ -8,6 +8,8 @@ const en = {
   "card.expiry.placeholder": "MM / YY",
   "card.cvc.label": "Security code",
   "card.cvc.placeholder": "CVC",
+  "cardholder.label": "Name on card",
+  "cardholder.placeholder": "Full name on card",
   "card.errors.summary": "Some card details need attention.",
   "error.card_number_incomplete": "Enter a complete card number.",
   "error.card_number_invalid": "Enter a valid card number.",
@@ -17,6 +19,9 @@ const en = {
   "error.expiry_in_past": "Your card has expired.",
   "error.cvc_incomplete": "Enter a complete security code.",
   "error.cvc_invalid": "Enter a valid security code.",
+  "error.cvc_required": "Enter the security code.",
+  "error.field_required": "Enter the name on the card.",
+  "error.field_invalid": "Enter a valid name.",
 } as const;
 
 /** Every key has an English text; a misspelled key is a compile error. */

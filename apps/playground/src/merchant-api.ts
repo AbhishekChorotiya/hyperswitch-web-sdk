@@ -43,3 +43,15 @@ export async function createPayment(input: CreatePaymentInput): Promise<CreatedP
   if ("error" in body) throw new Error(JSON.stringify(body.error));
   return body;
 }
+
+export interface SeedResult {
+  readonly seeded: boolean;
+}
+
+// Sandbox only: saves one card for the playground customer on the merchant server.
+export async function seedSavedCard(): Promise<SeedResult> {
+  const response = await fetch("/api/saved-card/seed", { method: "POST" });
+  const body = (await response.json()) as SeedResult | { error: { message?: string } };
+  if ("error" in body) throw new Error(body.error.message ?? "seed failed");
+  return body;
+}

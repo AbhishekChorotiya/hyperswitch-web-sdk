@@ -1,9 +1,11 @@
 // Message schemas for the loader ↔ controller host link.
-import type { ConfirmResult } from "@openpurchase/core/public";
+import type { ConfirmResult, OpError, RetrievePaymentResult } from "@openpurchase/core/public";
 import type { SessionSnapshot } from "@openpurchase/core/session";
 import * as z from "zod/mini";
 
 import { opErrorSchema } from "../envelope.js";
+import { cardBrandSchema } from "./card-brand.js";
+import { secureFieldTypeSchema } from "./field-types.js";
 import type { Messages } from "./maps.js";
 import { sessionStateSchema } from "./session-state.js";
 
@@ -29,12 +31,33 @@ const paymentMethodSchema = z.object({
   experience: z.array(z.enum(["redirect", "sdk", "qr", "one-click", "wait-screen", "payment-app"])),
 });
 
+// SECURITY: masked on purpose (doc 25): the id is the payment token, so it is capped here and never logged.
+const savedPaymentMethodSchema = z.strictObject({
+  id: z.string().check(z.maxLength(200)),
+  type: z.string().check(z.maxLength(64)),
+  card: z.exactOptional(
+    z.strictObject({
+      brand: z.exactOptional(cardBrandSchema),
+      last4: z.string().check(z.maxLength(4)),
+      expiryMonth: z.int().check(z.gte(1), z.lte(12)),
+      expiryYear: z.int().check(z.gte(1000), z.lte(9999)),
+      isExpired: z.boolean(),
+      holderName: z.exactOptional(z.string().check(z.maxLength(128))),
+      nickname: z.exactOptional(z.string().check(z.maxLength(128))),
+    }),
+  ),
+  isDefault: z.boolean(),
+  lastUsedAt: z.exactOptional(z.string().check(z.maxLength(64))),
+  requiresCvc: z.boolean(),
+});
+
 // Cast lets the schema's input type satisfy the NoSensitive check on the sending side.
 const sessionSnapshotSchema = z.object({
   id: z.string(),
   state: sessionStateSchema,
   payment: paymentSummarySchema,
   paymentMethods: z.array(paymentMethodSchema).check(z.maxLength(200)),
+  savedPaymentMethods: z.array(savedPaymentMethodSchema).check(z.maxLength(200)),
 }) as unknown as z.ZodMiniType<SessionSnapshot, SessionSnapshot>;
 
 // Cast lets the schema's output type be the public ConfirmResult, whose `error` is tied to `status`.
@@ -50,33 +73,66 @@ const confirmResultSchema = z.union([
   }),
 ]) as unknown as z.ZodMiniType<ConfirmResult, ConfirmResult>;
 
+// Cast lets the schema's output type carry the public `OpError`, whose `type` is a union.
+const refreshResultSchema = z.strictObject({
+  error: z.exactOptional(opErrorSchema),
+}) as unknown as z.ZodMiniType<{ error?: OpError }, { error?: OpError }>;
+
+// Cast: `RetrievePaymentResult` is the confirm result or a bare error.
+const retrieveResultSchema = z.union([
+  confirmResultSchema,
+  z.object({ error: opErrorSchema }),
+]) as unknown as z.ZodMiniType<RetrievePaymentResult, RetrievePaymentResult>;
+
 const frameRefSchema = z.object({
   frameId: z.string().check(z.regex(/^(el|ov)_[0-9a-f]{16,32}$/)),
 });
+
+const credentialFields = {
+  publishableKey: z.string(),
+  clientSecret: optionalString,
+  sdkAuthorization: optionalString,
+  apiBaseUrl: z.string(),
+  locale: z.string().check(z.maxLength(35)),
+};
 
 export const hostToController = {
   requests: {
     // SECURITY: the only host-link message carrying a credential; everything the controller returns is public.
     "session.init": {
-      request: z.object({
-        publishableKey: z.string(),
-        clientSecret: optionalString,
-        sdkAuthorization: optionalString,
-        apiBaseUrl: z.string(),
-        locale: z.string().check(z.maxLength(35)),
-      }),
+      request: z.object(credentialFields),
       response: sessionSnapshotSchema,
+    },
+    // SECURITY: a payment retrieval on a throwaway controller frame: the credential crosses once, like session.init.
+    "payment.retrieve": {
+      request: z.strictObject(credentialFields),
+      response: retrieveResultSchema,
     },
     "frame.expect": {
       request: z.strictObject({
         frameId: z.string().check(z.regex(/^el_[0-9a-f]{16,32}$/)),
-        elementType: z.literal("card"),
+        elementType: secureFieldTypeSchema,
+        // A security code field that belongs to a saved card: the only one `session.confirm` may name.
+        isSavedCvc: z.boolean(),
       }),
       response: z.object({}),
     },
     "session.confirm": {
-      request: z.strictObject({ returnUrl: z.exactOptional(z.string().check(z.maxLength(2048))) }),
+      request: z.strictObject({
+        returnUrl: z.exactOptional(z.string().check(z.maxLength(2048))),
+        // The cvc travels as the element's frame id, never as a value.
+        paymentMethod: z.exactOptional(
+          z.strictObject({
+            savedPaymentMethodId: z.string().check(z.maxLength(200)),
+            cvcFrameId: z.exactOptional(z.string().check(z.regex(/^el_[0-9a-f]{16,32}$/))),
+          }),
+        ),
+      }),
       response: confirmResultSchema,
+    },
+    "session.refresh": {
+      request: z.strictObject({}),
+      response: refreshResultSchema,
     },
   },
   events: {
@@ -97,5 +153,9 @@ export const controllerToHost = {
   },
   events: {
     "session.snapshot": sessionSnapshotSchema,
+    // Sent after the snapshot that carries the new lists, so the loader reads them from its mirror.
+    "session.event": z.strictObject({ type: z.literal("paymentmethodschange") }),
+    // The first invalid element after a failed collect; the loader focuses its iframe.
+    "frame.focus": frameRefSchema,
   },
 } satisfies Messages;

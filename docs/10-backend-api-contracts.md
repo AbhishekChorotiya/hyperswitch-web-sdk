@@ -168,7 +168,7 @@ Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault
 |---|---|---|
 | `client_secret` | `publishableKeyV1` strategy | credential |
 | `payment_method` | always | selected method (`card`, `wallet`, `bank_redirect`, …) |
-| `payment_method_type` | always, except new cards (see note) | selected type |
+| `payment_method_type` | saved card when the wire type is known (the saved list's `payment_method_type`, kept privately); never for new cards (see note) | selected type |
 | `payment_method_data` | new method | builder per PM + form patch (§4.1) |
 | `payment_token` | saved method | `SavedPaymentMethod.id` |
 | `payment_method_data.card_token.card_cvc` | saved card and `requires_cvv` | secure `cardCvc` field (`CardToken` struct; also accepts `card_holder_name`) |
@@ -188,6 +188,12 @@ Response: `{ payment_id, client_secret, session_token: SessionTokenWire[], vault
 **Never sent from the client:** `amount`, `currency`, `customer_id`, `customer` (except `customer.document_details` above), `setup_future_usage`, `mandate_data.mandate_type`, `mandate_data.update_mandate_id`, `metadata`, `capture_method`, `authentication_type`, `connector`, `routing`, `merchant_connector_details`, `feature_metadata`, `profile_id`, `payment_type`, `off_session`, `recurring_details`, `split_payments`, `order_details`, `is_iframe_redirection_enabled`, `request_external_three_ds_authentication`, `force_3ds_challenge`, `ctp_service_details`, `installment_*`, `offer_details`.
 
 > Note: the ReScript SDK sent `customer_id`, `setup_future_usage: off_session`, `mandate_data` and `payment_type` from the client. This SDK does not send `customer_id`, `setup_future_usage` or `payment_type`: confirm reads them from the intent (`payment_intent.setup_future_usage = request.setup_future_usage.or(payment_intent.setup_future_usage)`), and `payment_type` is not read from the confirm request at all. `mandate_data` is sent only in the minimal form of §4.4.
+
+**Built so far (M1 step 1):** the contributors in `core/api/requests/confirm/contributors/` are `base`, `newCard` (adds `card_holder_name` when the name element is mounted), `savedCard`, `customerAcceptance` and `mandateConsent`. `saveConsentChecked` is always false in M1. An allowlist test and an acceptance table test cover this section. A saved card sends `payment_token` and, only when `requires_cvv`, `payment_method_data.card_token.card_cvc`.
+
+**CardToken result (verified 2026-12-12):** the backend accepts `card_token` with `card_cvc` only, although the pinned spec marks `card_holder_name` required. A headless saved card + CVC confirm on the Hyperswitch sandbox (Stripe, `requires_cvv: true`) returned `succeeded`, so the SDK does not send `card_holder_name` here.
+
+**`ip_address`:** the pinned spec's `OnlineMandate` lists `ip_address` as required, but the SDK never sends it (the server fills it). `CustomerAcceptanceWire` omits it, and the wire spec check does not cover the confirm request, so it does not flag this.
 
 **Card type note:** a new card's confirm has no `payment_method_type`, like the ReScript SDK. The backend fills it from the card data (`payment_confirm.rs`). It stores a sent value as is, so sending `credit` for a debit card would record the wrong type and find no connector when the merchant enabled only debit.
 

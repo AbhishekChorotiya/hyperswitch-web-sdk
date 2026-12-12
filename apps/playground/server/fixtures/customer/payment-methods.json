@@ -310,6 +310,102 @@
             "saved_to_locker": true
           }
         }
+      },
+      {
+        "payment_token": "mock_payment_token_amex",
+        "payment_method": "card",
+        "payment_method_type": "credit",
+        "default_payment_method_set": false,
+        "requires_cvv": true,
+        "created": "2026-12-07T14:36:42.636Z",
+        "last_used_at": "2026-12-07T14:40:26.382Z",
+        "recurring_enabled": false,
+        "payment_method_data": {
+          "card": {
+            "scheme": "AmericanExpress",
+            "issuer_country": "UNITEDKINGDOM",
+            "issuer_country_code": "GB",
+            "last4_digits": "0005",
+            "expiry_month": "11",
+            "expiry_year": "2031",
+            "card_token": null,
+            "card_holder_name": "Alex Amex",
+            "card_fingerprint": null,
+            "nick_name": null,
+            "card_network": "AmericanExpress",
+            "card_isin": "378282",
+            "card_issuer": "STRIPE PAYMENTS UK LIMITED",
+            "card_type": "CREDIT",
+            "card_subtype": null,
+            "card_segment_type": null,
+            "funding_source": null,
+            "saved_to_locker": true
+          }
+        }
+      },
+      {
+        "payment_token": "mock_payment_token_expired",
+        "payment_method": "card",
+        "payment_method_type": "credit",
+        "default_payment_method_set": false,
+        "requires_cvv": true,
+        "created": "2026-12-07T14:36:42.636Z",
+        "last_used_at": "2026-12-07T14:40:26.382Z",
+        "recurring_enabled": false,
+        "payment_method_data": {
+          "card": {
+            "scheme": "Visa",
+            "issuer_country": "UNITEDKINGDOM",
+            "issuer_country_code": "GB",
+            "last4_digits": "1881",
+            "expiry_month": "01",
+            "expiry_year": "2020",
+            "card_token": null,
+            "card_holder_name": "Old Card",
+            "card_fingerprint": null,
+            "nick_name": null,
+            "card_network": "Visa",
+            "card_isin": "401288",
+            "card_issuer": "STRIPE PAYMENTS UK LIMITED",
+            "card_type": "CREDIT",
+            "card_subtype": null,
+            "card_segment_type": null,
+            "funding_source": null,
+            "saved_to_locker": true
+          }
+        }
+      },
+      {
+        "payment_token": "mock_payment_token_no_cvv",
+        "payment_method": "card",
+        "payment_method_type": "credit",
+        "default_payment_method_set": false,
+        "requires_cvv": false,
+        "created": "2026-12-07T14:36:42.636Z",
+        "last_used_at": "2026-12-07T14:40:26.382Z",
+        "recurring_enabled": false,
+        "payment_method_data": {
+          "card": {
+            "scheme": "Mastercard",
+            "issuer_country": "UNITEDKINGDOM",
+            "issuer_country_code": "GB",
+            "last4_digits": "4444",
+            "expiry_month": "06",
+            "expiry_year": "2032",
+            "card_token": null,
+            "card_holder_name": "No Cvv",
+            "card_fingerprint": null,
+            "nick_name": null,
+            "card_network": "Mastercard",
+            "card_isin": "555555",
+            "card_issuer": "STRIPE PAYMENTS UK LIMITED",
+            "card_type": "CREDIT",
+            "card_subtype": null,
+            "card_segment_type": null,
+            "funding_source": null,
+            "saved_to_locker": true
+          }
+        }
       }
     ],
     "sdk_next_action": {

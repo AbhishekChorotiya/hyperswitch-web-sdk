@@ -163,7 +163,7 @@ export function createHostLink(port: MessagePort, onReject?: OnReject): HostLink
 
 ## 6. Message catalog (protocol v1)
 
-Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expect`, `frame.gone`, `session.view`, `secure_input.collect`, `element.ready`, `element.changed` and `element.resize`. The other messages are added with their features. Today's `SessionSnapshot` has no saved methods yet.
+Implemented: `session.init`, `payment.retrieve`, `session.snapshot`, `session.confirm`, `session.refresh`, `session.event` (only `paymentmethodschange`), `frame.expect`, `frame.gone`, `frame.focus`, `session.view`, `secure_input.collect`, `field.state`, `field.context`, `element.ready`, `element.changed`, `element.resize`, `element.focus` and `element.advance`. The other messages are added with their features. `SessionSnapshot` carries the masked `savedPaymentMethods` (strict, at most 200 items, every string length-capped).
 
 ### Loader ↔ Controller (host link)
 
@@ -171,29 +171,33 @@ Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expec
 |---|---|---|
 | `session.init` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, locale, apiBaseUrl }` → `SessionSnapshot` (**credential exception**). `nextActionUi` and `profileId` (v2) are added with their features. `apiBaseUrl` is always set: the merchant's option or the key environment's default; the controller checks again that it is one of the build's API origins (ADR-027). The controller parses the credential and checks it against `publishableKey`; failures come back as `IntegrationError`, network and server failures as `OpError`. The loader waits up to 45 s (longer than the engine's worst-case E1 retries); a handshake or request timeout rejects `initPaymentSession` with a retryable `internal_error` `OpError` |
 | `session.snapshot` | C→L | `SessionSnapshot` (public: payment summary, methods, masked saved methods, state) |
-| `session.refresh` | L→C | → `{ error? }` |
+| `payment.retrieve` | L→C | `{ publishableKey, clientSecret? \| sdkAuthorization?, apiBaseUrl, locale }` → `ConfirmResult \| { error }` (**credential exception**, ADR-030). Same credential fields and checks as `session.init`; a controller frame accepts one credential, from either message. The loader creates a temporary controller frame per call and removes it in `finally` |
+| `session.refresh` | L→C | `{}` → `{ error? }`. Transport failures resolve `{ error }`; `flow_in_progress`, `session_destroyed` and abort reject |
 | `session.form_schema` | L→C | `{ paymentMethodType, billingCountry?, fields? }` → `FormSchema` (headless; prefill values excluded) |
 | `session.validate_form` | L→C | `{ paymentMethodType, values }` → `{ errors }` |
-| `session.confirm` | L→C | Today `{ returnUrl? }` (strict, max 2048 characters) → `ConfirmResult` (the public type; `error` is an `OpError`). The controller reads the card from the card element's sibling link, so no card data crosses this link. The loader waits up to 120 s; a timeout or closed link becomes `status: 'unknown'` with `payment_outcome_unknown`. Later: `ConfirmCommand` with form values for non-card methods and redirect |
+| `session.confirm` | L→C | Today `{ returnUrl?, paymentMethod?: { savedPaymentMethodId ≤ 200, cvcFrameId? } }` (strict, `returnUrl` max 2048 characters) → `ConfirmResult` (the public type; `error` is an `OpError`). The controller reads the new card from the card elements' sibling links, so no card data crosses this link. `cvcFrameId` must be a frame announced as a saved-card CVC (`isSavedCvc`) with a live link, else `invalid_option` (or `required_field_missing` when it has no link yet) The loader waits up to 120 s; a timeout or closed link becomes `status: 'unknown'` with `payment_outcome_unknown`. Later: `ConfirmCommand` with form values for non-card methods and redirect |
 | `session.handle_next_action` | L→C | → `ConfirmResult` |
 | `session.tokenize` | L→C | → `TokenizeResult` |
 | `wallets.availability` | L→C | → `Record<WalletType, WalletAvailability>` |
 | `wallets.payment_request` | L→C | `{ walletType }` → wallet sheet request (amounts, networks, merchant ids; public) for the headless bridge |
 | `wallet.sealed_token` | L→C | `{ walletType, sealed: string, contacts? }` → continues confirm (**wallet exception**, ADR-017) |
 | `wallet.merchant_validation` | L↔C | Apple Pay `onvalidatemerchant` → merchant session (the session itself is fine to give to the host) |
-| `frame.expect` | L→C | `{ frameId, elementType }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'` today. The controller takes the element type only from here, never from the element's hello. Overlay frames are not announced this way yet |
+| `frame.expect` | L→C | `{ frameId, elementType, isSavedCvc }` → `{}` (request: the loader creates the frame after the reply). Strict; `frameId` is `el_` + hex, `elementType` is `'card'`, `'cardNumber'`, `'cardExpiry'`, `'cardCvc'` or `'cardholderName'`, `isSavedCvc` is true only for a branded `cardCvc`. The controller takes the element type only from here, never from the element's hello. Overlay frames are not announced this way yet |
 | `frame.gone` | L→C | `{ frameId }` (event) |
 | `next_action.view` | C→L | `NextActionView` (only with `nextActionUi: 'merchant'`) → `{ outcome }` |
 | `navigate.request` | C→L | Implemented. Request `{ url ≤ 8192, reason: 'redirect_to_url' \| 'ddc_redirect' }` → `{ accepted }`. The loader re-checks the URL policy and accepts only while a `confirm()` is in flight |
 | `overlay.request` / `overlay.release` | C→L | `{ view }` |
-| `session.event` | C→L | `statuschange`, `paymentmethodschange`, `expire`, `error` |
+| `frame.focus` | C→L | `{ frameId }` (event): focus the first invalid field after a failed collect |
+| `session.event` | C→L | Built: `{ type: 'paymentmethodschange' }` only, sent after the `session.snapshot` that holds the new lists (the loader builds the change from its mirrored snapshot). Later: `statuschange`, `expire`, `error` |
 
 ### Loader ↔ Element (host link)
 
 | Type | Dir | Payload |
 |---|---|---|
 | `element.configure` / `element.update` | L→E | validated element options, appearance, locale |
-| `element.focus` / `.blur` / `.clear` | L→E | – |
+| `element.focus` | L→E | `{}`. Built: focuses the element's input (used by auto-advance) |
+| `element.blur` / `.clear` | L→E | not built yet |
+| `element.advance` | E→L | `{}`. Sent only when typing at the end completes number, expiry or an unbranded CVC; never on paste, with `autoAdvance: false`, for the cardholder name or for a branded CVC. The loader focuses the next frame in mount order (`iframe.focus()` + `element.focus`); no wrap, no backward move |
 | `element.ready` (sent once the sibling link is up and the first `session.view` arrived) | E→L | `{}` |
 | `element.resize` | E→L | `{ height }`: integer 0..2000; the loader applies it to the iframe (the iframe cannot size itself) |
 | `element.changed` | E→L | Strict: `{ complete, empty, brand?, error?: { code, message } }`. `brand` is the `CardBrand` enum, `code` one of the 9 card validation codes. No values and no BIN |
@@ -208,10 +212,11 @@ Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expec
 | Type | Dir | Payload |
 |---|---|---|
 | `session.view` | C→E | the projection for this element type: methods, masked saved methods, form schemas **with prefill defaults**, wallet tokens for its wallets |
-| `secure_input.collect` (RPC) | C→E | Today `{ flowId }` → `{ card: Sensitive<CardDetails> }` or `{ fieldErrors: { field, code }[] }` (max 3; `field` is `cardNumber`, `cardExpiry` or `cardCvc`; `code` one of the 9 card validation codes). Strict schemas with a maximum length on every string. Invalid input is a value, not a throw, so the element can focus the first invalid field. The controller turns `fieldErrors` into a validation `OpError`; a timeout (5 s) or closed link returns a retryable `internal_error`. Later: `parts` for split fields |
+| `secure_input.collect` (RPC) | C→E | `{ flowId, parts }` (1 to 4 of `cardNumber`, `cardExpiry`, `cardCvc`, `cardholderName`) → `{ card }` (combined `card` element), `{ parts: { cardNumber?, cardExpiry?: { month, year }, cardCvc?, cardholderName? } }` (split elements, exactly the parts asked) or `{ fieldErrors: { field, code }[] }` (max 4, only the frame's own fields; `code` is a card validation code, `cvc_required`, `field_required` or `field_invalid`). The controller asks only the frames whose type renders the part, with one shared 5 s deadline, merges errors in the order number, expiry, cvc, name, and never returns a half card. A saved-card CVC frame never answers for a new card. Strict schemas with a maximum length on every string. Invalid input is a value, not a throw, so the element can focus the first invalid field. The controller turns `fieldErrors` into a validation `OpError`; a timeout (5 s) or closed link returns a retryable `internal_error` (transport failure wins over field errors from other frames) |
 | `form.collect` (RPC) | C→E | `{ flowId }` → `{ paymentMethodType, values, saveConsent }` |
 | `flow.state` (not built) | C→E | `{ flowId, phase }` |
-| `field.state` (not built) | E→C | `{ field, complete, brand?, binPrefix? (Sensitive) }` |
+| `field.state` | E→C | Built: `{ field, complete, brand? }`. The controller takes the brand only from a `cardNumber` or `card` frame. `binPrefix` is not built |
+| `field.context` | C→E | `{ brand?, cvcLength?: 3 \| 4 }`, sent only to unbranded `cardCvc` frames (also when one links later). A branded `cardCvc` ignores it |
 | `wallet.authorized` | E→C | `Sensitive<WalletAuthorization>` |
 | `wallet.tax_request` (RPC) | E→C | `{ shipping }` → totals |
 
@@ -239,7 +244,7 @@ Implemented: `session.init`, `session.snapshot`, `session.confirm`, `frame.expec
 | Frame | `sandbox` | `allow` | Other |
 |---|---|---|---|
 | Controller | `allow-scripts allow-same-origin allow-forms` | – | `name="op-ctl-<id>"`, `aria-hidden`, `tabindex=-1`, hidden |
-| Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"` |
+| Element | `allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox` | `payment` (+ `publickey-credentials-get` for Paze if required ❓) | localized `title`, `referrerpolicy="origin"`. **Built differs:** `sandbox="allow-scripts allow-same-origin"` (no forms, no popups; wallets need the wider set later), `allow="payment"`, `referrerpolicy="no-referrer"`, and an English `title` per element type (not localized yet) |
 | Overlay | same as element | `payment; clipboard-write` | Popover API (`popover="manual"`) when supported, else `position: fixed` at max z-index |
 | Nested ACS/DDC/PSP | inherits overlay sandbox (not yet implemented for ACS/PSP) | – | `referrerpolicy="no-referrer"` |
 | Nested DDC (implemented) | `allow-scripts allow-same-origin allow-forms`, nested in the **controller** (no overlay yet) | – | `referrerpolicy="no-referrer"`, `aria-hidden`, `tabindex=-1`, empty `title`, hidden |

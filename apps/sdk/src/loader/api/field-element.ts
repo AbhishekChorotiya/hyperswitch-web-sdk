@@ -1,51 +1,78 @@
-// The merchant-facing card element: owns one element iframe at a time and relays its events.
+// The merchant-facing secure field element (card or one split field): owns one element iframe at a time and relays its events.
 import {
-  type CardElement,
-  type CardElementChangeEvent,
+  type CardFieldChangeEvent,
   IntegrationError,
   type MountTarget,
+  type SecureFieldElement,
+  type SecureFieldType,
 } from "@openpurchase/core/public";
-
-import { createHostElementLink } from "../../shared/index.js";
+import { createHostElementLink, type FrameElementOptions } from "../../shared/index.js";
 import {
   type CreateElementFrame,
   type ElementFrame,
   findMountTarget,
   newElementFrameId,
 } from "../frames/create-element-frame.js";
+import type { FocusRing, RingEntry } from "./focus-ring.js";
 import type { ControllerLink } from "./payment-session-proxy.js";
 
-export interface CardElementDeps {
+export interface FieldElementDeps {
   readonly controller: ControllerLink;
   readonly controllerId: string;
   readonly createFrame: CreateElementFrame;
+  readonly ring: FocusRing;
   /** Called once the element is destroyed, so the session can create another. */
   readonly onDestroyed: () => void;
 }
 
-export function createCardElement(deps: CardElementDeps): CardElement {
-  const { controller, controllerId, createFrame, onDestroyed } = deps;
-  const readyListeners = new Set<(event: CardElementChangeEvent) => void>();
-  const changeListeners = new Set<(event: CardElementChangeEvent) => void>();
+// The frame an element currently shows, for `confirm({ paymentMethod: { cvc } })`; it changes on every mount.
+const currentFrameIds = new WeakMap<object, () => string | undefined>();
+
+/** The frame id of a mounted security code element created by this SDK. Throws for anything else. */
+export function frameIdOf(element: object): string {
+  const read = currentFrameIds.get(element);
+  if (read === undefined) {
+    throw new IntegrationError(
+      "invalid_option",
+      "confirm(): `paymentMethod.cvc` must be an element created by `elements.create('cardCvc', { brand })`.",
+    );
+  }
+  const frameId = read();
+  if (frameId === undefined) {
+    throw new IntegrationError(
+      "required_field_missing",
+      "confirm(): mount the security code element first.",
+    );
+  }
+  return frameId;
+}
+
+export function createFieldElement(
+  type: SecureFieldType,
+  options: FrameElementOptions,
+  deps: FieldElementDeps,
+): SecureFieldElement<CardFieldChangeEvent> {
+  const { controller, controllerId, createFrame, ring, onDestroyed } = deps;
+  const readyListeners = new Set<(event: CardFieldChangeEvent) => void>();
+  const changeListeners = new Set<(event: CardFieldChangeEvent) => void>();
+  const isSavedCvc = type === "cardCvc" && options.brand !== undefined;
   let isDestroyed = false;
+  let currentFrameId: string | undefined;
   // Ends the current frame, whether it is still being created or already linked.
   let teardown: (() => void) | undefined;
-
   const unmount = (): void => {
     teardown?.();
     teardown = undefined;
   };
-
   function on(type: "ready", listener: () => void): () => void;
-  function on(type: "change", listener: (event: CardElementChangeEvent) => void): () => void;
-  function on(type: "ready" | "change", listener: (event: CardElementChangeEvent) => void) {
+  function on(type: "change", listener: (event: CardFieldChangeEvent) => void): () => void;
+  function on(type: "ready" | "change", listener: (event: CardFieldChangeEvent) => void) {
     // A "ready" listener ignores its argument, so the shared signature is safe.
     const listeners = type === "ready" ? readyListeners : changeListeners;
     listeners.add(listener);
     return () => listeners.delete(listener);
   }
-
-  return {
+  const element = {
     mount(target: string | MountTarget) {
       if (isDestroyed) {
         throw new IntegrationError("element_destroyed", "mount(): the element was destroyed.");
@@ -68,6 +95,8 @@ export function createCardElement(deps: CardElementDeps): CardElement {
     },
     on,
   };
+  currentFrameIds.set(element, () => currentFrameId);
+  return element;
 
   // The controller must expect the frame before it exists; otherwise its sibling link is refused.
   async function start(target: Element): Promise<void> {
@@ -78,31 +107,55 @@ export function createCardElement(deps: CardElementDeps): CardElement {
     let hasEnded = false;
     // A function, not a flag read: `end` runs from other callers while `start` awaits.
     const isEnded = (): boolean => hasEnded;
+    const entry: RingEntry = {
+      frameId,
+      isSavedCvc,
+      isDisabled: options.disabled === true,
+      focus: () => undefined,
+    };
     const end = (): void => {
       if (hasEnded) return;
       hasEnded = true;
       abort.abort();
       stopListening?.();
       frame?.remove();
+      ring.remove(frameId);
+      if (currentFrameId === frameId) currentFrameId = undefined;
       controller.emit("frame.gone", { frameId });
     };
     teardown = end;
+    currentFrameId = frameId;
+    ring.add(entry);
     try {
-      await controller.request("frame.expect", { frameId, elementType: "card" });
+      await controller.request("frame.expect", { frameId, elementType: type, isSavedCvc });
       if (isEnded()) return;
-      const created = await createFrame({ frameId, controllerId, target, signal: abort.signal });
+      const created = await createFrame({
+        frameId,
+        controllerId,
+        elementType: type,
+        options,
+        target,
+        signal: abort.signal,
+      });
       if (isEnded()) {
         created.remove();
         return;
       }
       frame = created;
       const link = createHostElementLink(created.port);
+      entry.focus = () => {
+        created.focus();
+        link.emit("element.focus", {});
+      };
       const unsubscribe = [
         link.on("element.ready", () => {
           for (const listener of readyListeners) (listener as () => void)();
         }),
         link.on("element.changed", (change) => {
           for (const listener of changeListeners) listener(change);
+        }),
+        link.on("element.advance", () => {
+          ring.advanceFrom(frameId);
         }),
         link.on("element.resize", ({ height }) => {
           created.resize(height);

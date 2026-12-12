@@ -59,4 +59,25 @@ describe("toFrameUrl / parseBootParams", () => {
     ).toEqual(withType);
     expect(parseBootParams(fragmentOf({ ...boot, elementType: "iban" }))).toBeUndefined();
   });
+
+  it.each(["card", "cardNumber", "cardExpiry", "cardCvc", "cardholderName"] as const)(
+    "accepts the %s element type",
+    (elementType) => {
+      expect(parseBootParams(fragmentOf({ ...boot, elementType }))?.elementType).toBe(elementType);
+    },
+  );
+
+  it("round-trips validated element options and rejects bad ones", () => {
+    const options = { placeholder: "Card", disabled: true, autoAdvance: false, brand: "amex" };
+    const withOptions = { ...boot, elementType: "cardCvc" as const, options };
+    expect(parseBootParams(fragmentOf(withOptions))).toEqual(withOptions);
+    for (const bad of [
+      { brand: "bitcoin" },
+      { placeholder: "x".repeat(65) },
+      { disabled: "yes" },
+      { showBrandIcon: true },
+    ]) {
+      expect(parseBootParams(fragmentOf({ ...boot, options: bad }))).toBeUndefined();
+    }
+  });
 });

@@ -63,6 +63,8 @@
           </label>
         </p>
         <button type="submit" id="create">Create payment</button>
+        <button type="button" id="seed" hidden>Seed a saved card (sandbox)</button>
+        <span id="seed-status"></span>
       </form>
 
       <form id="session-form">
@@ -100,14 +102,46 @@
             <input name="apiBaseUrl" size="48" placeholder="(the key's default: sandbox)" />
           </label>
         </p>
+        <p>
+          <label>
+            Card mode
+            <select id="mode">
+              <option value="card">combined card element</option>
+              <option value="split">split fields</option>
+              <option value="saved">saved cards</option>
+            </select>
+          </label>
+        </p>
         <button type="submit">initPaymentSession()</button>
         <button type="button" id="destroy">destroy()</button>
       </form>
       <section id="pay-section" hidden>
-        <h2>3. Pay with the card element</h2>
-        <div id="card"></div>
+        <h2 id="pay-heading">3. Pay</h2>
+        <div id="new-card-block">
+          <div id="combined-block">
+            <div id="card"></div>
+          </div>
+          <div id="split-block" hidden>
+            <div id="split-name"></div>
+            <div id="split-number"></div>
+            <div id="split-expiry"></div>
+            <div id="split-cvc"></div>
+          </div>
+          <p>
+            <button type="button" id="pay">Pay (session.confirm())</button>
+          </p>
+        </div>
+        <div id="saved-block" hidden>
+          <div id="saved-list"></div>
+          <div id="saved-cvc" hidden>
+            <div id="saved-cvc-field"></div>
+          </div>
+          <p>
+            <button type="button" id="pay-saved">Pay with the saved card</button>
+          </p>
+        </div>
         <p>
-          <button type="button" id="pay">Pay (session.confirm())</button>
+          <button type="button" id="refresh">session.refresh()</button>
         </p>
         <pre id="card-events" aria-live="polite"></pre>
         <pre id="confirm-result" aria-live="polite"></pre>

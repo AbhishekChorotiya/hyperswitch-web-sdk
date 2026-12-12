@@ -1,22 +1,14 @@
 // The combined card element: number, expiry and security code in one field group, with masking and validation.
 import { maskCardNumber, maskExpiry } from "@openpurchase/core/domain";
 import { markSensitive, type Sensitive } from "@openpurchase/core/lib";
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { announce, focusFirstInvalid } from "../../shared/a11y/index.js";
 import { message } from "../../shared/i18n/index.js";
 import { BrandBadge, FieldGroup, TextInputField } from "../../shared/ui/index.js";
 import { BRAND_NAMES } from "./brand-names.js";
+import { onNumberBackspace, onNumberPaste } from "./number-key-handlers.js";
 import {
   brandOf,
   CARD_FIELDS,
@@ -42,6 +34,8 @@ type CardCollectResult =
 export interface CardElementHandle {
   /** Validates all three fields, focuses the first invalid one and returns the card or the errors. */
   collect(): CardCollectResult;
+  /** Focuses the first field. */
+  focus(): void;
   /** Empties every field, e.g. after the payment succeeded (doc 09 §4). */
   clear(): void;
 }
@@ -50,6 +44,7 @@ export interface CardElementProps {
   readonly ref?: Ref<CardElementHandle>;
   /** Called only when the public change differs from the last one; it never carries values. */
   readonly onChange: (change: CardChange) => void;
+  readonly disabled?: boolean;
 }
 
 const NEXT_FIELD: Partial<Record<CardField, CardField>> = {
@@ -65,7 +60,7 @@ const INPUT_NAMES: Record<CardField, string> = {
 
 const EMPTY_CHANGE_KEY = JSON.stringify({ complete: false, empty: true });
 
-export function CardElement({ ref, onChange }: CardElementProps) {
+export function CardElement({ ref, onChange, disabled = false }: CardElementProps) {
   // SECURITY: card values live only in this component's state; they are never logged or sent to the host.
   const [values, setValues] = useState<FieldValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -111,6 +106,9 @@ export function CardElement({ ref, onChange }: CardElementProps) {
         announce(message("card.errors.summary"));
         return outcome;
       },
+      focus() {
+        inputOf("cardNumber")?.focus();
+      },
       clear() {
         setValues(EMPTY_VALUES);
         setErrors({});
@@ -153,29 +151,6 @@ export function CardElement({ ref, onChange }: CardElementProps) {
     setErrors((current) => ({ ...current, [field]: validateField(field, values, readClock()) }));
   }
 
-  // Backspace over a group space would only move the caret; delete the digit before it instead.
-  function onNumberKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    const { selectionStart: start, selectionEnd: end, value } = event.currentTarget;
-    if (event.key !== "Backspace" || start === null || start !== end || start < 2) return;
-    if (value[start - 1] !== " ") return;
-    event.preventDefault();
-    update("cardNumber", value.slice(0, start - 2) + value.slice(start), start - 2);
-  }
-
-  // Pasted text may carry spaces and dashes; the masker keeps only digits.
-  function onNumberPaste(event: ClipboardEvent<HTMLInputElement>): void {
-    const text = event.clipboardData.getData("text");
-    const { selectionStart: start, selectionEnd: end, value } = event.currentTarget;
-    if (start === null || end === null) return;
-    event.preventDefault();
-    update(
-      "cardNumber",
-      value.slice(0, start) + text + value.slice(end),
-      start + text.length,
-      false,
-    );
-  }
-
   function fieldProps(field: CardField) {
     const code = errors[field];
     return {
@@ -197,14 +172,24 @@ export function CardElement({ ref, onChange }: CardElementProps) {
         name={INPUT_NAMES.cardNumber}
         autoComplete="cc-number"
         inputMode="numeric"
+        isDisabled={disabled}
         inputProps={{
           dir: "ltr",
           placeholder: message("card.number.placeholder"),
           onBlur: () => {
             onBlur("cardNumber");
           },
-          onKeyDown: onNumberKeyDown,
-          onPaste: onNumberPaste,
+          onKeyDown: (event) => {
+            onNumberBackspace(event, (raw, caret) => {
+              update("cardNumber", raw, caret);
+            });
+          },
+          // A paste never advances focus.
+          onPaste: (event) => {
+            onNumberPaste(event, (raw, caret) => {
+              update("cardNumber", raw, caret, false);
+            });
+          },
         }}
         adornment={
           <BrandBadge label={brand ? BRAND_NAMES[brand] : message("card.brand.generic")}>
@@ -219,6 +204,7 @@ export function CardElement({ ref, onChange }: CardElementProps) {
         name={INPUT_NAMES.cardExpiry}
         autoComplete="cc-exp"
         inputMode="numeric"
+        isDisabled={disabled}
         inputProps={{
           dir: "ltr",
           placeholder: message("card.expiry.placeholder"),
@@ -234,6 +220,7 @@ export function CardElement({ ref, onChange }: CardElementProps) {
         name={INPUT_NAMES.cardCvc}
         autoComplete="cc-csc"
         inputMode="numeric"
+        isDisabled={disabled}
         inputProps={{
           dir: "ltr",
           placeholder: message("card.cvc.placeholder"),

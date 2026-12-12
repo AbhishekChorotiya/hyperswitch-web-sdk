@@ -1,0 +1,247 @@
+// A single secure field element (card number, expiry, security code or cardholder name) for merchants who lay out their own form.
+import { maskCardNumber, maskExpiry } from "@openpurchase/core/domain";
+import { markSensitive, type Sensitive } from "@openpurchase/core/lib";
+import type { SecureParts, SecurePart } from "@openpurchase/core/session";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+
+import { announce, focusFirstInvalid } from "../../shared/a11y/index.js";
+import { message } from "../../shared/i18n/index.js";
+import type { FrameElementOptions } from "../../shared/index.js";
+import { BrandBadge, TextInputField } from "../../shared/ui/index.js";
+import { BRAND_NAMES } from "./brand-names.js";
+import {
+  brandOf,
+  type CardChange,
+  digitsOf,
+  EMPTY_VALUES,
+  type FieldErrorCode,
+} from "./card-fields.js";
+import { onNumberBackspace, onNumberPaste } from "./number-key-handlers.js";
+import {
+  type CvcContext,
+  cvcLengthOf,
+  isPartFull,
+  maxCvcLength,
+  toPartChange,
+  toSecureParts,
+  validatePart,
+} from "./split-field-rules.js";
+
+type SplitCollectResult =
+  | { readonly parts: Sensitive<SecureParts> }
+  | { readonly fieldErrors: { field: SecurePart; code: FieldErrorCode }[] };
+
+export interface SplitFieldHandle {
+  /** Validates the field, focuses it when invalid and returns its part or the error. */
+  collect(): SplitCollectResult;
+  /** Focuses the input, e.g. when the host asks or the previous field auto-advanced. */
+  focus(): void;
+  /** Empties the field, e.g. after the payment succeeded (doc 09 §4). */
+  clear(): void;
+}
+
+export interface SplitFieldElementProps {
+  readonly ref?: Ref<SplitFieldHandle>;
+  readonly part: SecurePart;
+  readonly options: FrameElementOptions;
+  /** From the controller; a security code field with a `brand` option ignores it. */
+  readonly context?: CvcContext;
+  /** Called only when the public change differs from the last one; it never carries values. */
+  readonly onChange: (change: CardChange) => void;
+  /** Called when typing at the end of the field just completed it. */
+  readonly onAdvance: () => void;
+}
+
+const INPUT_NAMES: Record<SecurePart, string> = {
+  cardNumber: "cardnumber",
+  cardExpiry: "exp-date",
+  cardCvc: "cvc",
+  cardholderName: "ccname",
+};
+
+const EMPTY_CHANGE_KEY = JSON.stringify({ complete: false, empty: true });
+const NAME_MAX_LENGTH = 100;
+
+export function SplitFieldElement({
+  ref,
+  part,
+  options,
+  context = {},
+  onChange,
+  onAdvance,
+}: SplitFieldElementProps) {
+  // SECURITY: the value lives only in this component's state; it is never logged or sent to the host.
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<FieldErrorCode>();
+  const [caretRequest, setCaretRequest] = useState<number>();
+  const lastChangeKey = useRef(EMPTY_CHANGE_KEY);
+  const cvcLength = part === "cardCvc" ? cvcLengthOf(options.brand, context) : undefined;
+  // A new brand can take a shorter security code (Amex 4 -> Visa 3), so an old longer one is cut at render.
+  const value = part === "cardCvc" ? typed.slice(0, maxCvcLength(cvcLength)) : typed;
+  const brand = part === "cardNumber" ? brandOf({ ...EMPTY_VALUES, cardNumber: value }) : undefined;
+  // A saved card's security code is branded by the merchant and is the last field; it never moves focus on.
+  const canAdvance =
+    options.autoAdvance !== false &&
+    part !== "cardholderName" &&
+    !(part === "cardCvc" && options.brand);
+
+  useLayoutEffect(() => {
+    const input = inputOf(part);
+    if (caretRequest !== undefined && input && document.activeElement === input) {
+      input.setSelectionRange(caretRequest, caretRequest);
+    }
+  }, [caretRequest, part]);
+
+  useEffect(() => {
+    const change = toPartChange(part, value, error, cvcLength, Date.now());
+    const key = JSON.stringify(change);
+    if (key === lastChangeKey.current) return;
+    lastChangeKey.current = key;
+    onChange(change);
+  }, [part, value, error, cvcLength, onChange]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      collect() {
+        const now = Date.now();
+        const parts = toSecureParts(part, value, cvcLength, now);
+        if (parts) {
+          setError(undefined);
+          return { parts: markSensitive(parts) };
+        }
+        const code = validatePart(part, value, cvcLength, now) ?? "field_invalid";
+        flushSync(() => {
+          setError(code);
+        });
+        focusFirstInvalid([inputOf(part)]);
+        announce(message("card.errors.summary"));
+        return { fieldErrors: [{ field: part, code }] };
+      },
+      focus() {
+        inputOf(part)?.focus();
+      },
+      clear() {
+        setTyped("");
+        setError(undefined);
+      },
+    }),
+    [part, value, cvcLength],
+  );
+
+  function update(raw: string, caret: number, mayAdvance = true): void {
+    const masked = mask(part, raw, caret, cvcLength, brand);
+    const now = Date.now();
+    const code = validatePart(part, masked.value, cvcLength, now);
+    setCaretRequest(masked.caret);
+    setTyped(masked.value);
+    setError(isPartFull(part, masked.value, cvcLength) ? code : undefined);
+    // Advance only when typing at the end just made the field valid, never on a paste or a mid-field edit.
+    const hasLength = part !== "cardCvc" || cvcLength !== undefined;
+    const hasJustBecomeValid =
+      code === undefined && validatePart(part, value, cvcLength, now) !== undefined;
+    if (
+      canAdvance &&
+      mayAdvance &&
+      hasLength &&
+      hasJustBecomeValid &&
+      masked.caret === masked.value.length
+    ) {
+      onAdvance();
+    }
+  }
+
+  function onBlur(): void {
+    if (value === "") return;
+    setError(validatePart(part, value, cvcLength, Date.now()));
+  }
+
+  const label = LABELS[part];
+  return (
+    <TextInputField
+      value={value}
+      isInvalid={error !== undefined}
+      errorMessage={error === undefined ? undefined : message(`error.${error}`)}
+      isDisabled={options.disabled === true}
+      onChange={(raw) => {
+        update(raw, inputOf(part)?.selectionStart ?? raw.length);
+      }}
+      label={message(label.label)}
+      name={INPUT_NAMES[part]}
+      autoComplete={label.autoComplete}
+      inputMode={part === "cardholderName" ? "text" : "numeric"}
+      inputProps={{
+        dir: part === "cardholderName" ? "auto" : "ltr",
+        placeholder: options.placeholder ?? message(label.placeholder),
+        onBlur,
+        ...(part === "cardCvc" && { maxLength: maxCvcLength(cvcLength) }),
+        ...(part === "cardholderName" && { maxLength: NAME_MAX_LENGTH }),
+        ...(part === "cardNumber" && {
+          onKeyDown: (event) => {
+            onNumberBackspace(event, (raw, caret) => {
+              update(raw, caret);
+            });
+          },
+          onPaste: (event) => {
+            onNumberPaste(event, (raw, caret) => {
+              update(raw, caret, false);
+            });
+          },
+        }),
+      }}
+      adornment={
+        part === "cardNumber" ? (
+          <BrandBadge label={brand ? BRAND_NAMES[brand] : message("card.brand.generic")}>
+            {brand && <span className="text-caption font-medium">{BRAND_NAMES[brand]}</span>}
+          </BrandBadge>
+        ) : undefined
+      }
+    />
+  );
+}
+
+const LABELS = {
+  cardNumber: {
+    label: "card.number.label",
+    placeholder: "card.number.placeholder",
+    autoComplete: "cc-number",
+  },
+  cardExpiry: {
+    label: "card.expiry.label",
+    placeholder: "card.expiry.placeholder",
+    autoComplete: "cc-exp",
+  },
+  cardCvc: { label: "card.cvc.label", placeholder: "card.cvc.placeholder", autoComplete: "cc-csc" },
+  cardholderName: {
+    label: "cardholder.label",
+    placeholder: "cardholder.placeholder",
+    autoComplete: "cc-name",
+  },
+} as const;
+
+// The frame holds only this element, so the input is found by name and refs stay out of render.
+function inputOf(part: SecurePart): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>(`input[name="${INPUT_NAMES[part]}"]`);
+}
+
+function mask(
+  part: SecurePart,
+  raw: string,
+  caret: number,
+  cvcLength: number | undefined,
+  brand: ReturnType<typeof brandOf>,
+) {
+  switch (part) {
+    case "cardNumber":
+      return maskCardNumber(raw, caret, brandOf({ ...EMPTY_VALUES, cardNumber: raw }) ?? brand);
+    case "cardExpiry":
+      return maskExpiry(raw, caret);
+    case "cardCvc": {
+      const digits = digitsOf(raw).slice(0, maxCvcLength(cvcLength));
+      return { value: digits, caret: Math.min(caret, digits.length) };
+    }
+    case "cardholderName":
+      return { value: raw, caret };
+  }
+}

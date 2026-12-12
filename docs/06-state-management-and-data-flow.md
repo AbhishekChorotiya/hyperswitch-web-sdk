@@ -106,6 +106,8 @@ pristine ─input─► editing ─blur─► touched
 
 ## 5. Data flows
 
+**Built so far (M1 step 1):** the machine accepts `list.refreshed` in `ready` only and `flow.expired` in `ready` too, so an expired secret seen on refresh (IR_08, IR_52) ends the session. `refresh()` while a flow or another refresh runs throws `flow_in_progress`; a failed refresh keeps the old list and resolves `{ error }`; a terminal status completes the session. The snapshot projection no longer skips list-only changes. Saved methods and their private data (wire payment method type, `requires_cvv`, guest flag, mandate flag) live on `PaymentMethodList` in the machine context. `retrievePayment(config)` is a separate engine export: one E5 call with `force_sync`, mapped like a confirm result, never cached.
+
 ### 5.1 Boot
 
 ```

@@ -14,6 +14,12 @@ the session starts the card element is mounted in `#card`; its `change` events (
 error code, never card values) show in `#card-events`. **Pay** calls `session.confirm()` and shows the
 status and error in `#confirm-result`. `destroy()` tears the element down.
 
+The "Card mode" select picks the combined card element, four split fields, or the saved cards of
+the session (`session.savedPaymentMethods`, with a branded `cardCvc` per selected card). "Refresh"
+calls `session.refresh()`. With the sandbox backend, "Seed a saved card" asks the merchant server
+to save one card for the playground customer. The return page reads the payment with
+`retrievePayment()`.
+
 ## Server
 
 `server/server.ts` is one small Express server, like the ReScript demo's `server.js`. Everything is on
@@ -23,6 +29,7 @@ status and error in `#confirm-result`. `destroy()` tears the element down.
 | ---------------------- | --------------------------------------------------------------------------- |
 | `/api/backends`        | the backends that work, with their publishable key and API URL              |
 | `/api/payments`        | creates a payment with the secret key (mock or sandbox), returns its secret |
+| `/api/saved-card/seed` | sandbox only: saves a card for the playground customer if none exists       |
 | `/payments`, `/v1/...` | the mock Hyperswitch backend (`server/mock-backend.ts`)                     |
 | everything else        | the page: through Vite (hot reload), or from `dist/` with `--prod`          |
 
@@ -99,6 +106,10 @@ the SDK sends from Safari 26 (`User-Agent`, `Origin`, `X-Client-*`, `X-Browser-*
 `server/fixtures/<scenario>/*.json` as `{ status, body }`. The SDK config (~640 kB) is sorted and
 stored once per distinct content (`fixtures/sdk-config-<n>.json`); each scenario's `sdk-config.json`
 names its file. Add a scenario with one entry in `scenarios` in `capture.ts`.
+
+The `customer` fixture has three saved cards added by hand (an Amex, an expired card and a card
+with `requires_cvv: false`). A capture run records only the sandbox's saved cards, so add them
+back after re-recording.
 
 Before writing, it replaces our keys, profile, merchant, organization, payment ids and client secrets
 with the mock's values, and connector, card and wallet session values (other accounts' keys,

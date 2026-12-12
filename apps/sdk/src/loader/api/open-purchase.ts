@@ -5,6 +5,7 @@ import { preconnect } from "../frames/preconnect.js";
 import { parseOpOptions } from "../options/op-options.js";
 import { parsePublishableKey } from "../options/publishable-key.js";
 import { initPaymentSession } from "./payment-session-proxy.js";
+import { retrievePayment } from "./retrieve-payment.js";
 
 export const createOp: OpFactory = (publishableKey, options) => {
   if (!window.isSecureContext) {
@@ -28,6 +29,7 @@ export const createOp: OpFactory = (publishableKey, options) => {
   const op: OpenPurchase = {
     version: __OP_VERSION__,
     initPaymentSession: (sessionOptions) => initPaymentSession(page, sessionOptions),
+    retrievePayment: (retrieveOptions) => retrievePayment(page, retrieveOptions),
   };
   return Object.freeze(op);
 };

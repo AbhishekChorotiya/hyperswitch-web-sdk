@@ -351,24 +351,90 @@ router.get("/payments/:id/client", (req, res) => {
 interface ConfirmBody {
   client_secret?: string;
   payment_method?: string;
-  payment_method_data?: { card?: unknown };
+  payment_method_data?: { card?: unknown; card_token?: { card_cvc?: unknown } };
+  payment_token?: unknown;
   return_url?: unknown;
 }
 
-// Card payments only. The body is checked for shape; card values are never read or logged.
+interface SavedCard {
+  readonly payment_token?: string;
+  readonly requires_cvv?: boolean;
+  readonly payment_method_data?: { card?: { expiry_month?: string; expiry_year?: string } };
+}
+
+// doc 10 §4: the fields the SDK may send; the real backend rejects any other key with IR_06.
+const confirmKeys = new Set([
+  "client_secret",
+  "payment_method",
+  "payment_method_type",
+  "payment_method_data",
+  "payment_token",
+  "payment_experience",
+  "shipping",
+  "email",
+  "customer",
+  "description",
+  "return_url",
+  "browser_info",
+  "customer_acceptance",
+  "mandate_data",
+  "threeds_method_comp_ind",
+  "retry_action",
+]);
+
+function savedCardOf(payment: Payment, token: string): SavedCard | undefined {
+  const recorded = scenarioOf(fixtureOfScenario(payment.scenario)).paymentMethods.body;
+  const cards = (recorded["customer_payment_methods"] ?? []) as SavedCard[];
+  return cards.find((card) => card.payment_token === token);
+}
+
+// A card is usable through the last day of its expiry month.
+function isCardExpired(card: SavedCard): boolean {
+  const { expiry_month: month, expiry_year: year } = card.payment_method_data?.card ?? {};
+  return Date.now() >= Date.UTC(Number(year), Number(month), 1);
+}
+
+// Returns false after it has answered with an error.
+function checkSavedCard(res: Response, payment: Payment, body: ConfirmBody): boolean {
+  const token = body.payment_token;
+  const card = typeof token === "string" ? savedCardOf(payment, token) : undefined;
+  if (card === undefined) {
+    fail(res, 400, "HE_02", "Saved payment method does not exist in our records");
+    return false;
+  }
+  if (isCardExpired(card)) {
+    fail(res, 400, "IR_07", "The saved card has expired");
+    return false;
+  }
+  if (
+    card.requires_cvv === true &&
+    typeof body.payment_method_data?.card_token?.card_cvc !== "string"
+  ) {
+    missingParam(res, "payment_method_data.card_token.card_cvc");
+    return false;
+  }
+  return true;
+}
+
+// Card payments only, new or saved. The body is checked for shape; card values are never read or logged.
 router.post("/payments/:id/confirm", (req, res) => {
-  const {
-    client_secret: clientSecret,
-    payment_method: method,
-    payment_method_data: data,
-    return_url: returnUrl,
-  } = (req.body ?? {}) as ConfirmBody;
+  const body = (req.body ?? {}) as ConfirmBody;
+  const { client_secret: clientSecret, payment_method: method, return_url: returnUrl } = body;
   const payment = findPayment(req, res, req.params.id, clientSecret);
   if (payment === undefined) return;
-  if (method !== "card" || typeof data?.card !== "object" || data.card === null) {
+  const unknownKey = Object.keys(body).find((key) => !confirmKeys.has(key));
+  if (unknownKey !== undefined) {
+    fail(res, 422, "IR_06", `Json deserialize error: unknown field \`${unknownKey}\``);
+    return;
+  }
+  const data = body.payment_method_data;
+  const isSaved = body.payment_token !== undefined;
+  const hasNewCard = typeof data?.card === "object" && data.card !== null;
+  if (method !== "card" || (!isSaved && !hasNewCard)) {
     missingParam(res, "payment_method_data.card");
     return;
   }
+  if (isSaved && !checkSavedCard(res, payment, body)) return;
   const isExpired = payment.isExpired || Date.now() > payment.expiresAt;
   if (typeof returnUrl === "string") payment.returnUrl = returnUrl;
   if (!isExpired) payment.confirmed = outcomeOf(payment);

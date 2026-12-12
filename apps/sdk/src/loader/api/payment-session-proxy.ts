@@ -6,9 +6,12 @@ import {
   type Elements,
   type OpError,
   IntegrationError,
+  isOpError,
+  type PaymentMethodsChange,
   type PaymentSession,
   type PaymentSessionOptions,
   type PaymentSummary,
+  type SavedPaymentMethod,
   type SessionState,
 } from "@openpurchase/core/public";
 import type { SessionSnapshot } from "@openpurchase/core/session";
@@ -18,6 +21,7 @@ import { createControllerFrame } from "../frames/create-controller-frame.js";
 import { createElementFrame } from "../frames/create-element-frame.js";
 import { isNavigableUrl, navigatePage } from "../navigation/navigate.js";
 import { createElements } from "./elements.js";
+import { frameIdOf } from "./field-element.js";
 
 export type ControllerLink = ReturnType<typeof createControllerLink>;
 
@@ -78,14 +82,26 @@ export async function initPaymentSession(
     throw toPublicError(error);
   }
 
+  const changeListeners = new Set<(change: PaymentMethodsChange) => void>();
   link.on("session.snapshot", (next) => {
     snapshot = next;
+  });
+  // The controller sends this after the snapshot that holds the new lists, so the mirror is already current.
+  link.on("session.event", () => {
+    const change = {
+      paymentMethods: snapshot.paymentMethods,
+      savedPaymentMethods: snapshot.savedPaymentMethods,
+    };
+    for (const listener of changeListeners) listener(change);
   });
 
   const elements = createElements({
     controller: link,
     controllerId: frame.controllerId,
     createFrame: createElementFrame,
+  });
+  link.on("frame.focus", ({ frameId }) => {
+    elements.focusFrame(frameId);
   });
   let isDestroyed = false;
   const session: PaymentSession = {
@@ -101,18 +117,55 @@ export async function initPaymentSession(
     get paymentMethods(): readonly AvailablePaymentMethod[] {
       return snapshot.paymentMethods;
     },
+    get savedPaymentMethods(): readonly SavedPaymentMethod[] {
+      return snapshot.savedPaymentMethods;
+    },
     elements(): Elements {
       return elements;
+    },
+    async refresh(options): Promise<{ error?: OpError }> {
+      if (isDestroyed) {
+        throw new IntegrationError("session_destroyed", "refresh(): the session was destroyed.");
+      }
+      try {
+        return await link.request(
+          "session.refresh",
+          {},
+          { signal: options?.signal, timeoutMs: SESSION_INIT_TIMEOUT_MS },
+        );
+      } catch (error) {
+        // A frame that did not answer is a failed refresh, not a broken integration.
+        const mapped = toPublicError(error);
+        if (isOpError(mapped)) return { error: mapped };
+        throw mapped;
+      }
+    },
+    on(type, listener) {
+      if ((type as string) !== "paymentmethodschange") {
+        throw new IntegrationError("invalid_option", "on(): unknown event type.");
+      }
+      changeListeners.add(listener);
+      return () => changeListeners.delete(listener);
     },
     async confirm(params?: ConfirmParams): Promise<ConfirmResult> {
       if (isDestroyed) {
         throw new IntegrationError("session_destroyed", "confirm(): the session was destroyed.");
       }
-      const { returnUrl, signal } = params ?? {};
+      const { returnUrl, paymentMethod, signal } = params ?? {};
+      const request = {
+        ...(returnUrl !== undefined && { returnUrl }),
+        ...(paymentMethod !== undefined && {
+          paymentMethod: {
+            savedPaymentMethodId: paymentMethod.savedPaymentMethodId,
+            // SECURITY: the element handle becomes its frame id; the code itself never reaches this page's JS.
+            ...(paymentMethod.cvc !== undefined && { cvcFrameId: frameIdOf(paymentMethod.cvc) }),
+          },
+        }),
+      };
       confirmsInFlight += 1;
       try {
         // The signal only stops this wait; it is never sent to the controller.
-        return await link.request("session.confirm", returnUrl === undefined ? {} : { returnUrl }, {
+        return await link.request("session.confirm", request, {
           signal,
           timeoutMs: CONFIRM_TIMEOUT_MS,
         });
@@ -140,6 +193,7 @@ export async function initPaymentSession(
       if (isDestroyed) return;
       isDestroyed = true;
       elements.destroy();
+      changeListeners.clear();
       // Removing the iframe ends the controller; its `pagehide` handler flushes telemetry.
       link.close();
       frame.remove();
@@ -149,7 +203,7 @@ export async function initPaymentSession(
 }
 
 // Only a frame that didn't answer (timeout/closed) is worth retrying, not one that rejected the message.
-function toPublicError(error: unknown): unknown {
+export function toPublicError(error: unknown): unknown {
   if (!(error instanceof HandshakeError || error instanceof RpcError)) return error;
   return {
     type: "api_error",

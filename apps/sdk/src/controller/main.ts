@@ -3,6 +3,7 @@ import { IntegrationError } from "@openpurchase/core/public";
 import {
   createSessionEngine,
   ERROR_MESSAGES_EN,
+  retrievePayment,
   type SessionEngine,
   type SessionSnapshot,
 } from "@openpurchase/core/session";
@@ -22,9 +23,15 @@ import {
 } from "../shared/index.js";
 import { browserClock, browserDevice, browserRandom } from "./ports/browser-ports.js";
 import { createFetchHttp } from "./ports/fetch-http.js";
+import { createCredentialClaim } from "./handlers/credential-claim.js";
+import { createPaymentMethodsChangeDetector } from "./handlers/payment-methods-change.js";
+import { createPaymentRetrieveHandler } from "./handlers/payment-retrieve.js";
 import { createSessionConfirmHandler } from "./handlers/session-confirm.js";
+import { createSessionRefreshHandler } from "./handlers/session-refresh.js";
 import { createNextActionHost } from "./ports/next-action-host.js";
 import { createElementSecureInput } from "./providers/element-secure-input.js";
+import { createCvcContext } from "./registry/cvc-context.js";
+import { createFrameRegistry } from "./registry/frame-registry.js";
 import { createTelemetryTransport, noTelemetry } from "./ports/telemetry-transport.js";
 
 const boot = parseBootParams(location.hash);
@@ -34,11 +41,11 @@ function startController(boot: FrameBootParams): void {
   const sdkOrigin = location.origin;
   const nextId = createIdGenerator({ clock: browserClock, random: browserRandom });
   const logger = createControllerLogger(nextId());
-  // SECURITY: the card frame is whichever frame the host announced with `frame.expect`; never what a frame says about itself.
-  const expectedFrames = new Set<string>();
-  const siblings = new Map<string, ElementSiblingLink>();
+  // SECURITY: a frame's type is whatever the host announced with `frame.expect`; never what a frame says about itself.
+  const registry = createFrameRegistry();
+  const cvcContext = createCvcContext(registry);
+  const claimCredential = createCredentialClaim();
   let engine: SessionEngine | undefined;
-  let isInitStarted = false;
 
   const reportRejection = ({ channel, type, reason }: RejectedMessage): void => {
     logger.log(
@@ -62,24 +69,19 @@ function startController(boot: FrameBootParams): void {
 
   const siblingLinks = acceptSiblingLinks(boot, {
     sdkOrigin,
-    isExpected: (frameId) => expectedFrames.has(frameId),
+    isExpected: (frameId) => registry.isExpected(frameId),
     onLink: ({ frameId, port }) => {
-      // A new link for a known frame means it reloaded: the old port is dead.
-      siblings.get(frameId)?.close();
       const link = createElementSiblingLink(port, reportRejection);
-      siblings.set(frameId, link);
+      // A new link for a known frame means it reloaded: the registry closes the dead one.
+      registry.link(frameId, link);
+      link.on("field.state", (state) => {
+        cvcContext.onFieldState(frameId, state);
+      });
+      const frame = registry.linked().find((linked) => linked.frameId === frameId);
+      if (frame) cvcContext.sendTo(frame);
       if (engine) sendView(link, engine.snapshot.getState());
     },
   });
-
-  // `frame.expect` carries only `card` today, so every expected element frame is the card element.
-  const getCardLink = (): ElementSiblingLink | undefined => {
-    for (const frameId of expectedFrames) {
-      const link = siblings.get(frameId);
-      if (link) return link;
-    }
-    return undefined;
-  };
 
   void linkToHost();
 
@@ -99,10 +101,7 @@ function startController(boot: FrameBootParams): void {
 
     host.handle("session.init", async (request) => {
       // One engine per frame: a second engine would leak and mix its snapshots with the first.
-      if (isInitStarted) {
-        throw new IntegrationError("invalid_option", "session.init was already called.");
-      }
-      isInitStarted = true;
+      claimCredential("session.init was already called, or this frame retrieved a payment.");
       // SECURITY: the credential goes to this origin; never trust the loader's check alone.
       if (!isAllowedApiOrigin(request.apiBaseUrl)) {
         throw new IntegrationError(
@@ -130,37 +129,67 @@ function startController(boot: FrameBootParams): void {
         nextId,
         logger,
         secureInput: createElementSecureInput({
-          getCardLink,
+          registry,
           nextId,
           messages: (code) => ERROR_MESSAGES_EN[code],
+          onInvalid: (frameId) => {
+            host.emit("frame.focus", { frameId });
+          },
         }),
       });
       // `OpError` is a value; thrown here it crosses the link and rejects initPaymentSession.
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       if (!result.ok) throw result.error;
       engine = result.value;
+      const hasListsChanged = createPaymentMethodsChangeDetector(engine.snapshot.getState());
       engine.snapshot.subscribe((snapshot) => {
         host.emit("session.snapshot", snapshot);
-        for (const link of siblings.values()) sendView(link, snapshot);
+        // After the snapshot, so the loader's mirror already holds the new lists.
+        if (hasListsChanged(snapshot)) host.emit("session.event", { type: "paymentmethodschange" });
+        for (const { link } of registry.linked()) sendView(link, snapshot);
       });
       return engine.snapshot.getState();
     });
 
-    host.handle("frame.expect", ({ frameId }) => {
-      expectedFrames.add(frameId);
+    // SECURITY: a credential-carrying message like session.init; the shared claim keeps it to one use per frame.
+    host.handle(
+      "payment.retrieve",
+      createPaymentRetrieveHandler({
+        claimCredential: () => {
+          claimCredential(
+            "payment.retrieve needs a fresh frame: this one already took a credential.",
+          );
+        },
+        isAllowedApiOrigin,
+        retrieve: retrievePayment,
+        base: {
+          client: { version: __OP_VERSION__, source: "hyperswitch-web", platform: "web" },
+          ports: { http: createFetchHttp(), clock: browserClock, device: browserDevice },
+          nextId,
+          logger,
+        },
+      }),
+    );
+
+    host.handle("frame.expect", ({ frameId, elementType, isSavedCvc }) => {
+      registry.expect(frameId, { type: elementType, isSavedCvc });
       return {};
     });
 
     host.handle(
       "session.confirm",
-      createSessionConfirmHandler(() => engine),
+      createSessionConfirmHandler(() => engine, registry),
+    );
+
+    host.handle(
+      "session.refresh",
+      createSessionRefreshHandler(() => engine),
     );
 
     host.on("frame.gone", ({ frameId }) => {
-      expectedFrames.delete(frameId);
       siblingLinks.forget(frameId);
-      siblings.get(frameId)?.close();
-      siblings.delete(frameId);
+      const gone = registry.forget(frameId);
+      if (gone?.type === "cardNumber") cvcContext.clear();
     });
   }
 }

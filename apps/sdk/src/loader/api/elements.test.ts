@@ -26,8 +26,10 @@ function setup() {
   const controllerEnd = createHostLink(port2);
   const log: string[] = [];
   const gone: string[] = [];
-  controllerEnd.handle("frame.expect", ({ frameId }) => {
+  const expects: { frameId: string; elementType: string; isSavedCvc: boolean }[] = [];
+  controllerEnd.handle("frame.expect", ({ frameId, elementType, isSavedCvc }) => {
     log.push(`expect:${frameId}`);
+    expects.push({ frameId, elementType, isSavedCvc });
     return {};
   });
   controllerEnd.on("frame.gone", ({ frameId }) => {
@@ -39,8 +41,12 @@ function setup() {
     elementEnd: ReturnType<typeof createElementHostLink>;
     heights: number[];
     removed: boolean;
+    elementType: string;
+    options: object;
+    focused: number;
+    focusMessages: number;
   }[] = [];
-  const createFrame: CreateElementFrame = ({ frameId }) => {
+  const createFrame: CreateElementFrame = ({ frameId, elementType, options }) => {
     log.push(`iframe:${frameId}`);
     const channel = new MessageChannel();
     const frame = {
@@ -48,14 +54,24 @@ function setup() {
       elementEnd: createElementHostLink(channel.port2),
       heights: [] as number[],
       removed: false,
+      elementType,
+      options,
+      focused: 0,
+      focusMessages: 0,
     };
     frames.push(frame);
+    frame.elementEnd.on("element.focus", () => {
+      frame.focusMessages += 1;
+    });
     cleanups.push(() => {
       frame.elementEnd.close();
     });
     return Promise.resolve({
       port: channel.port1,
       resize: (height) => frame.heights.push(height),
+      focus: () => {
+        frame.focused += 1;
+      },
       remove: () => {
         frame.removed = true;
       },
@@ -66,7 +82,7 @@ function setup() {
     controller.close();
     controllerEnd.close();
   });
-  return { elements, log, gone, frames };
+  return { elements, log, gone, frames, expects };
 }
 
 describe("createElements", () => {
@@ -183,5 +199,178 @@ describe("createElements", () => {
     });
     expect(frames[0]?.removed).toBe(true);
     expect(() => elements.create("card")).not.toThrow();
+  });
+});
+
+describe("elements.create(type, options)", () => {
+  it("rejects an unknown type and options that are not valid", () => {
+    const { elements } = setup();
+    for (const call of [
+      () => elements.create("iban" as never),
+      () => elements.create("cardNumber", { showBrandIcon: true } as never),
+      () => elements.create("cardNumber", { placeholder: 5 } as never),
+      () => elements.create("cardCvc", { brand: "bitcoin" } as never),
+      () => elements.create("cardNumber", { brand: "visa" } as never),
+      () => elements.create("card", { brand: "visa" } as never),
+    ]) {
+      expect(call).toThrow(expect.objectContaining({ code: "invalid_option" }) as Error);
+    }
+  });
+
+  it("announces the type and the saved-cvc flag, and boots the frame with the options", async () => {
+    const { elements, expects, frames } = setup();
+    elements.create("cardNumber", { placeholder: "Card number", autoAdvance: false }).mount("#a");
+    elements.create("cardCvc", { brand: "amex" }).mount("#b");
+    elements.create("cardCvc").mount("#c");
+    await vi.waitFor(() => {
+      expect(frames).toHaveLength(3);
+    });
+    expect(expects.map(({ elementType, isSavedCvc }) => [elementType, isSavedCvc])).toEqual([
+      ["cardNumber", false],
+      ["cardCvc", true],
+      ["cardCvc", false],
+    ]);
+    expect(frames.map((frame) => frame.options)).toEqual([
+      { placeholder: "Card number", autoAdvance: false },
+      { brand: "amex" },
+      {},
+    ]);
+  });
+});
+
+describe("element conflicts", () => {
+  const conflict = expect.objectContaining({ code: "element_conflict" }) as Error;
+
+  it("allows one of each split field and then rejects a second of the same type", () => {
+    const { elements } = setup();
+    for (const type of ["cardNumber", "cardExpiry", "cardCvc", "cardholderName"] as const) {
+      expect(() => elements.create(type as never)).not.toThrow();
+      expect(() => elements.create(type as never)).toThrow(conflict);
+    }
+  });
+
+  it("makes card and the split fields exclude each other, both ways", () => {
+    const first = setup();
+    first.elements.create("card");
+    for (const type of ["cardNumber", "cardExpiry", "cardCvc", "cardholderName"] as const) {
+      expect(() => first.elements.create(type as never)).toThrow(conflict);
+    }
+    const second = setup();
+    second.elements.create("cardExpiry");
+    expect(() => second.elements.create("card")).toThrow(conflict);
+  });
+
+  it("lets one branded cardCvc sit beside the new-card set, but not two", () => {
+    const { elements } = setup();
+    elements.create("card");
+    const saved = elements.create("cardCvc", { brand: "visa" });
+    expect(() => elements.create("cardCvc", { brand: "amex" })).toThrow(conflict);
+    expect(() => elements.create("cardCvc")).toThrow(conflict);
+    saved.destroy();
+    expect(() => elements.create("cardCvc", { brand: "amex" })).not.toThrow();
+  });
+
+  it("a branded cardCvc alone does not block the combined card, and an unbranded one is separate", () => {
+    const { elements } = setup();
+    elements.create("cardCvc", { brand: "visa" });
+    expect(() => elements.create("card")).not.toThrow();
+    const other = setup();
+    other.elements.create("cardCvc");
+    expect(() => other.elements.create("cardCvc", { brand: "visa" })).not.toThrow();
+  });
+
+  it("frees a slot on destroy, and elements.destroy() frees them all", () => {
+    const { elements } = setup();
+    elements.create("cardNumber").destroy();
+    expect(() => elements.create("cardNumber")).not.toThrow();
+    elements.create("cardCvc", { brand: "visa" });
+    elements.destroy();
+    expect(() => elements.create("card")).not.toThrow();
+    expect(() => elements.create("cardCvc", { brand: "visa" })).not.toThrow();
+  });
+});
+
+describe("auto-advance and focus requests", () => {
+  async function mountSet(
+    types: readonly ("cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName")[],
+    options: Record<string, object> = {},
+  ) {
+    const setUp = setup();
+    types.forEach((type, index) => {
+      setUp.elements.create(type as never, options[type]).mount(`#f${index}`);
+    });
+    await vi.waitFor(() => {
+      expect(setUp.frames).toHaveLength(types.length);
+    });
+    return setUp;
+  }
+  const focusedFrames = (frames: { focused: number; focusMessages: number }[]) =>
+    frames.map((frame) => `${frame.focused}/${frame.focusMessages}`);
+
+  it("focuses the next frame in mount order, in the iframe and in the element", async () => {
+    const { frames } = await mountSet(["cardNumber", "cardExpiry", "cardCvc"]);
+    frames[0]?.elementEnd.emit("element.advance", {});
+    await vi.waitFor(() => {
+      expect(focusedFrames(frames)).toEqual(["0/0", "1/1", "0/0"]);
+    });
+    frames[1]?.elementEnd.emit("element.advance", {});
+    await vi.waitFor(() => {
+      expect(focusedFrames(frames)).toEqual(["0/0", "1/1", "1/1"]);
+    });
+  });
+
+  it("does nothing after the last frame and never moves backward", async () => {
+    const { frames } = await mountSet(["cardNumber", "cardExpiry"]);
+    frames[1]?.elementEnd.emit("element.advance", {});
+    await settle();
+    expect(focusedFrames(frames)).toEqual(["0/0", "0/0"]);
+  });
+
+  it("skips a disabled next field", async () => {
+    const { frames } = await mountSet(["cardNumber", "cardExpiry", "cardCvc"], {
+      cardExpiry: { disabled: true },
+    });
+    frames[0]?.elementEnd.emit("element.advance", {});
+    await vi.waitFor(() => {
+      expect(focusedFrames(frames)).toEqual(["0/0", "0/0", "1/1"]);
+    });
+  });
+
+  it("never advances into, or out of, a saved-card cvc field", async () => {
+    const setUp = setup();
+    setUp.elements.create("cardNumber").mount("#a");
+    setUp.elements.create("cardCvc", { brand: "visa" }).mount("#b");
+    setUp.elements.create("cardExpiry").mount("#c");
+    await vi.waitFor(() => {
+      expect(setUp.frames).toHaveLength(3);
+    });
+    const [number, saved] = setUp.frames;
+    number?.elementEnd.emit("element.advance", {});
+    await vi.waitFor(() => {
+      expect(focusedFrames(setUp.frames)).toEqual(["0/0", "0/0", "1/1"]);
+    });
+    saved?.elementEnd.emit("element.advance", {});
+    await settle();
+    expect(focusedFrames(setUp.frames)).toEqual(["0/0", "0/0", "1/1"]);
+  });
+
+  it("stops routing from an unmounted frame", async () => {
+    const setUp = await mountSet(["cardNumber", "cardExpiry"]);
+    const [first, second] = setUp.frames;
+    setUp.elements.destroy();
+    first?.elementEnd.emit("element.advance", {});
+    await settle();
+    expect(second?.focused).toBe(0);
+  });
+
+  it("focuses the frame the controller names, and ignores one it does not know", async () => {
+    const setUp = await mountSet(["cardNumber", "cardExpiry"]);
+    const target = setUp.frames[1];
+    setUp.elements.focusFrame(target?.frameId ?? "");
+    setUp.elements.focusFrame("el_unknown");
+    expect(focusedFrames(setUp.frames)).toEqual(["0/0", "1/0"]);
+    await vi.waitFor(() => {
+      expect(target?.focusMessages).toBe(1);
+    });
   });
 });

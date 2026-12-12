@@ -1,4 +1,4 @@
-// Schema of the error codes a card field can report; shared by the sibling and host element links.
+// Schema of the validation codes a secure field can report; shared by the sibling and host element links.
 import type { OpErrorCode } from "@openpurchase/core/public";
 import * as z from "zod/mini";
 
@@ -12,6 +12,8 @@ const CARD_VALIDATION_CODES = [
   "cvc_incomplete",
   "cvc_invalid",
   "cvc_required",
+  "field_required",
+  "field_invalid",
 ] as const satisfies readonly OpErrorCode[];
 
 export const cardValidationCodeSchema = z.enum(CARD_VALIDATION_CODES);

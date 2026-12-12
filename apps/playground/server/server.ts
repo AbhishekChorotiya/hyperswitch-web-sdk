@@ -30,6 +30,16 @@ interface CreatePaymentRequest {
   sessionExpiry?: number;
 }
 
+const seedCustomerId = "playground_customer";
+// Sandbox test card, as in capture.ts.
+const seedCard = {
+  card_number: "4242424242424242", // gitleaks:allow
+  card_exp_month: "12",
+  card_exp_year: "2030",
+  card_holder_name: "Test Customer",
+  card_cvc: "123",
+};
+
 const port = 5252;
 const origin = `http://localhost:${port}`;
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -108,6 +118,62 @@ app.post("/api/payments", express.json(), async (req, res) => {
     publishableKey: backend.publishableKey,
     apiBaseUrl: backend.serverUrl,
   });
+});
+
+// Seeds one saved card for the playground customer, using capture.ts's ensureSavedCard() recipe.
+// SECURITY: sandbox only (the mock has its own saved-card fixtures); no config or upstream body reaches the log.
+app.post("/api/saved-card/seed", async (req, res) => {
+  // SECURITY: only the playground page may trigger this; another site open in the browser cannot.
+  const requestOrigin = req.headers.origin;
+  if (requestOrigin !== undefined && requestOrigin !== origin) {
+    res.status(403).json({ error: { message: "cross-origin request refused" } });
+    return;
+  }
+  const backend = backends.get("sandbox");
+  if (backend === undefined) {
+    res.status(400).json({ error: { message: "the sandbox backend is not configured" } });
+    return;
+  }
+  const headers = { "Content-Type": "application/json", "api-key": backend.secretKey };
+  const listed = await fetch(`${backend.serverUrl}/customers/${seedCustomerId}/payment_methods`, {
+    headers,
+  });
+  if (listed.ok) {
+    const { customer_payment_methods: saved = [] } = (await listed.json()) as {
+      customer_payment_methods?: unknown[];
+    };
+    if (saved.length > 0) {
+      res.json({ seeded: false, savedCount: saved.length });
+      return;
+    }
+  }
+  const response = await fetch(`${backend.serverUrl}/payments`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      amount: 100,
+      currency: "USD",
+      confirm: true,
+      profile_id: backend.profileId,
+      customer_id: seedCustomerId,
+      setup_future_usage: "on_session",
+      customer_acceptance: {
+        acceptance_type: "online",
+        online: { ip_address: "127.0.0.1", user_agent: req.get("user-agent") ?? "playground" },
+      },
+      payment_method: "card",
+      payment_method_type: "credit",
+      payment_method_data: { card: seedCard },
+      capture_method: "automatic",
+      return_url: `${origin}/`,
+      description: "OpenPurchase playground",
+    }),
+  });
+  if (!response.ok) {
+    res.status(502).json({ error: { message: `seeding failed: ${response.status}` } });
+    return;
+  }
+  res.json({ seeded: true });
 });
 
 app.use(mockBackend());

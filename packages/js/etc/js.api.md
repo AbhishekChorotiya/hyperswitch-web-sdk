@@ -18,16 +18,21 @@ export interface AvailablePaymentMethod {
 export type CardBrand = "visa" | "mastercard" | "amex" | "discover" | "diners" | "jcb" | "unionpay" | "maestro" | "rupay" | "cartes_bancaires" | "interac" | "elo" | "mir" | "eftpos_au";
 
 // @public
-export interface CardElement {
-    destroy(): void;
-    mount(target: string | MountTarget): void;
-    on(type: "ready", listener: () => void): () => void;
-    on(type: "change", listener: (event: CardElementChangeEvent) => void): () => void;
-    unmount(): void;
+export interface CardCvcOptions extends CardFieldOptions {
+    readonly brand?: CardBrand;
 }
 
 // @public
-export interface CardElementChangeEvent {
+export type CardElement = SecureFieldElement<CardElementChangeEvent>;
+
+// @public
+export type CardElementChangeEvent = CardFieldChangeEvent;
+
+// @public
+export type CardElementOptions = CardFieldOptions;
+
+// @public
+export interface CardFieldChangeEvent {
     readonly brand?: CardBrand;
     readonly complete: boolean;
     readonly empty: boolean;
@@ -38,10 +43,18 @@ export interface CardElementChangeEvent {
 }
 
 // @public
-export type CardElementOptions = Readonly<Record<string, never>>;
+export type CardFieldElement = SecureFieldElement<CardFieldChangeEvent>;
+
+// @public
+export interface CardFieldOptions {
+    readonly autoAdvance?: boolean;
+    readonly disabled?: boolean;
+    readonly placeholder?: string;
+}
 
 // @public
 export interface ConfirmParams {
+    readonly paymentMethod?: PaymentMethodInput;
     readonly returnUrl?: string;
     readonly signal?: AbortSignal;
 }
@@ -60,6 +73,8 @@ export type ConfirmResult = {
 // @public
 export interface Elements {
     create(type: "card", options?: CardElementOptions): CardElement;
+    create(type: "cardNumber" | "cardExpiry" | "cardholderName", options?: CardFieldOptions): CardFieldElement;
+    create(type: "cardCvc", options?: CardCvcOptions): CardFieldElement;
 }
 
 // @public
@@ -98,6 +113,11 @@ export interface MountTarget {
 // @public
 export interface OpenPurchase {
     initPaymentSession(options: PaymentSessionOptions): Promise<PaymentSession>;
+    retrievePayment(options: {
+        readonly clientSecret: string;
+    } | {
+        readonly sdkAuthorization: string;
+    }): Promise<RetrievePaymentResult>;
     readonly version: string;
 }
 
@@ -135,13 +155,37 @@ export type PaymentExperience = "redirect" | "sdk" | "qr" | "one-click" | "wait-
 export type PaymentKind = "payment" | "setup" | "payment-and-save" | "recurring";
 
 // @public
+export interface PaymentMethodInput {
+    readonly cvc?: CardFieldElement;
+    readonly savedPaymentMethodId: string;
+}
+
+// @public
+export interface PaymentMethodsChange {
+    // (undocumented)
+    readonly paymentMethods: readonly AvailablePaymentMethod[];
+    // (undocumented)
+    readonly savedPaymentMethods: readonly SavedPaymentMethod[];
+}
+
+// @public
+export type PaymentMethodType = string;
+
+// @public
 export interface PaymentSession {
     confirm(params?: ConfirmParams): Promise<ConfirmResult>;
     destroy(): void;
     elements(): Elements;
     readonly id: string;
+    on(type: "paymentmethodschange", listener: (change: PaymentMethodsChange) => void): () => void;
     readonly payment: PaymentSummary;
     readonly paymentMethods: readonly AvailablePaymentMethod[];
+    refresh(options?: {
+        readonly signal?: AbortSignal;
+    }): Promise<{
+        readonly error?: OpError;
+    }>;
+    readonly savedPaymentMethods: readonly SavedPaymentMethod[];
     readonly state: SessionState;
 }
 
@@ -166,6 +210,43 @@ export interface PaymentSummary {
     readonly returnUrl?: string;
     readonly status: PaymentStatus;
 }
+
+// @public
+export type RetrievePaymentResult = ConfirmResult | {
+    readonly error: OpError;
+    readonly status?: undefined;
+    readonly payment?: undefined;
+};
+
+// @public
+export interface SavedPaymentMethod {
+    readonly card?: {
+        readonly brand?: CardBrand;
+        readonly last4: string;
+        readonly expiryMonth: number;
+        readonly expiryYear: number;
+        readonly isExpired: boolean;
+        readonly holderName?: string;
+        readonly nickname?: string;
+    };
+    readonly id: string;
+    readonly isDefault: boolean;
+    readonly lastUsedAt?: string;
+    readonly requiresCvc: boolean;
+    readonly type: PaymentMethodType;
+}
+
+// @public
+export interface SecureFieldElement<TChange> {
+    destroy(): void;
+    mount(target: string | MountTarget): void;
+    on(type: "ready", listener: () => void): () => void;
+    on(type: "change", listener: (event: TChange) => void): () => void;
+    unmount(): void;
+}
+
+// @public
+export type SecureFieldType = "card" | "cardNumber" | "cardExpiry" | "cardCvc" | "cardholderName";
 
 // @public
 export type SessionState = "ready" | "busy" | "completed" | "expired" | "destroyed";

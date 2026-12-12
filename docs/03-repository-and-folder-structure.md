@@ -27,7 +27,7 @@ packages/
 │     │  ├─ payment-status.ts             IntentStatus classification
 │     │  ├─ payment.ts                    PaymentSummary, AvailablePaymentMethod (domain only; wire mapping lives in api/readers)
 │     │  ├─ address.ts
-│     │  └─ card/                         brands.ts (brand table), detect-brand.ts, card-number.ts, card-expiry.ts, card-cvc.ts, mask-card-number.ts, mask-expiry.ts, card-details.ts, index.ts (exported as `@openpurchase/core/domain`)
+│     │  └─ card/                         brands.ts (brand table, reverse lookup from network name), detect-brand.ts, card-number.ts, card-expiry.ts, card-cvc.ts, card-holder-name.ts, mask-card-number.ts, mask-expiry.ts, card-details.ts, index.ts (exported as `@openpurchase/core/domain`)
 │     ├─ validation/                      thin wrappers over card-validator, libphonenumber-js, ibantools, postcode-validator + own checksums (aba-routing.ts, cpf.ts, cnpj.ts, …)
 │     ├─ formatting/                      (planned) general formatting; the card maskers (caret-aware, pure) live in domain/card/ today
 │     ├─ api/                             the ONLY code that knows the backend wire format (doc 28)
@@ -35,8 +35,8 @@ packages/
 │     │  ├─ http/                         api-client.ts (own client over HttpPort), endpoints.ts
 │     │  ├─ credential.ts                 clientSecret | sdkAuthorization → payment id + auth strategy
 │     │  ├─ payments-gateway.ts           PaymentsGateway interface + v1 gateway (v2 later)
-│     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file; added with confirm, M1)
-│     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain
+│     │  ├─ requests/                     compose-request.ts + <request>/contributors/*.ts (strict writer, one rule per file). Built so far: `requests/confirm/` with `build-confirm-request.ts`, `confirm-request-input.ts` and `contributors/` (`base`, `new-card`, `saved-card`, `customer-acceptance`, `mandate-consent`); no shared `compose-request.ts` yet
+│     │  ├─ readers/                      <endpoint>.ts: tolerant Zod schema + wire → domain (built: `payment-method-list.ts`, `saved-methods.ts`)
 │     │  ├─ map-api-failure.ts            error envelope / transport failure → OpError
 │     │  └─ contract.ts                   readers + endpoints for contract-manifest.json
 │     ├─ session/                         create-session-engine.ts, session-machine.ts (XState), snapshot-store.ts (Zustand)

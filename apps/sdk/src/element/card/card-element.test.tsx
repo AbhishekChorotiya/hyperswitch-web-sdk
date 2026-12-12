@@ -91,6 +91,23 @@ describe("CardElement inputs", () => {
   });
 });
 
+describe("CardElement handle and options", () => {
+  it("focus() focuses the card number", () => {
+    const { handle, number } = setup();
+    act(() => {
+      handle.current?.focus();
+    });
+    expect(document.activeElement).toBe(number);
+  });
+
+  it("disables every input when asked", () => {
+    render(<CardElement onChange={vi.fn()} disabled />);
+    for (const input of screen.getAllByRole<HTMLInputElement>("textbox")) {
+      expect(input.disabled).toBe(true);
+    }
+  });
+});
+
 describe("CardElement validation", () => {
   it("shows no error while an incomplete value is being typed", () => {
     const { number, type } = setup();
