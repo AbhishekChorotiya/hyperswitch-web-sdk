@@ -47,11 +47,12 @@ openpurchase-core/                        openpurchase-web/
 │  ├─ core/        @openpurchase/core         ├─ apps/
 │  ├─ core-react/  @openpurchase/core-react   │  ├─ sdk/        CDN artifact: loader, controller, element, overlay
 │  ├─ assets/      @openpurchase/assets       │  ├─ playground/ demo merchant + mock backend
-│  └─ wire/        backend spec check         │  └─ example-nextjs/ · example-vite/
+│  └─ wire/        backend spec check         │  └─ e2e/        Playwright suite
 ├─ tooling/        tsconfig, ESLint config    ├─ packages/
 │                  + plugin, Vite presets     │  ├─ js/         @openpurchase/js (npm)
 │                                             │  ├─ react/      @openpurchase/react (npm)
 ├─ scripts/        contract manifest          │  └─ vue/ · angular/ · svelte/
+│                                             ├─ examples/     nextjs/ · vite/ (reference integrations)
 ├─ fixtures/       shared backend fixtures,   ├─ scripts/      ssr-smoke.js, check-catalog-sync.js
 │                  CAC conformance cases      │
 ├─ AGENTS.md · CONTRIBUTING.md · SECURITY.md  ├─ docs/         design docs (this folder)
@@ -118,7 +119,7 @@ Most backend contract changes touch core (a reader or contributor) and sometimes
 
 ```yaml
 # web repo; core's own file lists packages/* and tooling/*
-packages: ['apps/*', 'packages/*', 'core/packages/*', 'core/tooling/*']
+packages: ['apps/*', 'packages/*', 'examples/*', 'core/packages/*', 'core/tooling/*']
 
 catalog:
   react: ^19.3.0

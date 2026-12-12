@@ -19,10 +19,10 @@
       "entry": ["src/index.ts", "scripts/*.js", "*.config.js"],
       "vite": false
     },
-    "apps/example-nextjs": {
+    "examples/nextjs": {
       "entry": ["scripts/*.js", "*.config.js"]
     },
-    "apps/example-vite": {
+    "examples/vite": {
       "entry": ["server/*.ts", "*.config.js"]
     },
     "apps/e2e": {

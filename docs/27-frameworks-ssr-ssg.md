@@ -151,5 +151,5 @@ Then use the API in [07](./07-merchant-api.md) directly.
 ## 9. Verification in CI
 
 - **Import smoke test** (`pnpm ssr:smoke`, [29 §9](./29-repository-build-and-toolchain.md#9-quality-tooling)): every published package is imported in Node 26 and 22.12, as ESM and CJS. No errors and no global access. An edge runtime (`workerd` / `edge-runtime`) is added with the framework bindings.
-- **Example apps** (in `apps/example-*`; `example-nextjs` and `example-vite` exist, run by hand against the mock backend, no Playwright yet) are built and run with Playwright on every release: Next.js App Router (SSR + static page), React Router v7 (SSR), Vite SPA, Nuxt, SvelteKit, Angular SSR, Astro (static), plain HTML.
+- **Example apps** (in `examples/`; `nextjs` and `vite` exist and run in the Playwright suite in `apps/e2e` against the mock backend on every CI run) are built and run with Playwright on every release: Next.js App Router (SSR + static page), React Router v7 (SSR), Vite SPA, Nuxt, SvelteKit, Angular SSR, Astro (static), plain HTML.
 - **Hydration check:** the React example runs with hydration error reporting turned on, and any hydration warning fails the job.

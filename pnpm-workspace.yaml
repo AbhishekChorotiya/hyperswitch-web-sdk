@@ -1,6 +1,7 @@
 # pnpm workspace: member packages, the shared dependency catalog, and supply-chain settings.
 packages:
   - apps/*
+  - examples/*
   - packages/*
   # core/ is a git submodule; its packages and tooling are workspace packages here too.
   - core/packages/*
