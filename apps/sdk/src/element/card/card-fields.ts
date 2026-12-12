@@ -16,20 +16,22 @@ export type CardField = "cardNumber" | "cardExpiry" | "cardCvc";
 /** The field order on screen; also the order errors are reported and focused in. */
 export const CARD_FIELDS = ["cardNumber", "cardExpiry", "cardCvc"] as const satisfies CardField[];
 
+/** The codes the core validators can return for a field; any other core code falls back per field. */
+const VALIDATOR_ERROR_CODES = [
+  "card_number_incomplete",
+  "card_number_invalid",
+  "card_brand_unsupported",
+  "expiry_incomplete",
+  "expiry_invalid",
+  "expiry_in_past",
+  "cvc_incomplete",
+  "cvc_invalid",
+] as const;
+
 /** The codes a card field can report; each has an `error.<code>` message. */
 export type FieldErrorCode = Extract<
   OpErrorCode,
-  | "card_number_incomplete"
-  | "card_number_invalid"
-  | "card_brand_unsupported"
-  | "expiry_incomplete"
-  | "expiry_invalid"
-  | "expiry_in_past"
-  | "cvc_incomplete"
-  | "cvc_invalid"
-  | "cvc_required"
-  | "field_required"
-  | "field_invalid"
+  (typeof VALIDATOR_ERROR_CODES)[number] | "cvc_required" | "field_required" | "field_invalid"
 >;
 
 export interface FieldValues {
@@ -39,6 +41,11 @@ export interface FieldValues {
 }
 
 export type FieldErrors = Partial<Record<CardField, FieldErrorCode>>;
+
+interface FieldErrorEntry {
+  field: CardField;
+  code: FieldErrorCode;
+}
 
 export interface CardChange {
   readonly complete: boolean;
@@ -55,23 +62,24 @@ const FALLBACK_CODE = {
   cardCvc: "cvc_invalid",
 } as const satisfies Record<CardField, FieldErrorCode>;
 
-const FIELD_CODES: readonly OpErrorCode[] = [
-  "card_number_incomplete",
-  "card_number_invalid",
-  "card_brand_unsupported",
-  "expiry_incomplete",
-  "expiry_invalid",
-  "expiry_in_past",
-  "cvc_incomplete",
-  "cvc_invalid",
-];
-
 const UNKNOWN_BRAND_MAX_PAN_LENGTH = 19;
-const DEFAULT_CVC_LENGTH = 3;
+export const DEFAULT_CVC_LENGTH = 3;
+/** The longest security code any brand takes. */
+export const MAX_CVC_LENGTH = 4;
 const EXPIRY_DIGITS = 4;
+
+/** Epoch milliseconds, read through one function so render-time code stays free of direct impure calls. */
+export function readClock(): number {
+  return Date.now();
+}
 
 export function digitsOf(value: string): string {
   return value.replace(/\D/g, "");
+}
+
+/** Splits the digits of an expiry field into the month and year parts the core validator takes. */
+export function splitExpiry(digits: string): [month: string, year: string] {
+  return [digits.slice(0, 2), digits.slice(2)];
 }
 
 export function brandOf(values: FieldValues): CardBrand | undefined {
@@ -103,7 +111,9 @@ function maxPanLength(brand: CardBrand | undefined): number {
 }
 
 function narrow(field: CardField, code: OpErrorCode): FieldErrorCode {
-  return FIELD_CODES.includes(code) ? (code as FieldErrorCode) : FALLBACK_CODE[field];
+  return (VALIDATOR_ERROR_CODES as readonly OpErrorCode[]).includes(code)
+    ? (code as FieldErrorCode)
+    : FALLBACK_CODE[field];
 }
 
 /** The field's error code, or undefined when it is valid. `now` is epoch milliseconds. */
@@ -122,7 +132,7 @@ function validateOne(field: CardField, values: FieldValues, now: number) {
     case "cardNumber":
       return validateCardNumber(digits);
     case "cardExpiry":
-      return validateExpiry(digits.slice(0, 2), digits.slice(2), now);
+      return validateExpiry(...splitExpiry(digits), now);
     case "cardCvc":
       return validateCvc(digits, brandOf(values));
   }
@@ -140,14 +150,12 @@ export function toChange(values: FieldValues, errors: FieldErrors, now: number):
 }
 
 export type CollectOutcome =
-  | { readonly card: CardDetails }
-  | { readonly fieldErrors: { field: CardField; code: FieldErrorCode }[] };
+  { readonly card: CardDetails } | { readonly fieldErrors: FieldErrorEntry[] };
 
 /** Validates every field; returns the card only when all three are valid. */
 export function collectCard(values: FieldValues, now: number): CollectOutcome {
   const number = validateCardNumber(digitsOf(values.cardNumber));
-  const digits = digitsOf(values.cardExpiry);
-  const expiry = validateExpiry(digits.slice(0, 2), digits.slice(2), now);
+  const expiry = validateExpiry(...splitExpiry(digitsOf(values.cardExpiry)), now);
   const cvc = validateCvc(digitsOf(values.cardCvc), brandOf(values));
   if (number.ok && expiry.ok && cvc.ok) {
     return {
@@ -159,9 +167,13 @@ export function collectCard(values: FieldValues, now: number): CollectOutcome {
       },
     };
   }
-  const fieldErrors = CARD_FIELDS.flatMap((field) => {
+  return { fieldErrors: fieldErrorsOf(values, now) };
+}
+
+/** The invalid fields with their codes, in screen order. */
+function fieldErrorsOf(values: FieldValues, now: number): FieldErrorEntry[] {
+  return CARD_FIELDS.flatMap((field) => {
     const code = validateField(field, values, now);
     return code === undefined ? [] : [{ field, code }];
   });
-  return { fieldErrors };
 }

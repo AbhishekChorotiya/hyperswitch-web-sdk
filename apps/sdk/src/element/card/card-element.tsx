@@ -1,13 +1,13 @@
 // The combined card element: number, expiry and security code in one field group, with masking and validation.
-import { maskCardNumber, maskExpiry } from "@openpurchase/core/domain";
 import { markSensitive, type Sensitive } from "@openpurchase/core/lib";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { announce, focusFirstInvalid } from "../../shared/a11y/index.js";
 import { useLocaleTag, useMessage } from "../../shared/i18n/index.js";
-import { BrandBadge, FieldGroup, TextInputField } from "../../shared/ui/index.js";
-import { BRAND_NAMES } from "./brand-names.js";
+import { FieldGroup, TextInputField } from "../../shared/ui/index.js";
+import { CardBrandBadge } from "./card-brand-badge.jsx";
+import { maskPart } from "./mask-field.js";
 import { onNumberBackspace, onNumberPaste } from "./number-key-handlers.js";
 import {
   brandOf,
@@ -15,21 +15,24 @@ import {
   type CardChange,
   type CardField,
   collectCard,
+  type CollectOutcome,
   cvcLengthOf,
   digitsOf,
   EMPTY_VALUES,
+  type FieldErrorCode,
   type FieldErrors,
   type FieldValues,
   isFieldFull,
+  readClock,
   toChange,
   validateField,
 } from "./card-fields.js";
+import { INPUT_NAMES, inputOf } from "./field-dom.js";
 
 import type { CardDetails } from "@openpurchase/core/domain";
 
 type CardCollectResult =
-  | { readonly card: Sensitive<CardDetails> }
-  | { readonly fieldErrors: { field: CardField; code: NonNullable<FieldErrors[CardField]> }[] };
+  { readonly card: Sensitive<CardDetails> } | Exclude<CollectOutcome, { card: unknown }>;
 
 export interface CardElementHandle {
   /** Validates all three fields, focuses the first invalid one and returns the card or the errors. */
@@ -50,12 +53,6 @@ export interface CardElementProps {
 const NEXT_FIELD: Partial<Record<CardField, CardField>> = {
   cardNumber: "cardExpiry",
   cardExpiry: "cardCvc",
-};
-
-const INPUT_NAMES: Record<CardField, string> = {
-  cardNumber: "cardnumber",
-  cardExpiry: "exp-date",
-  cardCvc: "cvc",
 };
 
 const EMPTY_CHANGE_KEY = JSON.stringify({ complete: false, empty: true });
@@ -121,8 +118,8 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
   );
 
   // Masks `raw` with the caret kept in place, then shows an error only once the field is full (the rest wait for blur or collect).
-  function update(field: CardField, raw: string, caret: number, canAdvance = true): void {
-    const masked = maskField(field, raw, caret, brand);
+  function update(field: CardField, raw: string, caret: number, { advance = true } = {}): void {
+    const masked = maskPart(field, raw, caret, brand, cvcLengthOf(brand));
     let next: FieldValues = { ...values, [field]: masked.value };
     // A new brand can take a shorter security code (Amex 4 → Visa 3), so an old longer one would never validate.
     if (field === "cardNumber") {
@@ -136,13 +133,22 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
       ...current,
       [field]: isFieldFull(field, next) ? code : undefined,
     }));
-    // Advance only when typing at the end just made the field valid, never on a paste or a mid-field edit.
     const following = NEXT_FIELD[field];
-    const hasJustBecomeValid =
-      code === undefined && validateField(field, values, now) !== undefined;
-    if (following && canAdvance && hasJustBecomeValid && masked.caret === masked.value.length) {
+    if (following && advance && shouldAdvance(field, masked, code, now)) {
       setAdvanceRequest({ field: following });
     }
+  }
+
+  // Advance only when typing at the end just made the field valid, never on a paste or a mid-field edit.
+  function shouldAdvance(
+    field: CardField,
+    masked: { value: string; caret: number },
+    code: FieldErrorCode | undefined,
+    now: number,
+  ): boolean {
+    const hasJustBecomeValid =
+      code === undefined && validateField(field, values, now) !== undefined;
+    return hasJustBecomeValid && masked.caret === masked.value.length;
   }
 
   function onFieldChange(field: CardField, raw: string): void {
@@ -190,15 +196,11 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
           // A paste never advances focus.
           onPaste: (event) => {
             onNumberPaste(event, (raw, caret) => {
-              update("cardNumber", raw, caret, false);
+              update("cardNumber", raw, caret, { advance: false });
             });
           },
         }}
-        adornment={
-          <BrandBadge label={brand ? BRAND_NAMES[brand] : message("card.brand.generic")}>
-            {brand && <span className="text-caption font-medium">{BRAND_NAMES[brand]}</span>}
-          </BrandBadge>
-        }
+        adornment={<CardBrandBadge brand={brand} />}
       />
       <TextInputField
         {...fieldProps("cardExpiry")}
@@ -235,31 +237,4 @@ export function CardElement({ ref, onChange, disabled = false }: CardElementProp
       />
     </FieldGroup>
   );
-}
-
-// Inputs are found by name: the frame holds only this element, and it keeps refs out of render.
-function inputOf(field: CardField): HTMLInputElement | null {
-  return document.querySelector<HTMLInputElement>(`input[name="${INPUT_NAMES[field]}"]`);
-}
-
-function readClock(): number {
-  return Date.now();
-}
-
-function maskField(
-  field: CardField,
-  raw: string,
-  caret: number,
-  brand: ReturnType<typeof brandOf>,
-) {
-  switch (field) {
-    case "cardNumber":
-      return maskCardNumber(raw, caret, brandOf({ ...EMPTY_VALUES, cardNumber: raw }) ?? brand);
-    case "cardExpiry":
-      return maskExpiry(raw, caret);
-    case "cardCvc": {
-      const digits = digitsOf(raw).slice(0, cvcLengthOf(brand));
-      return { value: digits, caret: Math.min(caret, digits.length) };
-    }
-  }
 }

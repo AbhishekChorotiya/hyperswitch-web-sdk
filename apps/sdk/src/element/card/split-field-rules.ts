@@ -1,9 +1,5 @@
 // Pure rules for the split field elements: one value per element, so validation, change summaries and collect parts are per part.
-import {
-  getCardBrandSpec,
-  validateCardholderName,
-  validateExpiry,
-} from "@openpurchase/core/domain";
+import { validateCardholderName, validateExpiry } from "@openpurchase/core/domain";
 import type { CardBrand } from "@openpurchase/core/public";
 import type { SecureParts, SecurePart } from "@openpurchase/core/session";
 
@@ -11,10 +7,14 @@ import { message } from "../../shared/i18n/index.js";
 import {
   brandOf,
   type CardChange,
+  cvcLengthOf,
+  DEFAULT_CVC_LENGTH,
   digitsOf,
   EMPTY_VALUES,
   type FieldErrorCode,
   isFieldFull,
+  MAX_CVC_LENGTH,
+  splitExpiry,
   validateField,
 } from "./card-fields.js";
 
@@ -27,16 +27,13 @@ export interface CvcContext {
 /** The exact code length when known; undefined means 3 or 4 digits are both acceptable. */
 export type CvcLength = number | undefined;
 
-const MAX_CVC_LENGTH = 4;
-
-export function cvcLengthOf(brandOption: CardBrand | undefined, context: CvcContext): CvcLength {
-  if (brandOption !== undefined) return cardCvcLength(brandOption);
+export function resolveCvcLength(
+  merchantBrand: CardBrand | undefined,
+  context: CvcContext,
+): CvcLength {
+  if (merchantBrand !== undefined) return cvcLengthOf(merchantBrand);
   if (context.cvcLength !== undefined) return context.cvcLength;
-  return context.brand === undefined ? undefined : cardCvcLength(context.brand);
-}
-
-function cardCvcLength(brand: CardBrand): number {
-  return getCardBrandSpec(brand).cvcLength;
+  return context.brand === undefined ? undefined : cvcLengthOf(context.brand);
 }
 
 export function maxCvcLength(length: CvcLength): number {
@@ -65,7 +62,7 @@ export function validatePart(
 
 function validateCvcValue(digits: string, length: CvcLength): FieldErrorCode | undefined {
   if (digits === "") return "cvc_required";
-  const minimum = length ?? 3;
+  const minimum = length ?? DEFAULT_CVC_LENGTH;
   if (digits.length < minimum) return "cvc_incomplete";
   return digits.length > maxCvcLength(length) ? "cvc_invalid" : undefined;
 }
@@ -111,8 +108,7 @@ export function toSecureParts(
     case "cardNumber":
       return { cardNumber: digitsOf(value) };
     case "cardExpiry": {
-      const digits = digitsOf(value);
-      const expiry = validateExpiry(digits.slice(0, 2), digits.slice(2), now);
+      const expiry = validateExpiry(...splitExpiry(digitsOf(value)), now);
       return expiry.ok ? { cardExpiry: expiry.value } : undefined;
     }
     case "cardCvc":
