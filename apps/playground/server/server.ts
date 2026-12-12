@@ -31,6 +31,8 @@ interface CreatePaymentRequest {
 }
 
 const seedCustomerId = "playground_customer";
+const SEED_AMOUNT = 100;
+const SEED_CURRENCY = "USD";
 // Sandbox test card, as in capture.ts.
 const seedCard = {
   card_number: "4242424242424242", // gitleaks:allow
@@ -71,6 +73,62 @@ if (publishableKey && secretKey && profileId) {
   backends.set("sandbox", { serverUrl, publishableKey, secretKey, profileId });
 }
 
+function jsonError(res: express.Response, status: number, message: string): void {
+  res.status(status).json({ error: { message } });
+}
+
+function backendHeaders(backend: Backend): Record<string, string> {
+  return { "Content-Type": "application/json", "api-key": backend.secretKey };
+}
+
+function createPaymentBody(input: CreatePaymentRequest, backend: Backend, name: string): string {
+  return JSON.stringify({
+    amount: input.amount,
+    currency: input.currency,
+    confirm: false,
+    profile_id: backend.profileId,
+    authentication_type: input.authenticationType,
+    customer_id: input.customerId === "" ? undefined : input.customerId,
+    session_expiry: input.sessionExpiry,
+    metadata: name === "mock" ? { mock_scenario: input.scenario } : undefined,
+    return_url: `${origin}/`,
+  });
+}
+
+function seedPaymentBody(backend: Backend, userAgent: string): string {
+  return JSON.stringify({
+    amount: SEED_AMOUNT,
+    currency: SEED_CURRENCY,
+    confirm: true,
+    profile_id: backend.profileId,
+    customer_id: seedCustomerId,
+    setup_future_usage: "on_session",
+    customer_acceptance: {
+      acceptance_type: "online",
+      online: { ip_address: "127.0.0.1", user_agent: userAgent },
+    },
+    payment_method: "card",
+    payment_method_type: "credit",
+    payment_method_data: { card: seedCard },
+    capture_method: "automatic",
+    return_url: `${origin}/`,
+    description: "OpenPurchase playground",
+  });
+}
+
+async function countSavedCards(backend: Backend): Promise<number> {
+  const listed = await fetch(`${backend.serverUrl}/customers/${seedCustomerId}/payment_methods`, {
+    headers: backendHeaders(backend),
+  });
+  if (!listed.ok) {
+    return 0;
+  }
+  const { customer_payment_methods: saved = [] } = (await listed.json()) as {
+    customer_payment_methods?: unknown[];
+  };
+  return saved.length;
+}
+
 const app = express();
 
 app.get("/api/backends", (req, res) => {
@@ -86,23 +144,13 @@ app.post("/api/payments", express.json(), async (req, res) => {
   const name = input.backend ?? "mock";
   const backend = backends.get(name);
   if (backend === undefined) {
-    res.status(400).json({ error: { message: `backend not available: ${name}` } });
+    jsonError(res, 400, `backend not available: ${name}`);
     return;
   }
   const response = await fetch(`${backend.serverUrl}/payments`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "api-key": backend.secretKey },
-    body: JSON.stringify({
-      amount: input.amount,
-      currency: input.currency,
-      confirm: false,
-      profile_id: backend.profileId,
-      authentication_type: input.authenticationType,
-      customer_id: input.customerId === "" ? undefined : input.customerId,
-      session_expiry: input.sessionExpiry,
-      metadata: name === "mock" ? { mock_scenario: input.scenario } : undefined,
-      return_url: `${origin}/`,
-    }),
+    headers: backendHeaders(backend),
+    body: createPaymentBody(input, backend, name),
   });
   const payment = (await response.json()) as Body;
   if (!response.ok) {
@@ -126,51 +174,26 @@ app.post("/api/saved-card/seed", async (req, res) => {
   // SECURITY: only the playground page may trigger this; another site open in the browser cannot.
   const requestOrigin = req.headers.origin;
   if (requestOrigin !== undefined && requestOrigin !== origin) {
-    res.status(403).json({ error: { message: "cross-origin request refused" } });
+    jsonError(res, 403, "cross-origin request refused");
     return;
   }
   const backend = backends.get("sandbox");
   if (backend === undefined) {
-    res.status(400).json({ error: { message: "the sandbox backend is not configured" } });
+    jsonError(res, 400, "the sandbox backend is not configured");
     return;
   }
-  const headers = { "Content-Type": "application/json", "api-key": backend.secretKey };
-  const listed = await fetch(`${backend.serverUrl}/customers/${seedCustomerId}/payment_methods`, {
-    headers,
-  });
-  if (listed.ok) {
-    const { customer_payment_methods: saved = [] } = (await listed.json()) as {
-      customer_payment_methods?: unknown[];
-    };
-    if (saved.length > 0) {
-      res.json({ seeded: false, savedCount: saved.length });
-      return;
-    }
+  const savedCount = await countSavedCards(backend);
+  if (savedCount > 0) {
+    res.json({ seeded: false, savedCount });
+    return;
   }
   const response = await fetch(`${backend.serverUrl}/payments`, {
     method: "POST",
-    headers,
-    body: JSON.stringify({
-      amount: 100,
-      currency: "USD",
-      confirm: true,
-      profile_id: backend.profileId,
-      customer_id: seedCustomerId,
-      setup_future_usage: "on_session",
-      customer_acceptance: {
-        acceptance_type: "online",
-        online: { ip_address: "127.0.0.1", user_agent: req.get("user-agent") ?? "playground" },
-      },
-      payment_method: "card",
-      payment_method_type: "credit",
-      payment_method_data: { card: seedCard },
-      capture_method: "automatic",
-      return_url: `${origin}/`,
-      description: "OpenPurchase playground",
-    }),
+    headers: backendHeaders(backend),
+    body: seedPaymentBody(backend, req.get("user-agent") ?? "playground"),
   });
   if (!response.ok) {
-    res.status(502).json({ error: { message: `seeding failed: ${response.status}` } });
+    jsonError(res, 502, `seeding failed: ${response.status}`);
     return;
   }
   res.json({ seeded: true });
