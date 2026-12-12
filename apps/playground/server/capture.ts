@@ -2,13 +2,14 @@
 // SECURITY: fixtures are committed; real keys, ids and secrets are scrubbed to mock placeholders.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 
+import type { Recorded } from "./mock-backend/mock-store.ts";
 import {
   MOCK_MERCHANT_ID,
   MOCK_ORGANIZATION_ID,
   MOCK_PROFILE_ID,
   MOCK_PUBLISHABLE_KEY,
-} from "./mock-backend.ts";
-import type { Recorded } from "./mock-backend.ts";
+  SDK_ORIGIN,
+} from "./playground-constants.ts";
 
 process.loadEnvFile(new URL("../.env", import.meta.url));
 const {
@@ -24,8 +25,8 @@ const safariUserAgent =
 
 const browserHeaders = {
   "User-Agent": safariUserAgent,
-  Origin: "http://localhost:9050",
-  Referer: "http://localhost:9050/",
+  Origin: SDK_ORIGIN,
+  Referer: `${SDK_ORIGIN}/`,
   Accept: "application/json",
   "Accept-Language": "en-US,en;q=0.9",
   "Content-Type": "application/json",
@@ -160,17 +161,14 @@ const write = (file: URL, value: unknown): void => {
 };
 
 const fixtures = new URL("./fixtures/", import.meta.url);
-rmSync(fixtures, { recursive: true, force: true });
-await ensureSavedCard();
 
-const sdkConfigs = new Map<string, string>();
-for (const [name, request] of Object.entries(scenarios)) {
-  const payment = await createPayment(request);
-  const paymentId = payment.payment_id ?? "";
-  const clientSecret = payment.client_secret ?? "";
-  const query = `?client_secret=${encodeURIComponent(clientSecret)}`;
-
-  const responses = {
+// The three browser calls the SDK makes about a payment, recorded under the fixture file names.
+async function fetchResponses(
+  paymentId: string,
+  clientSecret: string,
+  query: string,
+): Promise<Record<string, Recorded>> {
+  return {
     "session-tokens": await call("/payments/session_tokens", {
       method: "POST",
       headers: browserHeaders,
@@ -186,12 +184,18 @@ for (const [name, request] of Object.entries(scenarios)) {
     }),
     payment: await call(`/payments/${paymentId}${query}`, { headers: browserHeaders }),
   };
-  const config = await call(`/v1/sdk/configs/web/sdk_config.json${query}`, {
-    headers: browserHeaders,
-  });
+}
 
+// Real id -> mock placeholder, for every value that would identify the sandbox account or the payment.
+function buildReplacements(
+  name: string,
+  payment: Recorded["body"],
+  config: Recorded,
+): Record<string, string> {
+  const paymentId = payment.payment_id ?? "";
+  const clientSecret = payment.client_secret ?? "";
   const mockPaymentId = `pay_mock_${name.replaceAll("-", "_")}`;
-  const replacements: Record<string, string> = {
+  return {
     [clientSecret]: `${mockPaymentId}_secret_MockSecret`,
     [paymentId]: mockPaymentId,
     [publishableKey]: MOCK_PUBLISHABLE_KEY,
@@ -199,12 +203,15 @@ for (const [name, request] of Object.entries(scenarios)) {
     [payment.merchant_id ?? MOCK_MERCHANT_ID]: MOCK_MERCHANT_ID,
     [config.body.context_used?.organization_id ?? MOCK_ORGANIZATION_ID]: MOCK_ORGANIZATION_ID,
   };
+}
 
-  const folder = new URL(`${name}/`, fixtures);
-  mkdirSync(folder, { recursive: true });
-  for (const [file, response] of Object.entries(responses)) {
-    write(new URL(`${file}.json`, folder), scrub(response, replacements));
-  }
+// The SDK config is large and shared between scenarios: stored once, each scenario names its file.
+function writeSdkConfig(
+  folder: URL,
+  config: Recorded,
+  replacements: Record<string, string>,
+  sdkConfigs: Map<string, string>,
+): void {
   const configText = JSON.stringify(sortDeep(scrub(config, replacements)));
   if (!sdkConfigs.has(configText)) {
     const file = `sdk-config-${sdkConfigs.size + 1}.json`;
@@ -212,5 +219,37 @@ for (const [name, request] of Object.entries(scenarios)) {
     write(new URL(file, fixtures), JSON.parse(configText));
   }
   write(new URL("sdk-config.json", folder), { file: sdkConfigs.get(configText) });
+}
+
+async function captureScenario(
+  name: string,
+  request: Record<string, unknown>,
+  sdkConfigs: Map<string, string>,
+): Promise<void> {
+  const payment = await createPayment(request);
+  const paymentId = payment.payment_id ?? "";
+  const clientSecret = payment.client_secret ?? "";
+  const query = `?client_secret=${encodeURIComponent(clientSecret)}`;
+
+  const responses = await fetchResponses(paymentId, clientSecret, query);
+  const config = await call(`/v1/sdk/configs/web/sdk_config.json${query}`, {
+    headers: browserHeaders,
+  });
+
+  const replacements = buildReplacements(name, payment, config);
+  const folder = new URL(`${name}/`, fixtures);
+  mkdirSync(folder, { recursive: true });
+  for (const [file, response] of Object.entries(responses)) {
+    write(new URL(`${file}.json`, folder), scrub(response, replacements));
+  }
+  writeSdkConfig(folder, config, replacements, sdkConfigs);
   console.log(`captured ${name}`);
+}
+
+rmSync(fixtures, { recursive: true, force: true });
+await ensureSavedCard();
+
+const sdkConfigs = new Map<string, string>();
+for (const [name, request] of Object.entries(scenarios)) {
+  await captureScenario(name, request, sdkConfigs);
 }

@@ -68,6 +68,17 @@ export function acsPage(input: AcsPageInput): string {
   );
 }
 
+// The DDC pages have no charset meta, like the backend's: they are the bare `<title>` plus body.
+const ddcDocument = (body: string): string => `<!doctype html><title>mock ddc</title>${body}`;
+
+export function ddcTimeoutPage(): string {
+  return ddcDocument("<p>DDC never answers.</p>");
+}
+
+export function ddcPage(message: unknown): string {
+  return ddcDocument(postToParent(message));
+}
+
 export function redirectFramePage(returnUrl: string): string {
   return page(
     "mock redirect",
