@@ -15,6 +15,9 @@ export interface AvailablePaymentMethod {
 }
 
 // @public
+export type CardBrand = "visa" | "mastercard" | "amex" | "discover" | "diners" | "jcb" | "unionpay" | "maestro" | "rupay" | "cartes_bancaires" | "interac" | "elo" | "mir" | "eftpos_au";
+
+// @public
 export class IntegrationError extends Error {
     static [Symbol.hasInstance](value: unknown): boolean;
     constructor(code: IntegrationErrorCode, message: string, options?: {

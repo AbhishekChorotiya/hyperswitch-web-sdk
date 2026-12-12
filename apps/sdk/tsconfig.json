@@ -1,4 +1,7 @@
-// TypeScript config for apps/sdk's browser code (src/).
+// TypeScript config for apps/sdk's browser code (src/), including the React frames.
 {
-  "extends": "@repo/tsconfig/dom.json"
+  "extends": "@repo/tsconfig/dom.json",
+  "compilerOptions": {
+    "jsx": "react-jsx"
+  }
 }
